@@ -1,0 +1,6 @@
+{
+  "name": "Swift Cube",
+  "description": "Monochrome Android-first speedcubing platform (V1-AP-0.1 Testing). Phase 1 foundation: design system, adaptive navigation, onboarding, theme settings, and architecture.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,374 @@
+package com.example.ui.navigation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.ViewInAr
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.R
+import com.example.model.PlatformModules
+import com.example.model.ThemeMode
+import com.example.ui.AppUiState
+import com.example.ui.components.SwiftCubeBrandMark
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LearnHubScreen
+import com.example.ui.screens.ModuleStatusScreen
+import com.example.ui.screens.PlayHubScreen
+import com.example.ui.screens.RoadmapScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.SocialHubScreen
+import com.example.ui.theme.SwiftCubeSpacing
+
+private data class TopLevelItem(
+    val route: String,
+    val labelRes: Int,
+    val icon: ImageVector,
+    val selectedIcon: ImageVector,
+    val testTag: String,
+)
+
+private val topLevelItems = listOf(
+    TopLevelItem(
+        route = PlatformModules.ROUTE_HOME,
+        labelRes = R.string.nav_home,
+        icon = Icons.Outlined.Home,
+        selectedIcon = Icons.Filled.Home,
+        testTag = "nav_item_home",
+    ),
+    TopLevelItem(
+        route = PlatformModules.ROUTE_TIMER,
+        labelRes = R.string.nav_timer,
+        icon = Icons.Outlined.Timer,
+        selectedIcon = Icons.Filled.Timer,
+        testTag = "nav_item_timer",
+    ),
+    TopLevelItem(
+        route = PlatformModules.ROUTE_PLAY,
+        labelRes = R.string.nav_play,
+        icon = Icons.Outlined.ViewInAr,
+        selectedIcon = Icons.Filled.ViewInAr,
+        testTag = "nav_item_play",
+    ),
+    TopLevelItem(
+        route = PlatformModules.ROUTE_LEARN,
+        labelRes = R.string.nav_learn,
+        icon = Icons.AutoMirrored.Outlined.MenuBook,
+        selectedIcon = Icons.AutoMirrored.Filled.MenuBook,
+        testTag = "nav_item_learn",
+    ),
+    TopLevelItem(
+        route = PlatformModules.ROUTE_SETTINGS,
+        labelRes = R.string.nav_settings,
+        icon = Icons.Outlined.Settings,
+        selectedIcon = Icons.Filled.Settings,
+        testTag = "nav_item_settings",
+    ),
+)
+
+@Composable
+fun SwiftCubeAppShell(
+    uiState: AppUiState,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    onSelectPreferredEvent: (String) -> Unit,
+    onSelectPreferredMethod: (String) -> Unit,
+    onReplayOnboarding: () -> Unit,
+    modifier: Modifier = Modifier,
+    navController: NavHostController = rememberNavController(),
+) {
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+
+    fun navigateTopLevel(route: String) {
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        val useRail = maxWidth >= 600.dp
+
+        if (useRail) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing),
+            ) {
+                NavigationRail(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    header = {
+                        SwiftCubeBrandMark(
+                            contentDescription = stringResource(R.string.cd_brand_mark),
+                            size = 26.dp,
+                            modifier = Modifier.padding(vertical = SwiftCubeSpacing.Md),
+                        )
+                    },
+                    modifier = Modifier.fillMaxHeight(),
+                ) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    topLevelItems.forEach { item ->
+                        val selected = currentRoute == item.route
+                        NavigationRailItem(
+                            selected = selected,
+                            onClick = { navigateTopLevel(item.route) },
+                            icon = {
+                                Icon(
+                                    imageVector = if (selected) item.selectedIcon else item.icon,
+                                    contentDescription = stringResource(item.labelRes),
+                                )
+                            },
+                            label = { Text(stringResource(item.labelRes)) },
+                            colors = NavigationRailItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                                selectedTextColor = MaterialTheme.colorScheme.onBackground,
+                                indicatorColor = MaterialTheme.colorScheme.primary,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                            modifier = Modifier.testTag(item.testTag),
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+                VerticalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                SwiftCubeNavHost(
+                    navController = navController,
+                    uiState = uiState,
+                    onSelectThemeMode = onSelectThemeMode,
+                    onSelectPreferredEvent = onSelectPreferredEvent,
+                    onSelectPreferredMethod = onSelectPreferredMethod,
+                    onReplayOnboarding = onReplayOnboarding,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        } else {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = WindowInsets.statusBars,
+                bottomBar = {
+                    Column(
+                        modifier = Modifier
+                            .background(MaterialTheme.colorScheme.surface)
+                            .windowInsetsPadding(WindowInsets.navigationBars),
+                    ) {
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                        )
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 0.dp,
+                            windowInsets = WindowInsets(0, 0, 0, 0),
+                        ) {
+                            topLevelItems.forEach { item ->
+                                val selected = currentRoute == item.route
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { navigateTopLevel(item.route) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) item.selectedIcon else item.icon,
+                                            contentDescription = stringResource(item.labelRes),
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = stringResource(item.labelRes),
+                                            maxLines = 1,
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                                        selectedTextColor = MaterialTheme.colorScheme.onBackground,
+                                        indicatorColor = MaterialTheme.colorScheme.primary,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    ),
+                                    modifier = Modifier.testTag(item.testTag),
+                                )
+                            }
+                        }
+                    }
+                },
+            ) { innerPadding ->
+                SwiftCubeNavHost(
+                    navController = navController,
+                    uiState = uiState,
+                    onSelectThemeMode = onSelectThemeMode,
+                    onSelectPreferredEvent = onSelectPreferredEvent,
+                    onSelectPreferredMethod = onSelectPreferredMethod,
+                    onReplayOnboarding = onReplayOnboarding,
+                    modifier = Modifier.padding(innerPadding),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwiftCubeNavHost(
+    navController: NavHostController,
+    uiState: AppUiState,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    onSelectPreferredEvent: (String) -> Unit,
+    onSelectPreferredMethod: (String) -> Unit,
+    onReplayOnboarding: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    NavHost(
+        navController = navController,
+        startDestination = PlatformModules.ROUTE_HOME,
+        modifier = modifier.fillMaxSize(),
+    ) {
+        composable(PlatformModules.ROUTE_HOME) {
+            HomeScreen(
+                uiState = uiState,
+                onNavigate = { route ->
+                    if (route in topLevelItems.map { it.route }) {
+                        navController.navigate(route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    } else {
+                        navController.navigate(route)
+                    }
+                },
+            )
+        }
+        composable(PlatformModules.ROUTE_TIMER) {
+            val timerModule = PlatformModules.findById("timer") ?: PlatformModules.all.first()
+            ModuleStatusScreen(
+                module = timerModule,
+                onBack = null,
+                onOpenStatistics = {
+                    navController.navigate(PlatformModules.moduleRoute("statistics"))
+                },
+            )
+        }
+        composable(PlatformModules.ROUTE_PLAY) {
+            PlayHubScreen(
+                onOpenModule = { spec -> navController.navigate(spec.route) },
+            )
+        }
+        composable(PlatformModules.ROUTE_LEARN) {
+            LearnHubScreen(
+                onOpenModule = { spec -> navController.navigate(spec.route) },
+            )
+        }
+        composable(PlatformModules.ROUTE_SETTINGS) {
+            SettingsScreen(
+                uiState = uiState,
+                onSelectThemeMode = onSelectThemeMode,
+                onSelectPreferredEvent = onSelectPreferredEvent,
+                onSelectPreferredMethod = onSelectPreferredMethod,
+                onReplayOnboarding = onReplayOnboarding,
+                onNavigate = { route -> navController.navigate(route) },
+            )
+        }
+        composable(PlatformModules.ROUTE_SOCIAL) {
+            SocialHubScreen(
+                onOpenModule = { spec -> navController.navigate(spec.route) },
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(PlatformModules.ROUTE_ROADMAP) {
+            RoadmapScreen(
+                onOpenModule = { spec ->
+                    if (spec.isImplemented && spec.id == "home") {
+                        navController.navigate(PlatformModules.ROUTE_HOME) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                        }
+                    } else if (spec.isImplemented && spec.id == "settings") {
+                        navController.navigate(PlatformModules.ROUTE_SETTINGS) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                        }
+                    } else {
+                        navController.navigate(spec.route)
+                    }
+                },
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(
+            route = "${PlatformModules.ROUTE_MODULE_PREFIX}{moduleId}",
+            arguments = listOf(navArgument("moduleId") { type = NavType.StringType }),
+        ) { entry ->
+            val moduleId = entry.arguments?.getString("moduleId")
+            val module = PlatformModules.findById(moduleId)
+            if (module != null) {
+                ModuleStatusScreen(
+                    module = module,
+                    onBack = { navController.popBackStack() },
+                )
+            } else {
+                RoadmapScreen(
+                    onOpenModule = { spec -> navController.navigate(spec.route) },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
+    }
+}

@@ -1,0 +1,411 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.ViewInAr
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.core.AppVersion
+import com.example.model.PlatformModules
+import com.example.ui.AppUiState
+import com.example.ui.components.EmptyStateBlock
+import com.example.ui.components.HairlinePanel
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.StatusTag
+import com.example.ui.components.SwiftCubeBrandMark
+import com.example.ui.theme.MonoMetricStyle
+import com.example.ui.theme.SwiftCubeSpacing
+
+@Composable
+fun HomeScreen(
+    uiState: AppUiState,
+    onNavigate: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = SwiftCubeSpacing.MaxContentWidth),
+        ) {
+            val isWide = maxWidth >= 560.dp
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Lg),
+                verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xl),
+            ) {
+                // Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
+                    ) {
+                        SwiftCubeBrandMark(
+                            contentDescription = stringResource(R.string.cd_brand_mark),
+                            size = 30.dp,
+                        )
+                        Column {
+                            Text(
+                                text = stringResource(R.string.brand_wordmark),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Text(
+                                text = stringResource(R.string.status_foundation),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    StatusTag(
+                        label = AppVersion.displayVersion,
+                        active = false,
+                    )
+                }
+
+                // Workspace overview panel (strictly honest values — zero fake PBs or averages)
+                Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
+                    SectionHeader(
+                        title = stringResource(R.string.home_section_overview),
+                        trailing = "${uiState.preferredEvent} · ${uiState.preferredMethod}",
+                    )
+                    HairlinePanel {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = SwiftCubeSpacing.Base),
+                        ) {
+                            MetricColumn(
+                                label = stringResource(R.string.home_card_pb_label),
+                                value = stringResource(R.string.home_card_none),
+                                sublabel = "Phase 2",
+                                modifier = Modifier.weight(1f),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .padding(vertical = SwiftCubeSpacing.Xs)
+                                    .size(width = 1.dp, height = 48.dp)
+                                    .background(MaterialTheme.colorScheme.outlineVariant),
+                            )
+                            MetricColumn(
+                                label = stringResource(R.string.home_card_ao5_label),
+                                value = stringResource(R.string.home_card_none),
+                                sublabel = "Phase 2",
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Md),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.home_guest_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                // Primary module grid (adaptive 1x4 / 2x2)
+                Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
+                    SectionHeader(
+                        title = stringResource(R.string.home_section_modules),
+                        trailing = "${PlatformModules.all.size} sections",
+                    )
+                    val tiles = listOf(
+                        QuickTileData(
+                            icon = Icons.Outlined.Timer,
+                            title = stringResource(R.string.home_quick_timer_title),
+                            subtitle = stringResource(R.string.home_quick_timer_sub),
+                            route = PlatformModules.ROUTE_TIMER,
+                            tag = "home_tile_timer",
+                        ),
+                        QuickTileData(
+                            icon = Icons.Outlined.ViewInAr,
+                            title = stringResource(R.string.home_quick_play_title),
+                            subtitle = stringResource(R.string.home_quick_play_sub),
+                            route = PlatformModules.ROUTE_PLAY,
+                            tag = "home_tile_play",
+                        ),
+                        QuickTileData(
+                            icon = Icons.AutoMirrored.Outlined.MenuBook,
+                            title = stringResource(R.string.home_quick_learn_title),
+                            subtitle = stringResource(R.string.home_quick_learn_sub),
+                            route = PlatformModules.ROUTE_LEARN,
+                            tag = "home_tile_learn",
+                        ),
+                        QuickTileData(
+                            icon = Icons.Outlined.Group,
+                            title = stringResource(R.string.home_quick_social_title),
+                            subtitle = stringResource(R.string.home_quick_social_sub),
+                            route = PlatformModules.ROUTE_SOCIAL,
+                            tag = "home_tile_social",
+                        ),
+                    )
+                    if (isWide) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md)) {
+                            QuickModuleTile(tiles[0], onNavigate, Modifier.weight(1f))
+                            QuickModuleTile(tiles[1], onNavigate, Modifier.weight(1f))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md)) {
+                            QuickModuleTile(tiles[2], onNavigate, Modifier.weight(1f))
+                            QuickModuleTile(tiles[3], onNavigate, Modifier.weight(1f))
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
+                                QuickModuleTile(tiles[0], onNavigate, Modifier.weight(1f))
+                                QuickModuleTile(tiles[1], onNavigate, Modifier.weight(1f))
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
+                                QuickModuleTile(tiles[2], onNavigate, Modifier.weight(1f))
+                                QuickModuleTile(tiles[3], onNavigate, Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+
+                // Secondary quick links: Statistics & Platform Map
+                HairlinePanel {
+                    HomeCompactRow(
+                        icon = Icons.Outlined.BarChart,
+                        title = "Statistics",
+                        trailing = "Phase 2",
+                        onClick = { onNavigate(PlatformModules.moduleRoute("statistics")) },
+                        testTag = "home_row_statistics",
+                        showDivider = true,
+                    )
+                    HomeCompactRow(
+                        icon = Icons.Outlined.Map,
+                        title = stringResource(R.string.action_view_roadmap),
+                        trailing = "15 modules",
+                        onClick = { onNavigate(PlatformModules.ROUTE_ROADMAP) },
+                        testTag = "home_row_roadmap",
+                        showDivider = false,
+                    )
+                }
+
+                // Recent activity — honest empty state
+                Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
+                    SectionHeader(title = stringResource(R.string.home_section_recent))
+                    HairlinePanel {
+                        EmptyStateBlock(
+                            icon = Icons.Outlined.Schedule,
+                            title = stringResource(R.string.home_empty_solves_title),
+                            body = stringResource(R.string.home_empty_solves_body),
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(SwiftCubeSpacing.Sm))
+            }
+        }
+    }
+}
+
+private data class QuickTileData(
+    val icon: ImageVector,
+    val title: String,
+    val subtitle: String,
+    val route: String,
+    val tag: String,
+)
+
+@Composable
+private fun QuickModuleTile(
+    data: QuickTileData,
+    onNavigate: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = { onNavigate(data.route) },
+        modifier = modifier
+            .heightIn(min = 104.dp)
+            .testTag(data.tag),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(SwiftCubeSpacing.Base),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Icon(
+                    imageVector = data.icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(20.dp),
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Spacer(modifier = Modifier.height(SwiftCubeSpacing.Base))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = data.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = data.subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricColumn(
+    label: String,
+    value: String,
+    sublabel: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.padding(horizontal = SwiftCubeSpacing.Base),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = label.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MonoMetricStyle,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = sublabel,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun HomeCompactRow(
+    icon: ImageVector,
+    title: String,
+    trailing: String,
+    onClick: () -> Unit,
+    testTag: String,
+    showDivider: Boolean,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .clickable(onClick = onClick)
+                .testTag(testTag)
+                .padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant,
+                        shape = MaterialTheme.shapes.small,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = trailing,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        if (showDivider) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+    }
+}

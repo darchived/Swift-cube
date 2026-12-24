@@ -1,0 +1,296 @@
+package com.example.model
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Leaderboard
+import androidx.compose.material.icons.outlined.ModelTraining
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Shuffle
+import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.ViewInAr
+import androidx.compose.ui.graphics.vector.ImageVector
+
+enum class ModuleGroup(val label: String) {
+    CORE("Core"),
+    PLAY("Play & Tools"),
+    LEARN("Learn & Train"),
+    SOCIAL("Profile & Social"),
+    SYSTEM("System"),
+}
+
+data class ModuleSpec(
+    val id: String,
+    val title: String,
+    val shortDescription: String,
+    val targetPhase: String,
+    val isImplemented: Boolean,
+    val group: ModuleGroup,
+    val icon: ImageVector,
+    val route: String,
+    val plannedCapabilities: List<String>,
+)
+
+object PlatformModules {
+    const val ROUTE_HOME = "home"
+    const val ROUTE_TIMER = "timer"
+    const val ROUTE_PLAY = "play"
+    const val ROUTE_LEARN = "learn"
+    const val ROUTE_SETTINGS = "settings"
+    const val ROUTE_SOCIAL = "social"
+    const val ROUTE_ROADMAP = "roadmap"
+    const val ROUTE_MODULE_PREFIX = "module/"
+
+    fun moduleRoute(moduleId: String): String = "$ROUTE_MODULE_PREFIX$moduleId"
+
+    val all: List<ModuleSpec> = listOf(
+        ModuleSpec(
+            id = "home",
+            title = "Home",
+            shortDescription = "Workspace overview, quick entry points, and platform status.",
+            targetPhase = "Phase 1 · Active",
+            isImplemented = true,
+            group = ModuleGroup.CORE,
+            icon = Icons.Outlined.Home,
+            route = ROUTE_HOME,
+            plannedCapabilities = listOf(
+                "Monochrome brand identity and adaptive layout",
+                "Quick navigation to every platform area",
+                "Honest empty states until solve storage lands in Phase 2",
+            ),
+        ),
+        ModuleSpec(
+            id = "timer",
+            title = "Timer",
+            shortDescription = "Precision solve timing, inspection, penalties, and sessions.",
+            targetPhase = "Phase 2",
+            isImplemented = false,
+            group = ModuleGroup.CORE,
+            icon = Icons.Outlined.Timer,
+            route = ROUTE_TIMER,
+            plannedCapabilities = listOf(
+                "Monotonic clock engine (nanoTime / elapsedRealtimeNanos)",
+                "Touch hold-to-start and hardware keyboard support",
+                "WCA inspection countdown with +2 and DNF penalties",
+                "Session management, solve history, and local Room storage",
+                "Event switching and live scramble pairing",
+            ),
+        ),
+        ModuleSpec(
+            id = "scramble_generator",
+            title = "Scramble Generator",
+            shortDescription = "Authentic random-state and random-move event scrambles.",
+            targetPhase = "Phase 2",
+            isImplemented = false,
+            group = ModuleGroup.PLAY,
+            icon = Icons.Outlined.Shuffle,
+            route = moduleRoute("scramble_generator"),
+            plannedCapabilities = listOf(
+                "WCA-appropriate scramble algorithms for supported events",
+                "Copy, regenerate, and previous-scramble navigation",
+                "Unit-tested move filtering and sequence validity",
+            ),
+        ),
+        ModuleSpec(
+            id = "playground_3d",
+            title = "3D Playground",
+            shortDescription = "Interactive 3D cube with manual turns, undo/redo, and playback.",
+            targetPhase = "Phase 3",
+            isImplemented = false,
+            group = ModuleGroup.PLAY,
+            icon = Icons.Outlined.ViewInAr,
+            route = moduleRoute("playground_3d"),
+            plannedCapabilities = listOf(
+                "Real cube-state model with face and slice turns",
+                "Orbit rotation, zoom, and reset camera controls",
+                "Algorithm runner with step playback, undo, and redo",
+                "Multiple cube sizes and visual styles",
+            ),
+        ),
+        ModuleSpec(
+            id = "solver",
+            title = "Solver",
+            shortDescription = "Cube state input, validation, real solver engine, and playback.",
+            targetPhase = "Phase 4",
+            isImplemented = false,
+            group = ModuleGroup.PLAY,
+            icon = Icons.Outlined.Extension,
+            route = moduleRoute("solver"),
+            plannedCapabilities = listOf(
+                "Manual sticker input and scramble text input",
+                "Mathematical solvability and orientation validation",
+                "Genuine solving engine with step-by-step move playback",
+                "Clear error reporting for impossible cube states",
+            ),
+        ),
+        ModuleSpec(
+            id = "method_book",
+            title = "Method Book",
+            shortDescription = "Structured lessons for Beginner, CFOP, Roux, ZZ, and Petrus.",
+            targetPhase = "Phase 5",
+            isImplemented = false,
+            group = ModuleGroup.LEARN,
+            icon = Icons.AutoMirrored.Outlined.MenuBook,
+            route = moduleRoute("method_book"),
+            plannedCapabilities = listOf(
+                "Beginner, CFOP, Roux, ZZ, and Petrus method tracks",
+                "Verified algorithms with clear move notation",
+                "Interactive 3D demonstrations and lesson checkpoints",
+                "Per-lesson progress saved locally and synced later",
+            ),
+        ),
+        ModuleSpec(
+            id = "training",
+            title = "Training",
+            shortDescription = "OLL, PLL, F2L, Cross, recognition, and weak-case drills.",
+            targetPhase = "Phase 6",
+            isImplemented = false,
+            group = ModuleGroup.LEARN,
+            icon = Icons.Outlined.ModelTraining,
+            route = moduleRoute("training"),
+            plannedCapabilities = listOf(
+                "OLL, PLL, F2L, and Cross targeted trainers",
+                "Case recognition drills and custom algorithm sets",
+                "Accuracy and weak-case tracking over real attempts",
+            ),
+        ),
+        ModuleSpec(
+            id = "statistics",
+            title = "Statistics",
+            shortDescription = "Singles, Mo3, Ao5, Ao12, PBs, graphs, and penalty breakdown.",
+            targetPhase = "Phase 2",
+            isImplemented = false,
+            group = ModuleGroup.CORE,
+            icon = Icons.Outlined.BarChart,
+            route = moduleRoute("statistics"),
+            plannedCapabilities = listOf(
+                "Accurate calculations directly from stored solves",
+                "Singles, Mean of 3, Ao5, Ao12, and session averages",
+                "Personal best tracking and penalty distribution",
+                "Progress charts across dates and sessions",
+            ),
+        ),
+        ModuleSpec(
+            id = "profile",
+            title = "Profile",
+            shortDescription = "Cuber identity, records, achievements, and visibility controls.",
+            targetPhase = "Phase 7–8",
+            isImplemented = false,
+            group = ModuleGroup.SOCIAL,
+            icon = Icons.Outlined.Person,
+            route = moduleRoute("profile"),
+            plannedCapabilities = listOf(
+                "Google Sign-In and email/password accounts (Phase 7)",
+                "Username, display name, bio, country, and main event",
+                "Record summary, learning progress, and privacy controls",
+            ),
+        ),
+        ModuleSpec(
+            id = "friends",
+            title = "Friends",
+            shortDescription = "Friend requests, list, messaging, challenges, and blocking.",
+            targetPhase = "Phase 9",
+            isImplemented = false,
+            group = ModuleGroup.SOCIAL,
+            icon = Icons.Outlined.Group,
+            route = moduleRoute("friends"),
+            plannedCapabilities = listOf(
+                "Friend requests and privacy-controlled online status",
+                "Direct messaging and solve challenges",
+                "Blocking and abuse reporting controls",
+            ),
+        ),
+        ModuleSpec(
+            id = "multiplayer",
+            title = "Multiplayer",
+            shortDescription = "Single, Bo3, Bo5, Bo12 battles with shared scrambles.",
+            targetPhase = "Phase 9",
+            isImplemented = false,
+            group = ModuleGroup.SOCIAL,
+            icon = Icons.Outlined.SportsEsports,
+            route = moduleRoute("multiplayer"),
+            plannedCapabilities = listOf(
+                "Single, Bo3, Bo5, Bo12, and custom battle formats",
+                "Shared scrambles and synchronized match rounds",
+                "Rematches and persistent battle history",
+            ),
+        ),
+        ModuleSpec(
+            id = "community",
+            title = "Community",
+            shortDescription = "Moderated posts, discussions, algorithm sharing, and clubs.",
+            targetPhase = "Phase 9",
+            isImplemented = false,
+            group = ModuleGroup.SOCIAL,
+            icon = Icons.Outlined.Forum,
+            route = moduleRoute("community"),
+            plannedCapabilities = listOf(
+                "Posts, comments, reactions, and algorithm sharing",
+                "Cubing clubs and discussion topics",
+                "Moderation queues, blocking, and reporting",
+            ),
+        ),
+        ModuleSpec(
+            id = "leaderboards",
+            title = "Leaderboards",
+            shortDescription = "Community rankings clearly separated from official WCA records.",
+            targetPhase = "Phase 9",
+            isImplemented = false,
+            group = ModuleGroup.SOCIAL,
+            icon = Icons.Outlined.Leaderboard,
+            route = moduleRoute("leaderboards"),
+            plannedCapabilities = listOf(
+                "Event and session-filtered community rankings",
+                "Clear labeling distinguishing unofficial vs. verified results",
+                "Friends and club leaderboards",
+            ),
+        ),
+        ModuleSpec(
+            id = "achievements",
+            title = "Achievements",
+            shortDescription = "Verifiable milestones across solves, learning, and consistency.",
+            targetPhase = "Phase 9",
+            isImplemented = false,
+            group = ModuleGroup.SOCIAL,
+            icon = Icons.Outlined.EmojiEvents,
+            route = moduleRoute("achievements"),
+            plannedCapabilities = listOf(
+                "Solve-count, PB, and consistency milestones",
+                "Method Book and trainer completion badges",
+                "Synced progress across devices",
+            ),
+        ),
+        ModuleSpec(
+            id = "settings",
+            title = "Settings",
+            shortDescription = "Appearance, cubing defaults, privacy, data, and account controls.",
+            targetPhase = "Phase 1 · Active (expanded in Phase 8)",
+            isImplemented = true,
+            group = ModuleGroup.SYSTEM,
+            icon = Icons.Outlined.Settings,
+            route = ROUTE_SETTINGS,
+            plannedCapabilities = listOf(
+                "Light, Dark, and System theme switching (active)",
+                "Preferred event and method defaults (active)",
+                "Timer, cube, notifications, privacy, security, and data export (Phase 8)",
+                "Logout and reauthenticated account deletion (Phase 8)",
+            ),
+        ),
+    )
+
+    val playModules: List<ModuleSpec> = all.filter { it.group == ModuleGroup.PLAY }
+    val learnModules: List<ModuleSpec> = all.filter { it.group == ModuleGroup.LEARN }
+    val socialModules: List<ModuleSpec> = all.filter { it.group == ModuleGroup.SOCIAL }
+
+    fun findById(id: String?): ModuleSpec? = all.firstOrNull { it.id == id }
+
+    val quickIconPlay: ImageVector = Icons.Outlined.PlayArrow
+}

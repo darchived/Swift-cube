@@ -1,0 +1,83 @@
+<resources>
+    <string name="app_name">Swift Cube</string>
+    <string name="brand_wordmark">SWIFT CUBE</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_timer">Timer</string>
+    <string name="nav_play">Play</string>
+    <string name="nav_learn">Learn</string>
+    <string name="nav_settings">Settings</string>
+    <string name="action_back">Back</string>
+    <string name="action_open">Open</string>
+    <string name="action_continue">Continue</string>
+    <string name="action_skip">Skip</string>
+    <string name="action_finish">Enter Swift Cube</string>
+    <string name="action_replay_onboarding">View onboarding again</string>
+    <string name="action_view_roadmap">Platform map</string>
+    <string name="status_foundation">Phase 1 · Active</string>
+    <string name="status_planned">Planned</string>
+    <string name="cd_brand_mark">Swift Cube isometric emblem</string>
+    <string name="cd_open_module">Open %1$s</string>
+    <string name="cd_navigate_back">Navigate back</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_step_1_label">01 / PLATFORM</string>
+    <string name="onboarding_step_1_title">Built for real cubers.</string>
+    <string name="onboarding_step_1_body">One focused Android workspace for timing, learning, solving, and tracking solves—starting clean with zero clutter or fabricated data.</string>
+    <string name="onboarding_step_2_label">02 / SETUP</string>
+    <string name="onboarding_step_2_title">Choose your starting focus.</string>
+    <string name="onboarding_step_2_body">These preferences are stored locally on your device. You can change them anytime in Settings.</string>
+    <string name="onboarding_step_3_label">03 / APPEARANCE</string>
+    <string name="onboarding_step_3_title">Default monochrome theme.</string>
+    <string name="onboarding_step_3_body">Black, white, and neutral grays keep readability sharp. Dynamic wallpaper colors are disabled by default.</string>
+    <string name="onboarding_preferred_event">Preferred event</string>
+    <string name="onboarding_preferred_method">Preferred method</string>
+    <string name="onboarding_theme_mode">Appearance</string>
+
+    <!-- Home -->
+    <string name="home_section_overview">Workspace</string>
+    <string name="home_section_modules">Modules</string>
+    <string name="home_section_recent">Recent activity</string>
+    <string name="home_empty_solves_title">No solves recorded yet</string>
+    <string name="home_empty_solves_body">The precision timer engine and local solve storage are scheduled for Phase 2. No placeholder records are shown.</string>
+    <string name="home_guest_note">Local guest workspace · Accounts arrive in Phase 7</string>
+    <string name="home_card_timer_label">Timer</string>
+    <string name="home_card_pb_label">Best single</string>
+    <string name="home_card_ao5_label">Current Ao5</string>
+    <string name="home_card_none">—</string>
+    <string name="home_quick_timer_title">Timer</string>
+    <string name="home_quick_timer_sub">Phase 2 · Engine pending</string>
+    <string name="home_quick_play_title">Play &amp; Solve</string>
+    <string name="home_quick_play_sub">Phases 3–4 · Pending</string>
+    <string name="home_quick_learn_title">Learn &amp; Train</string>
+    <string name="home_quick_learn_sub">Phases 5–6 · Pending</string>
+    <string name="home_quick_social_title">Community &amp; Battles</string>
+    <string name="home_quick_social_sub">Phase 9 · Pending</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_section_preferences">Cubing defaults</string>
+    <string name="settings_section_planned">Upcoming sections</string>
+    <string name="settings_section_about">About build</string>
+    <string name="settings_theme_label">Theme mode</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_dynamic_color_note">Brand monochrome mode active (system wallpaper tint off).</string>
+    <string name="settings_build_version">Version</string>
+    <string name="settings_package_id">Package ID</string>
+    <string name="settings_phase">Current phase</string>
+    <string name="settings_signing_note">Distributable releases use the environment-driven release keystore. Preview builds run on the debug preview config.</string>
+
+    <!-- Destinations / Module directory -->
+    <string name="dest_module_status_label">Development status</string>
+    <string name="dest_planned_header">Planned capabilities</string>
+    <string name="dest_not_implemented_notice">Not implemented in Phase 1. No simulated data or mock actions are active.</string>
+    <string name="dest_roadmap_note">Target: %1$s</string>
+    <string name="dest_play_hub_title">Play &amp; Tools</string>
+    <string name="dest_play_hub_subtitle">Scramble generation, 3D playground, and cube solver modules.</string>
+    <string name="dest_learn_hub_title">Learn &amp; Train</string>
+    <string name="dest_learn_hub_subtitle">Method Book lessons and algorithm training systems.</string>
+    <string name="dest_social_hub_title">Profile &amp; Social</string>
+    <string name="dest_social_hub_subtitle">Accounts, friends, multiplayer battles, community, leaderboards, and achievements.</string>
+</resources>
