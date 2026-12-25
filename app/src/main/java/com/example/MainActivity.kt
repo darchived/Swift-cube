@@ -16,9 +16,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.timer.ui.TimerViewModel
 import com.example.ui.AppViewModel
-import com.example.ui.navigation.SwiftCubeAppShell
-import com.example.ui.onboarding.OnboardingScreen
+import com.example.ui.navigation.SwiftCubeRootRouter
 import com.example.ui.theme.SwiftCubeTheme
 import com.example.ui.theme.resolveDarkTheme
 
@@ -29,7 +29,18 @@ class MainActivity : ComponentActivity() {
         val container = (application as SwiftCubeApplication).container
         setContent {
             val viewModel: AppViewModel = viewModel(
-                factory = AppViewModel.Factory(container.preferencesRepository),
+                factory = AppViewModel.Factory(
+                    preferencesRepository = container.preferencesRepository,
+                    authRepository = container.authRepository,
+                ),
+            )
+            val timerViewModel: TimerViewModel = viewModel(
+                factory = TimerViewModel.Factory(
+                    solveRepository = container.solveRepository,
+                    timerPreferencesRepository = container.timerPreferencesRepository,
+                    scrambleService = container.scrambleService,
+                    backupManager = container.backupManager,
+                ),
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -37,34 +48,11 @@ class MainActivity : ComponentActivity() {
                 val darkTheme = resolveDarkTheme(uiState.themeMode)
                 SyncSystemBars(activity = this, darkTheme = darkTheme)
 
-                when {
-                    !uiState.isLoaded -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(MaterialTheme.colorScheme.background),
-                        )
-                    }
-                    uiState.shouldShowOnboarding -> {
-                        OnboardingScreen(
-                            initialThemeMode = uiState.themeMode,
-                            initialEvent = uiState.preferredEvent,
-                            initialMethod = uiState.preferredMethod,
-                            onPreviewThemeMode = viewModel::setThemeMode,
-                            onComplete = viewModel::completeOnboarding,
-                            onSkip = viewModel::skipOnboarding,
-                        )
-                    }
-                    else -> {
-                        SwiftCubeAppShell(
-                            uiState = uiState,
-                            onSelectThemeMode = viewModel::setThemeMode,
-                            onSelectPreferredEvent = viewModel::setPreferredEvent,
-                            onSelectPreferredMethod = viewModel::setPreferredMethod,
-                            onReplayOnboarding = viewModel::openOnboardingReplay,
-                        )
-                    }
-                }
+                SwiftCubeRootRouter(
+                    uiState = uiState,
+                    viewModel = viewModel,
+                    timerViewModel = timerViewModel,
+                )
             }
         }
     }

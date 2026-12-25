@@ -1,0 +1,140 @@
+package com.example.ui.navigation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import com.example.auth.AppFlowState
+import com.example.timer.ui.TimerViewModel
+import com.example.ui.AppUiState
+import com.example.ui.AppViewModel
+import com.example.ui.auth.ActivationLinkScreen
+import com.example.ui.auth.AuthEntryScreen
+import com.example.ui.auth.ForgotPasswordScreen
+import com.example.ui.auth.SignInScreen
+import com.example.ui.auth.SignUpScreen
+import com.example.ui.onboarding.OnboardingScreen
+import com.example.ui.onboarding.WelcomeScreen
+
+/**
+ * Top-level state-driven router strictly separating:
+ * FirstLaunch (Welcome) -> Onboarding (Tour) -> AuthenticationEntry ->
+ * Sign In / Create Account / Forgot Password / Activation Link / Guest -> Dashboard.
+ */
+@Composable
+fun SwiftCubeRootRouter(
+    uiState: AppUiState,
+    viewModel: AppViewModel,
+    timerViewModel: TimerViewModel? = null,
+) {
+    when (val flow = uiState.flowState) {
+        AppFlowState.Loading -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+            )
+        }
+
+        AppFlowState.FirstLaunch -> {
+            WelcomeScreen(onContinue = viewModel::continueFromWelcome)
+        }
+
+        is AppFlowState.Onboarding -> {
+            OnboardingScreen(
+                initialThemeMode = uiState.themeMode,
+                initialEvent = uiState.preferredEvent,
+                initialMethod = uiState.preferredMethod,
+                onPreviewThemeMode = viewModel::setThemeMode,
+                onComplete = viewModel::completeOnboarding,
+                onSkip = viewModel::skipOnboarding,
+                onBackFromFirstStep = if (!flow.isReplay) viewModel::returnToWelcome else null,
+            )
+        }
+
+        AppFlowState.AuthenticationEntry,
+        AppFlowState.LoggedOut,
+        -> {
+            AuthEntryScreen(
+                isBackendConfigured = uiState.isAuthBackendConfigured,
+                backendNotice = uiState.authBackendNotice,
+                onSignIn = { viewModel.openSignIn(fromDashboard = false) },
+                onCreateAccount = { viewModel.openSignUp(fromDashboard = false) },
+                onContinueAsGuest = viewModel::continueAsGuest,
+            )
+        }
+
+        AppFlowState.SigningIn -> {
+            SignInScreen(
+                isBackendConfigured = uiState.isAuthBackendConfigured,
+                backendNotice = uiState.authBackendNotice,
+                isLoading = uiState.isAuthLoading,
+                errorMessage = uiState.authError,
+                infoMessage = uiState.authInfo,
+                onSignIn = viewModel::submitSignIn,
+                onGoogleSignIn = viewModel::submitGoogleSignIn,
+                onForgotPassword = viewModel::openForgotPassword,
+                onNavigateToSignUp = { viewModel.openSignUp() },
+                onClearMessages = viewModel::clearAuthMessages,
+                onBack = viewModel::backFromAuthSubScreen,
+            )
+        }
+
+        AppFlowState.Registering -> {
+            SignUpScreen(
+                initialLanguageCode = uiState.preferredLanguage,
+                isBackendConfigured = uiState.isAuthBackendConfigured,
+                backendNotice = uiState.authBackendNotice,
+                isLoading = uiState.isAuthLoading,
+                errorMessage = uiState.authError,
+                infoMessage = uiState.authInfo,
+                onCreateAccount = viewModel::submitRegistration,
+                onGoogleSignIn = viewModel::submitGoogleSignIn,
+                onClearMessages = viewModel::clearAuthMessages,
+                onBack = viewModel::backFromAuthSubScreen,
+            )
+        }
+
+        AppFlowState.ForgotPassword -> {
+            ForgotPasswordScreen(
+                isBackendConfigured = uiState.isAuthBackendConfigured,
+                backendNotice = uiState.authBackendNotice,
+                isLoading = uiState.isAuthLoading,
+                errorMessage = uiState.authError,
+                infoMessage = uiState.authInfo,
+                onSubmitReset = viewModel::submitPasswordReset,
+                onClearMessages = viewModel::clearAuthMessages,
+                onBack = viewModel::backFromAuthSubScreen,
+            )
+        }
+
+        is AppFlowState.EmailVerificationPending -> {
+            ActivationLinkScreen(
+                email = flow.email,
+                status = flow.status,
+                message = flow.message,
+                isLoading = uiState.isAuthLoading,
+                onResendLink = viewModel::resendActivationLink,
+                onBackToAuthEntry = viewModel::backFromAuthSubScreen,
+            )
+        }
+
+        AppFlowState.Guest,
+        is AppFlowState.Authenticated,
+        -> {
+            SwiftCubeAppShell(
+                uiState = uiState,
+                timerViewModel = timerViewModel,
+                onSelectThemeMode = viewModel::setThemeMode,
+                onSelectPreferredEvent = viewModel::setPreferredEvent,
+                onSelectPreferredMethod = viewModel::setPreferredMethod,
+                onReplayOnboarding = viewModel::openOnboardingReplay,
+                onOpenSignIn = { viewModel.openSignIn(fromDashboard = true) },
+                onOpenSignUp = { viewModel.openSignUp(fromDashboard = true) },
+                onSignOut = viewModel::signOut,
+            )
+        }
+    }
+}

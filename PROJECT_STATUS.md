@@ -1,66 +1,43 @@
 # SWIFT CUBE — Project Status
 
-**Current version:** `SWIFT CUBE V1-AP-0.1 Testing`  
-**Gradle values:** `versionCode = 1` · `versionName = "1.0-ap-0.1-testing"`  
-**Package ID (`applicationId`):** `com.stardevs.swiftcube` (Kotlin `namespace` remains `com.example` to keep generated `R`/`BuildConfig` and directory paths intact)  
+**Current version:** `SWIFT CUBE V1-AP-0.1.1 Testing` (Phase 1 Completion Correction)  
+**Gradle values:** `versionCode = 3` · `versionName = "1.0-ap-0.1.1-testing"`  
+**Package ID (`applicationId`):** `com.stardevs.swiftcube` (Kotlin `namespace` remains `com.example`)  
 **Platform:** Native Android (Kotlin + Jetpack Compose + Material 3)  
-**Current phase:** Phase 1 — Foundation and Design
+**Current phase:** Phase 1 Correction — Complete First-Launch, Onboarding Tour, Authentication Entry & Guest Mode (awaiting owner review)
 
 ---
 
-## Completed in Phase 1
+## Completed in Phase 1 Correction (`V1-AP-0.1.1 Testing`)
 
-- **Brand & identity**: Updated `app_name` (`Swift Cube`), `rootProject.name`, `metadata.json`, `applicationId`, and `versionCode` / `versionName`. Created a monochrome geometric adaptive launcher icon with `#161616` background and density-specific PNG + circular PNG mipmaps (default `.webp` icons removed).
-- **Monochrome design system**: Black, white, and neutral gray light/dark Material 3 color schemes with `dynamicColor = false` by default, restrained corner radii (`2.dp`–`10.dp`), hairline `1.dp` dividers, and bundled static Google Fonts (`Inter` + `JetBrains Mono` in `res/font/`).
-- **Local preferences foundation**: DataStore-backed `PreferencesRepository` persisting theme mode (`Light` / `Dark` / `System`), onboarding completion, preferred event, and preferred method.
-- **MVVM state management**: `AppViewModel` exposing `StateFlow<AppUiState>` collected lifecycle-safely via `collectAsStateWithLifecycle()`.
-- **Onboarding flow**: 3-step monochrome setup flow (welcome, event/method defaults, appearance preview) with Skip, Back, Continue, Finish, and replay option in Settings.
-- **Adaptive navigation shell**: `navigation-compose` shell switching automatically between `NavigationBar` (`< 600.dp`) and `NavigationRail` (`>= 600.dp`). Top-level tabs: `Home`, `Timer`, `Play`, `Learn`, `Settings`.
-- **Complete 15-module architecture map**: Accessible routes for `Home`, `Timer`, `Scramble Generator`, `3D Playground`, `Solver`, `Method Book`, `Training`, `Statistics`, `Profile`, `Friends`, `Multiplayer`, `Community`, `Leaderboards`, `Achievements`, and `Settings`. Unimplemented modules display honest development-status screens with zero mock data or fake buttons.
-- **Build hygiene**: Commented out unused template dependencies (`firebase-ai`, `firebase-bom`, App Check, Room, Retrofit/OkHttp/Moshi) to keep Phase 1 lean and fast to build. Preserved existing `signingConfigs`, `buildTypes`, Gradle wrapper, and plugin versions.
-- **Unit & Robolectric tests**: Added `SwiftCubeFoundationTest` covering version metadata, module completeness, `ThemeMode` serialization, light/dark/system palette resolution, `AppViewModel` state transitions, onboarding + replay, portrait deep navigation/scrolling, landscape layout, and expanded tablet layout. Passed (`./gradlew :app:testDebugUnitTest` — 12/12 total tests across `SwiftCubeFoundationTest`, `ExampleRobolectricTest`, and `ExampleUnitTest`). Fixed a real UX issue caught during testing where onboarding retained scroll position between steps.
-- **GitHub credential protection**: Hardened root `.gitignore` to exclude `debug.keystore.base64`, `*.jks`, `*.keystore`, `*.keystore.base64`, `*.p12`, `*.pfx`, `*.pepk`, and `key.properties` so signing credentials are never uploaded.
+- **Dedicated Welcome screen** (`WelcomeScreen`): Branding, concise introduction, flow overview, and `Continue` button leading into the interactive tour.
+- **Upgraded interactive onboarding tour** (`OnboardingScreen`): 8-step guided flow covering **all 13 requested areas** (`Home`, `Settings`, `Timer`, `Scramble Generator`, `3D Playground`, `Solver`, `Method Book`, `Training`, `Statistics`, `Profiles`, `Friends and Social`, `Multiplayer Battles`, `Community`) honestly with architectural previews, active/upcoming status tags, `Next`, `Previous`, `Skip Tour`, `Finish`, progress indicators, `BackHandler`, and event/method/theme setup.
+- **Strict first-launch routing**: `Welcome → Onboarding → Authentication Entry → Sign In / Create Account / Guest → Dashboard`. Completing or skipping onboarding never opens the Dashboard directly for first-time or logged-out users. Replaying onboarding from Settings returns to the user's active session.
+- **Dedicated Authentication Entry screen** (`AuthEntryScreen`): `Sign In`, `Create Account`, and `Continue as Guest` with honest backend-disconnected notice.
+- **Sign In screen** (`SignInScreen`): Email, password (show/hide), Forgot Password, Google Sign-In option, inline validation, loading state, honest backend error handling, back navigation. Never fakes success or accepts arbitrary credentials.
+- **Multi-step Sign Up screen** (`SignUpScreen`): Email → Language → Username (max 8 chars, allowed chars, reserved/inappropriate check, live counter) → Password (8–16 chars, no spaces, show/hide, strength meter) + Confirm password. Designed around expiring, single-use **email activation links** (no manual verification codes).
+- **Forgot Password & Activation Link screens** (`ForgotPasswordScreen`, `ActivationLinkScreen`): Handles `PENDING`, `VERIFIED`, `ALREADY_VERIFIED`, `EXPIRED`, `INVALID`, and `ALREADY_USED` link states cleanly.
+- **Authentication architecture & persistence separation**:
+  - Explicit `AppFlowState` separating `Loading`, `FirstLaunch`, `Onboarding`, `AuthenticationEntry`, `SigningIn`, `Registering`, `ForgotPassword`, `EmailVerificationPending`, `Guest`, `Authenticated`, and `LoggedOut`.
+  - `PreferencesRepository` separates `onboardingCompleted`, `sessionMode` (`LOGGED_OUT`/`GUEST`), and `preferredLanguage`. Never stores passwords, tokens, or an unverified `AUTHENTICATED` flag on disk.
+  - `AuthRepository` interface with honest `UnconfiguredAuthRepository` default ready for Firebase Auth + Google Credential Manager drop-in in Phase 7.
+  - `GuestDataMigrationHook` interface contract prepared for future guest-to-cloud merge without overwriting cloud records.
+- **Guest Mode & Settings Account section**: Guests persist local session mode across restarts, access local tools, see honest guest status on Home & Settings, and can open `Sign In` / `Create Account` from Settings (returning safely to Dashboard on Back). Authenticated sessions display `Sign Out` when connected.
+- **Verified tests**: `./gradlew :app:testDebugUnitTest` passed **29/29 tests** (`ExampleRobolectricTest`: 1, `ExampleUnitTest`: 1, `SwiftCubeFoundationTest`: 10, `SwiftCubePhase1AuthTest`: 7, `SwiftCubePhase2Test`: 10). `compile_applet` succeeded.
 
-## Incomplete / Planned (Later Phases)
+## Preserved Existing Work
 
-- **Phase 2 (`V1-AP-0.2 Testing`)**: Monotonic precision timer engine, authentic scramble generator, sessions, penalties (`+2`/`DNF`), Room local database, and live statistics.
-- **Phase 3 (`V1-AP-0.3 Testing`)**: Interactive 3D Playground (real cube state model, turns, rotation, zoom, undo/redo, animation).
-- **Phase 4 (`V1-AP-0.4 Testing`)**: Cube Solver (input, state validation, genuine solving engine, step-by-step playback).
-- **Phase 5 (`V1-AP-0.5 Testing`)**: Method Book (Beginner, CFOP, Roux, ZZ, Petrus, verified algorithms, interactive demos).
-- **Phase 6**: Training drills (OLL, PLL, F2L, Cross, recognition, custom sets).
-- **Phase 7**: Firebase Auth (Google Sign-In + email/password), Cloud Firestore, Security Rules, App Check, sync, and guest-data merge.
-- **Phase 8**: Profiles, full Settings expansion, export/import, logout, and reauthenticated account deletion.
-- **Phase 9**: Friends, messaging, multiplayer battles, community, leaderboards, achievements, and clubs.
-- **Phase 10–11**: Release signing pipeline, Web/PWA companion (separate repository), full QA, security audit, and Play Store preparation.
+- All Phase 1 monochrome identity, custom adaptive launcher icon, light/dark/system Material 3 themes (`dynamicColor = false`), bundled local fonts, adaptive `NavigationBar`/`NavigationRail`, and 15-module roadmap.
+- Existing Phase 2 Timer & TNoodle scramble code (`com.example.timer.*`, including the Android `SUN` `SecureRandom` compatibility fix) was preserved intact; no new Phase 2+ features were started during this correction.
 
-## Active vs. Deferred Dependencies
+## Not Connected / Planned
 
-- **Active in Phase 1**: Compose BOM (`2026.06.01`), Material 3, Material Icons Core/Extended, Activity Compose, Core KTX, Lifecycle Runtime/ViewModel Compose, Navigation Compose (`2.8.9`), DataStore Preferences (`1.1.7`), Kotlin Coroutines.
-- **Deferred (commented in `app/build.gradle.kts`)**: Room (`2.7.0`) for Phase 2; Retrofit/OkHttp/Moshi if remote APIs or JSON serialization are needed; Firebase BoM/Auth/Firestore/App Check/Credential Manager for Phase 7; `firebase-ai` (unused in Phase 1).
+- **Firebase Authentication, Google Sign-In (Credential Manager), and expiring email activation links**: Not provisioned in this build. Online auth actions transparently report that the backend is not connected yet.
+- **Future phases**: 3D Playground (Phase 3), Solver (Phase 4), Method Book (Phase 5), Training (Phase 6), Firebase Auth/Firestore/Sync (Phase 7), Profiles & expanded Settings (Phase 8), Social/Battles/Community (Phase 9), release signing & distribution prep (Phases 10–11).
 
-## Signing, Versioning & Play Protect Notes
+## Known Limitations
 
-- **Versioning rule**: Increment `versionCode` strictly on every release (`1, 2, 3, 4...`) and advance `versionName` (`1.0-ap-0.2-testing`, etc.) + `DISPLAY_VERSION` (`V1-AP-0.2 Testing`).
-- **Release signing status**: No permanent release keystore is currently configured in this environment. The existing `signingConfigs.release` block reads `KEYSTORE_PATH`, `STORE_PASSWORD`, and `KEY_PASSWORD` from environment variables and remains untouched. **Preview builds in the cloud emulator use `debugConfig` — do not treat a debug build as a signed release APK.**
-- **Generating a release keystore safely (owner action, outside Git)**:
-  ```sh
-  keytool -genkeypair -v -keystore swiftcube-release.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
-  ```
-  Store the `.jks` file and passwords outside the repository (e.g., encrypted secret storage / CI secrets).
-- **Play Protect hygiene**: Zero sensitive permissions requested in `AndroidManifest.xml`, zero dynamic code loading, clean metadata (`Swift Cube`, <= 30 chars, no buzzwords/emojis), and consistent single-keystore signing once configured. Note: sideloaded APKs outside Google Play can still display a generic unrecognized-app prompt until distributed through Play Console or established signing reputation.
-
-## Backup & Checkpoint Status
-
-- **Git repository**: Not initialized in this workspace (`git status` reported no `.git` directory). Initialize Git and push to a private GitHub repository to create an external source-of-truth backup checkpoint.
-
-## Known Issues & Environment Limitations
-
-- **No physical device or ADB access in this agent environment**: UI verification was performed via Gradle compilation and Robolectric JVM Compose tests (`@Config(sdk = [36])`); manual verification on physical phone/tablet hardware and orientation checks on real devices remain pending owner review.
-- **Release APK signing pending owner keystore**: Only debug compilation can run automatically in the container without `KEYSTORE_PATH`/`STORE_PASSWORD`/`KEY_PASSWORD`.
-- **Kotlin `namespace` kept as `com.example`**: Intentionally preserved to avoid unnecessary directory churn during Phase 1; `applicationId` is set to `com.stardevs.swiftcube`.
-
-## Next Steps
-
-- Review Phase 1 build in the streaming preview (phone & wide layouts, light/dark/system themes, onboarding, module map).
-- Initialize Git + GitHub remote backup.
-- Authorize **Phase 2 (`V1-AP-0.2 Testing`)** when ready to implement the monotonic precision timer, authentic scramble generator, Room storage, and live statistics.
+- **Debug preview APK only**: No permanent release keystore is configured in this environment. Output remains `app/build/outputs/apk/debug/app-debug.apk` (preserving AI Studio preview installer compatibility) with `versionCode = 3` and `versionName = "1.0-ap-0.1.1-testing"`.
+- **TNoodle license (GPL-3.0)**: Existing dependency carried forward from prior work; review compliance before public distribution.
+- **No physical device/ADB access**: Live Android ART rendering and touch/keyboard feel remain unverified on real hardware.
+- **GitHub backup**: No remote Git push was executed by the agent (no `.git` repo initialized in this workspace).

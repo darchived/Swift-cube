@@ -16,9 +16,9 @@ android {
     applicationId = "com.stardevs.swiftcube"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0-ap-0.1-testing"
-    buildConfigField("String", "DISPLAY_VERSION", "\"V1-AP-0.1 Testing\"")
+    versionCode = 3
+    versionName = "1.0-ap-0.1.1-testing"
+    buildConfigField("String", "DISPLAY_VERSION", "\"V1-AP-0.1.1 Testing\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -104,8 +104,9 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.navigation.compose)
-  // implementation(libs.androidx.room.ktx) // Phase 2: Local solve & session history
-  // implementation(libs.androidx.room.runtime) // Phase 2: Local solve & session history
+  implementation(libs.androidx.room.ktx)
+  implementation(libs.androidx.room.runtime)
+  implementation(libs.tnoodle.scrambles)
   // implementation(libs.coil.compose)
   // implementation(libs.converter.moshi) // Deferred until network APIs are required
   // implementation(libs.firebase.ai) // Not used in Phase 1
@@ -140,6 +141,6 @@ dependencies {
   androidTestImplementation(libs.androidx.runner)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.tooling)
-  // "ksp"(libs.androidx.room.compiler) // Phase 2
+  "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen) // Deferred
 }

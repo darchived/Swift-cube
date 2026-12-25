@@ -131,7 +131,7 @@ fun ModuleStatusScreen(
                         )
                         Text(
                             text = if (module.id == "timer") {
-                                "Timer engine scheduled for Phase 2"
+                                if (module.isImplemented) "Precision timer active" else "Timer engine scheduled for Phase 2"
                             } else {
                                 "3D cube renderer scheduled for Phase 3"
                             },
@@ -154,7 +154,11 @@ fun ModuleStatusScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = stringResource(R.string.dest_not_implemented_notice),
+                        text = if (module.isImplemented) {
+                            "Active in ${module.targetPhase}."
+                        } else {
+                            stringResource(R.string.dest_not_implemented_notice)
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )

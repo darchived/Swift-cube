@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.AppVersion
 import com.example.model.PlatformModules
+import com.example.timer.model.TimeFormatter
+import com.example.timer.ui.TimerUiState
 import com.example.ui.AppUiState
 import com.example.ui.components.EmptyStateBlock
 import com.example.ui.components.HairlinePanel
@@ -57,6 +59,7 @@ fun HomeScreen(
     uiState: AppUiState,
     onNavigate: (String) -> Unit,
     modifier: Modifier = Modifier,
+    timerState: TimerUiState? = null,
 ) {
     Box(
         modifier = modifier
@@ -123,10 +126,17 @@ fun HomeScreen(
                                 .fillMaxWidth()
                                 .padding(vertical = SwiftCubeSpacing.Base),
                         ) {
+                            val precision = timerState?.settings?.precision ?: com.example.timer.model.TimePrecision.CENTISECONDS
+                            val bestLabel = timerState?.stats?.bestSingleMs?.let { TimeFormatter.format(it, precision) }
+                                ?: stringResource(R.string.home_card_none)
+                            val ao5Label = timerState?.stats?.currentAo5Ms?.let { TimeFormatter.format(it, precision) }
+                                ?: stringResource(R.string.home_card_none)
+                            val eventTag = timerState?.activeEvent?.shortLabel ?: uiState.preferredEvent
+                            val solveCount = timerState?.stats?.totalCount ?: 0
                             MetricColumn(
                                 label = stringResource(R.string.home_card_pb_label),
-                                value = stringResource(R.string.home_card_none),
-                                sublabel = "Phase 2",
+                                value = bestLabel,
+                                sublabel = if (solveCount > 0) "$eventTag · $solveCount solves" else "No solves yet",
                                 modifier = Modifier.weight(1f),
                             )
                             Box(
@@ -137,8 +147,8 @@ fun HomeScreen(
                             )
                             MetricColumn(
                                 label = stringResource(R.string.home_card_ao5_label),
-                                value = stringResource(R.string.home_card_none),
-                                sublabel = "Phase 2",
+                                value = ao5Label,
+                                sublabel = if (solveCount >= 5) "Trimmed avg" else "Need 5 solves",
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -150,8 +160,14 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            val profile = uiState.accountProfile
+                            val sessionNote = if (profile != null) {
+                                "Signed in as @${profile.username} · ${profile.email}"
+                            } else {
+                                stringResource(R.string.home_guest_note)
+                            }
                             Text(
-                                text = stringResource(R.string.home_guest_note),
+                                text = sessionNote,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -169,14 +185,14 @@ fun HomeScreen(
                         QuickTileData(
                             icon = Icons.Outlined.Timer,
                             title = stringResource(R.string.home_quick_timer_title),
-                            subtitle = stringResource(R.string.home_quick_timer_sub),
+                            subtitle = "Active · Precision timer",
                             route = PlatformModules.ROUTE_TIMER,
                             tag = "home_tile_timer",
                         ),
                         QuickTileData(
                             icon = Icons.Outlined.ViewInAr,
                             title = stringResource(R.string.home_quick_play_title),
-                            subtitle = stringResource(R.string.home_quick_play_sub),
+                            subtitle = "Scramble active · 3D/Solver pending",
                             route = PlatformModules.ROUTE_PLAY,
                             tag = "home_tile_play",
                         ),
@@ -223,8 +239,8 @@ fun HomeScreen(
                     HomeCompactRow(
                         icon = Icons.Outlined.BarChart,
                         title = "Statistics",
-                        trailing = "Phase 2",
-                        onClick = { onNavigate(PlatformModules.moduleRoute("statistics")) },
+                        trailing = "Active",
+                        onClick = { onNavigate(PlatformModules.ROUTE_TIMER_STATS) },
                         testTag = "home_row_statistics",
                         showDivider = true,
                     )
@@ -238,15 +254,44 @@ fun HomeScreen(
                     )
                 }
 
-                // Recent activity — honest empty state
+                // Recent activity — live solves when recorded, honest empty state otherwise
                 Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
                     SectionHeader(title = stringResource(R.string.home_section_recent))
                     HairlinePanel {
-                        EmptyStateBlock(
-                            icon = Icons.Outlined.Schedule,
-                            title = stringResource(R.string.home_empty_solves_title),
-                            body = stringResource(R.string.home_empty_solves_body),
-                        )
+                        val recent = timerState?.solves.orEmpty().take(5)
+                        if (recent.isEmpty()) {
+                            EmptyStateBlock(
+                                icon = Icons.Outlined.Schedule,
+                                title = stringResource(R.string.home_empty_solves_title),
+                                body = "Open the Timer tab to start your first solve. Recorded solves are saved locally in Room.",
+                            )
+                        } else {
+                            val precision = timerState!!.settings.precision
+                            recent.forEachIndexed { idx, solve ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onNavigate(PlatformModules.ROUTE_TIMER_HISTORY) }
+                                        .padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Md),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = solve.formattedResult(precision),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = solve.scramble.take(28),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (idx < recent.lastIndex) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                }
+                            }
+                        }
                     }
                 }
 

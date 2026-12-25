@@ -10,6 +10,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import com.example.auth.AppFlowState
+import com.example.auth.RegistrationLanguages
+import com.example.auth.SessionMode
 import com.example.core.AppVersion
 import com.example.core.PreferencesRepository
 import com.example.core.UserPreferences
@@ -56,6 +59,19 @@ private class FakePreferencesRepository : PreferencesRepository {
         state.value = state.value.copy(onboardingCompleted = completed)
     }
 
+    override suspend fun setSessionMode(sessionMode: SessionMode) {
+        val safeMode = if (sessionMode == SessionMode.AUTHENTICATED) {
+            SessionMode.LOGGED_OUT
+        } else {
+            sessionMode
+        }
+        state.value = state.value.copy(sessionMode = safeMode)
+    }
+
+    override suspend fun setPreferredLanguage(languageCode: String) {
+        state.value = state.value.copy(preferredLanguage = languageCode)
+    }
+
     override suspend fun setPreferredEvent(event: String) {
         state.value = state.value.copy(preferredEvent = event)
     }
@@ -69,7 +85,7 @@ private class FakePreferencesRepository : PreferencesRepository {
         preferredEvent: String,
         preferredMethod: String,
     ) {
-        state.value = UserPreferences(
+        state.value = state.value.copy(
             themeMode = themeMode,
             onboardingCompleted = true,
             preferredEvent = preferredEvent,
@@ -103,9 +119,9 @@ class SwiftCubeFoundationTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals("Swift Cube", context.getString(R.string.app_name))
         assertEquals("com.stardevs.swiftcube", AppVersion.applicationId)
-        assertEquals(1, AppVersion.versionCode)
-        assertEquals("1.0-ap-0.1-testing", AppVersion.versionName)
-        assertEquals("V1-AP-0.1 Testing", AppVersion.displayVersion)
+        assertEquals(3, AppVersion.versionCode)
+        assertEquals("1.0-ap-0.1.1-testing", AppVersion.versionName)
+        assertEquals("V1-AP-0.1.1 Testing", AppVersion.displayVersion)
     }
 
     @Test
@@ -133,8 +149,11 @@ class SwiftCubeFoundationTest {
         )
         assertEquals(expectedIds, ids.toSet())
         assertTrue(PlatformModules.findById("home")!!.isImplemented)
+        assertTrue(PlatformModules.findById("timer")!!.isImplemented)
+        assertTrue(PlatformModules.findById("scramble_generator")!!.isImplemented)
+        assertTrue(PlatformModules.findById("statistics")!!.isImplemented)
         assertTrue(PlatformModules.findById("settings")!!.isImplemented)
-        assertFalse(PlatformModules.findById("timer")!!.isImplemented)
+        assertFalse(PlatformModules.findById("playground_3d")!!.isImplemented)
     }
 
     @Test
@@ -154,6 +173,10 @@ class SwiftCubeFoundationTest {
 
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.isLoaded)
+        assertEquals(AppFlowState.FirstLaunch, viewModel.uiState.value.flowState)
+
+        viewModel.continueFromWelcome()
+        advanceUntilIdle()
         assertTrue(viewModel.uiState.value.shouldShowOnboarding)
 
         viewModel.completeOnboarding(
@@ -169,6 +192,12 @@ class SwiftCubeFoundationTest {
         assertEquals("CFOP", saved.preferredMethod)
         assertTrue(saved.onboardingCompleted)
         assertFalse(viewModel.uiState.value.shouldShowOnboarding)
+        // Must go to AuthenticationEntry, NOT directly to Dashboard
+        assertEquals(AppFlowState.AuthenticationEntry, viewModel.uiState.value.flowState)
+
+        viewModel.continueAsGuest()
+        advanceUntilIdle()
+        assertEquals(AppFlowState.Guest, viewModel.uiState.value.flowState)
 
         viewModel.openOnboardingReplay()
         advanceUntilIdle()
@@ -177,6 +206,8 @@ class SwiftCubeFoundationTest {
         viewModel.skipOnboarding()
         advanceUntilIdle()
         assertFalse(viewModel.uiState.value.shouldShowOnboarding)
+        // Replay returns to existing Guest session
+        assertEquals(AppFlowState.Guest, viewModel.uiState.value.flowState)
 
         collectJob.cancel()
     }
@@ -204,16 +235,21 @@ class SwiftCubeFoundationTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Built for real cubers.").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("onboarding_continue_button").performClick()
-        composeTestRule.waitForIdle()
+        // Step 1: Home & Settings
+        composeTestRule.onNodeWithText("Home & Settings.").assertIsDisplayed()
+        repeat(6) {
+            composeTestRule.onNodeWithTag("onboarding_continue_button").performClick()
+            composeTestRule.waitForIdle()
+        }
 
+        // Step 7: Defaults
         composeTestRule.onNodeWithText("Choose your starting focus.").assertIsDisplayed()
         composeTestRule.onNodeWithTag("onboarding_event_2×2×2").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("onboarding_method_CFOP").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("onboarding_continue_button").performClick()
         composeTestRule.waitForIdle()
 
+        // Step 8: Appearance
         composeTestRule.onNodeWithText("Default monochrome theme.").assertIsDisplayed()
         composeTestRule.onNodeWithTag("onboarding_theme_dark").performClick()
         composeTestRule.onNodeWithTag("onboarding_finish_button").performClick()
@@ -249,7 +285,7 @@ class SwiftCubeFoundationTest {
 
         composeTestRule.onNodeWithTag("nav_item_timer").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Timer engine scheduled for Phase 2").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Precision timer active").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("nav_item_play").performClick()
         composeTestRule.waitForIdle()
@@ -263,10 +299,10 @@ class SwiftCubeFoundationTest {
 
         composeTestRule.onNodeWithTag("nav_item_settings").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_theme_dark").performClick()
+        composeTestRule.onNodeWithTag("settings_theme_dark").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertEquals(ThemeMode.DARK, selectedTheme)
-        composeTestRule.onNodeWithText("V1-AP-0.1 Testing").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("V1-AP-0.1.1 Testing").performScrollTo().assertIsDisplayed()
     }
 
     @Test

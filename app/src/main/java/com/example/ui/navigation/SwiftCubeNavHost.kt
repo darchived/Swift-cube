@@ -38,12 +38,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -55,6 +58,12 @@ import androidx.navigation.navArgument
 import com.example.R
 import com.example.model.PlatformModules
 import com.example.model.ThemeMode
+import com.example.timer.ui.HistoryAndStatsScreen
+import com.example.timer.ui.TimerCustomizationScreen
+import com.example.timer.ui.TimerScreen
+import com.example.timer.ui.TimerSettingsScreen
+import com.example.timer.ui.TimerUiState
+import com.example.timer.ui.TimerViewModel
 import com.example.ui.AppUiState
 import com.example.ui.components.SwiftCubeBrandMark
 import com.example.ui.screens.HomeScreen
@@ -120,10 +129,22 @@ fun SwiftCubeAppShell(
     onSelectPreferredMethod: (String) -> Unit,
     onReplayOnboarding: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSignIn: () -> Unit = {},
+    onOpenSignUp: () -> Unit = {},
+    onSignOut: () -> Unit = {},
+    timerViewModel: TimerViewModel? = null,
     navController: NavHostController = rememberNavController(),
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    var timerFullscreen by remember { mutableStateOf(false) }
+
+    val timerUiState: TimerUiState? = timerViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+    val hideChrome = (timerFullscreen && currentRoute == PlatformModules.ROUTE_TIMER) ||
+        currentRoute == PlatformModules.ROUTE_TIMER_CUSTOMIZE ||
+        currentRoute == PlatformModules.ROUTE_TIMER_HISTORY ||
+        currentRoute == PlatformModules.ROUTE_TIMER_STATS ||
+        currentRoute == PlatformModules.ROUTE_TIMER_SETTINGS
 
     fun navigateTopLevel(route: String) {
         navController.navigate(route) {
@@ -148,50 +169,58 @@ fun SwiftCubeAppShell(
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing),
             ) {
-                NavigationRail(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    header = {
-                        SwiftCubeBrandMark(
-                            contentDescription = stringResource(R.string.cd_brand_mark),
-                            size = 26.dp,
-                            modifier = Modifier.padding(vertical = SwiftCubeSpacing.Md),
-                        )
-                    },
-                    modifier = Modifier.fillMaxHeight(),
-                ) {
-                    Spacer(modifier = Modifier.weight(1f))
-                    topLevelItems.forEach { item ->
-                        val selected = currentRoute == item.route
-                        NavigationRailItem(
-                            selected = selected,
-                            onClick = { navigateTopLevel(item.route) },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selected) item.selectedIcon else item.icon,
-                                    contentDescription = stringResource(item.labelRes),
-                                )
-                            },
-                            label = { Text(stringResource(item.labelRes)) },
-                            colors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.onPrimary,
-                                selectedTextColor = MaterialTheme.colorScheme.onBackground,
-                                indicatorColor = MaterialTheme.colorScheme.primary,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                            modifier = Modifier.testTag(item.testTag),
-                        )
+                if (!hideChrome) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        header = {
+                            SwiftCubeBrandMark(
+                                contentDescription = stringResource(R.string.cd_brand_mark),
+                                size = 26.dp,
+                                modifier = Modifier.padding(vertical = SwiftCubeSpacing.Md),
+                            )
+                        },
+                        modifier = Modifier.fillMaxHeight(),
+                    ) {
+                        Spacer(modifier = Modifier.weight(1f))
+                        topLevelItems.forEach { item ->
+                            val selected = currentRoute == item.route
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { navigateTopLevel(item.route) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) item.selectedIcon else item.icon,
+                                        contentDescription = stringResource(item.labelRes),
+                                    )
+                                },
+                                label = { Text(stringResource(item.labelRes)) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                                    selectedTextColor = MaterialTheme.colorScheme.onBackground,
+                                    indicatorColor = MaterialTheme.colorScheme.primary,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
+                                modifier = Modifier.testTag(item.testTag),
+                            )
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
                     }
-                    Spacer(modifier = Modifier.weight(1f))
+                    VerticalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
                 }
-                VerticalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
                 SwiftCubeNavHost(
                     navController = navController,
                     uiState = uiState,
+                    timerUiState = timerUiState,
+                    timerViewModel = timerViewModel,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectPreferredEvent = onSelectPreferredEvent,
                     onSelectPreferredMethod = onSelectPreferredMethod,
                     onReplayOnboarding = onReplayOnboarding,
+                    onOpenSignIn = onOpenSignIn,
+                    onOpenSignUp = onOpenSignUp,
+                    onSignOut = onSignOut,
+                    onFullscreenChanged = { timerFullscreen = it },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -200,46 +229,48 @@ fun SwiftCubeAppShell(
                 containerColor = MaterialTheme.colorScheme.background,
                 contentWindowInsets = WindowInsets.statusBars,
                 bottomBar = {
-                    Column(
-                        modifier = Modifier
-                            .background(MaterialTheme.colorScheme.surface)
-                            .windowInsetsPadding(WindowInsets.navigationBars),
-                    ) {
-                        HorizontalDivider(
-                            thickness = 1.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                        )
-                        NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 0.dp,
-                            windowInsets = WindowInsets(0, 0, 0, 0),
+                    if (!hideChrome) {
+                        Column(
+                            modifier = Modifier
+                                .background(MaterialTheme.colorScheme.surface)
+                                .windowInsetsPadding(WindowInsets.navigationBars),
                         ) {
-                            topLevelItems.forEach { item ->
-                                val selected = currentRoute == item.route
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { navigateTopLevel(item.route) },
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) item.selectedIcon else item.icon,
-                                            contentDescription = stringResource(item.labelRes),
-                                        )
-                                    },
-                                    label = {
-                                        Text(
-                                            text = stringResource(item.labelRes),
-                                            maxLines = 1,
-                                        )
-                                    },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = MaterialTheme.colorScheme.onPrimary,
-                                        selectedTextColor = MaterialTheme.colorScheme.onBackground,
-                                        indicatorColor = MaterialTheme.colorScheme.primary,
-                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    ),
-                                    modifier = Modifier.testTag(item.testTag),
-                                )
+                            HorizontalDivider(
+                                thickness = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                            )
+                            NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                tonalElevation = 0.dp,
+                                windowInsets = WindowInsets(0, 0, 0, 0),
+                            ) {
+                                topLevelItems.forEach { item ->
+                                    val selected = currentRoute == item.route
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { navigateTopLevel(item.route) },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) item.selectedIcon else item.icon,
+                                                contentDescription = stringResource(item.labelRes),
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = stringResource(item.labelRes),
+                                                maxLines = 1,
+                                            )
+                                        },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                                            selectedTextColor = MaterialTheme.colorScheme.onBackground,
+                                            indicatorColor = MaterialTheme.colorScheme.primary,
+                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        ),
+                                        modifier = Modifier.testTag(item.testTag),
+                                    )
+                                }
                             }
                         }
                     }
@@ -248,11 +279,19 @@ fun SwiftCubeAppShell(
                 SwiftCubeNavHost(
                     navController = navController,
                     uiState = uiState,
+                    timerUiState = timerUiState,
+                    timerViewModel = timerViewModel,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectPreferredEvent = onSelectPreferredEvent,
                     onSelectPreferredMethod = onSelectPreferredMethod,
                     onReplayOnboarding = onReplayOnboarding,
-                    modifier = Modifier.padding(innerPadding),
+                    onOpenSignIn = onOpenSignIn,
+                    onOpenSignUp = onOpenSignUp,
+                    onSignOut = onSignOut,
+                    onFullscreenChanged = { timerFullscreen = it },
+                    modifier = Modifier.padding(innerPadding).let {
+                        if (hideChrome) it.windowInsetsPadding(WindowInsets.navigationBars) else it
+                    },
                 )
             }
         }
@@ -263,10 +302,16 @@ fun SwiftCubeAppShell(
 private fun SwiftCubeNavHost(
     navController: NavHostController,
     uiState: AppUiState,
+    timerUiState: TimerUiState?,
+    timerViewModel: TimerViewModel?,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectPreferredEvent: (String) -> Unit,
     onSelectPreferredMethod: (String) -> Unit,
     onReplayOnboarding: () -> Unit,
+    onOpenSignIn: () -> Unit,
+    onOpenSignUp: () -> Unit,
+    onSignOut: () -> Unit,
+    onFullscreenChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     NavHost(
@@ -277,6 +322,7 @@ private fun SwiftCubeNavHost(
         composable(PlatformModules.ROUTE_HOME) {
             HomeScreen(
                 uiState = uiState,
+                timerState = timerUiState,
                 onNavigate = { route ->
                     if (route in topLevelItems.map { it.route }) {
                         navController.navigate(route) {
@@ -293,14 +339,86 @@ private fun SwiftCubeNavHost(
             )
         }
         composable(PlatformModules.ROUTE_TIMER) {
-            val timerModule = PlatformModules.findById("timer") ?: PlatformModules.all.first()
-            ModuleStatusScreen(
-                module = timerModule,
-                onBack = null,
-                onOpenStatistics = {
-                    navController.navigate(PlatformModules.moduleRoute("statistics"))
-                },
-            )
+            if (timerViewModel != null && timerUiState != null) {
+                TimerScreen(
+                    uiState = timerUiState,
+                    viewModel = timerViewModel,
+                    onOpenHistory = { tab ->
+                        navController.navigate(if (tab == 1) PlatformModules.ROUTE_TIMER_STATS else PlatformModules.ROUTE_TIMER_HISTORY)
+                    },
+                    onOpenCustomize = { navController.navigate(PlatformModules.ROUTE_TIMER_CUSTOMIZE) },
+                    onOpenSettings = { navController.navigate(PlatformModules.ROUTE_TIMER_SETTINGS) },
+                    onFullscreenChanged = onFullscreenChanged,
+                )
+            } else {
+                val timerModule = PlatformModules.findById("timer") ?: PlatformModules.all.first()
+                ModuleStatusScreen(
+                    module = timerModule,
+                    onBack = null,
+                    onOpenStatistics = { navController.navigate(PlatformModules.moduleRoute("statistics")) },
+                )
+            }
+        }
+        composable(PlatformModules.ROUTE_TIMER_HISTORY) {
+            if (timerViewModel != null && timerUiState != null) {
+                HistoryAndStatsScreen(
+                    uiState = timerUiState,
+                    initialTab = 0,
+                    onAddManualSolve = timerViewModel::addManualSolve,
+                    onUpdateSolve = timerViewModel::updateSolveFull,
+                    onDeleteSolve = timerViewModel::deleteSolve,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
+        composable(PlatformModules.ROUTE_TIMER_STATS) {
+            if (timerViewModel != null && timerUiState != null) {
+                HistoryAndStatsScreen(
+                    uiState = timerUiState,
+                    initialTab = 1,
+                    onAddManualSolve = timerViewModel::addManualSolve,
+                    onUpdateSolve = timerViewModel::updateSolveFull,
+                    onDeleteSolve = timerViewModel::deleteSolve,
+                    onBack = { navController.popBackStack() },
+                )
+            } else {
+                val statsModule = PlatformModules.findById("statistics") ?: PlatformModules.all.first()
+                ModuleStatusScreen(module = statsModule, onBack = { navController.popBackStack() })
+            }
+        }
+        composable(PlatformModules.ROUTE_TIMER_CUSTOMIZE) {
+            if (timerViewModel != null && timerUiState != null) {
+                TimerCustomizationScreen(
+                    uiState = timerUiState,
+                    onUpdateStyle = timerViewModel::updateStyle,
+                    onPickBackgroundImage = timerViewModel::setBackgroundImageFromUri,
+                    onClearBackgroundImage = timerViewModel::clearBackgroundImage,
+                    onApplyPreset = timerViewModel::applyPreset,
+                    onSaveNewPreset = timerViewModel::saveNewPreset,
+                    onRenamePreset = timerViewModel::renamePreset,
+                    onDuplicatePreset = timerViewModel::duplicatePreset,
+                    onDeletePreset = timerViewModel::deletePreset,
+                    onRestoreDefault = timerViewModel::restoreDefaultPreset,
+                    onExportPreset = timerViewModel::exportPresetJson,
+                    onClearExportedPreset = timerViewModel::clearExportedPresetJson,
+                    onImportPreset = timerViewModel::importPresetJson,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
+        composable(PlatformModules.ROUTE_TIMER_SETTINGS) {
+            if (timerViewModel != null && timerUiState != null) {
+                TimerSettingsScreen(
+                    uiState = timerUiState,
+                    onUpdateSettings = timerViewModel::updateSettings,
+                    onOpenCustomize = { navController.navigate(PlatformModules.ROUTE_TIMER_CUSTOMIZE) },
+                    onExportBackup = timerViewModel::exportBackup,
+                    onClearExportedBackup = timerViewModel::clearExportedBackup,
+                    onImportBackup = timerViewModel::importBackup,
+                    onClearImportSummary = timerViewModel::clearImportSummary,
+                    onBack = { navController.popBackStack() },
+                )
+            }
         }
         composable(PlatformModules.ROUTE_PLAY) {
             PlayHubScreen(
@@ -319,6 +437,9 @@ private fun SwiftCubeNavHost(
                 onSelectPreferredEvent = onSelectPreferredEvent,
                 onSelectPreferredMethod = onSelectPreferredMethod,
                 onReplayOnboarding = onReplayOnboarding,
+                onOpenSignIn = onOpenSignIn,
+                onOpenSignUp = onOpenSignUp,
+                onSignOut = onSignOut,
                 onNavigate = { route -> navController.navigate(route) },
             )
         }
@@ -331,22 +452,19 @@ private fun SwiftCubeNavHost(
         composable(PlatformModules.ROUTE_ROADMAP) {
             RoadmapScreen(
                 onOpenModule = { spec ->
-                    if (spec.isImplemented && spec.id == "home") {
-                        navController.navigate(PlatformModules.ROUTE_HOME) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
+                    when (spec.route) {
+                        PlatformModules.ROUTE_HOME,
+                        PlatformModules.ROUTE_TIMER,
+                        PlatformModules.ROUTE_SETTINGS,
+                        -> {
+                            navController.navigate(spec.route) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
                             }
-                            launchSingleTop = true
                         }
-                    } else if (spec.isImplemented && spec.id == "settings") {
-                        navController.navigate(PlatformModules.ROUTE_SETTINGS) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                        }
-                    } else {
-                        navController.navigate(spec.route)
+                        else -> navController.navigate(spec.route)
                     }
                 },
                 onBack = { navController.popBackStack() },

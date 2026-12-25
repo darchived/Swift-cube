@@ -47,6 +47,10 @@ object PlatformModules {
     const val ROUTE_SETTINGS = "settings"
     const val ROUTE_SOCIAL = "social"
     const val ROUTE_ROADMAP = "roadmap"
+    const val ROUTE_TIMER_HISTORY = "timer/history"
+    const val ROUTE_TIMER_STATS = "timer/stats"
+    const val ROUTE_TIMER_CUSTOMIZE = "timer/customize"
+    const val ROUTE_TIMER_SETTINGS = "timer/settings"
     const val ROUTE_MODULE_PREFIX = "module/"
 
     fun moduleRoute(moduleId: String): String = "$ROUTE_MODULE_PREFIX$moduleId"
@@ -64,39 +68,39 @@ object PlatformModules {
             plannedCapabilities = listOf(
                 "Monochrome brand identity and adaptive layout",
                 "Quick navigation to every platform area",
-                "Honest empty states until solve storage lands in Phase 2",
+                "Honest empty states when no solves are recorded yet",
             ),
         ),
         ModuleSpec(
             id = "timer",
             title = "Timer",
             shortDescription = "Precision solve timing, inspection, penalties, and sessions.",
-            targetPhase = "Phase 2",
-            isImplemented = false,
+            targetPhase = "Phase 2 · Active",
+            isImplemented = true,
             group = ModuleGroup.CORE,
             icon = Icons.Outlined.Timer,
             route = ROUTE_TIMER,
             plannedCapabilities = listOf(
-                "Monotonic clock engine (nanoTime / elapsedRealtimeNanos)",
-                "Touch hold-to-start and hardware keyboard support",
-                "WCA inspection countdown with +2 and DNF penalties",
-                "Session management, solve history, and local Room storage",
-                "Event switching and live scramble pairing",
+                "Monotonic clock engine (SystemClock.elapsedRealtimeNanos)",
+                "Touch hold-to-start and hardware keyboard support (spacebar)",
+                "Configurable WCA inspection with +2 and DNF penalties",
+                "Room-backed sessions, solve history, and JSON backup/restore",
+                "Full appearance customization with live 1:1 preview and presets",
             ),
         ),
         ModuleSpec(
             id = "scramble_generator",
             title = "Scramble Generator",
             shortDescription = "Authentic random-state and random-move event scrambles.",
-            targetPhase = "Phase 2",
-            isImplemented = false,
+            targetPhase = "Phase 2 · Active",
+            isImplemented = true,
             group = ModuleGroup.PLAY,
             icon = Icons.Outlined.Shuffle,
-            route = moduleRoute("scramble_generator"),
+            route = ROUTE_TIMER,
             plannedCapabilities = listOf(
-                "WCA-appropriate scramble algorithms for supported events",
+                "Official WCA TNoodle lib-scrambles 0.19.2 (GPL-3.0)",
                 "Copy, regenerate, and previous-scramble navigation",
-                "Unit-tested move filtering and sequence validity",
+                "Runtime availability check with honest unavailable reporting",
             ),
         ),
         ModuleSpec(
@@ -166,16 +170,16 @@ object PlatformModules {
             id = "statistics",
             title = "Statistics",
             shortDescription = "Singles, Mo3, Ao5, Ao12, PBs, graphs, and penalty breakdown.",
-            targetPhase = "Phase 2",
-            isImplemented = false,
+            targetPhase = "Phase 2 · Active",
+            isImplemented = true,
             group = ModuleGroup.CORE,
             icon = Icons.Outlined.BarChart,
-            route = moduleRoute("statistics"),
+            route = ROUTE_TIMER_STATS,
             plannedCapabilities = listOf(
-                "Accurate calculations directly from stored solves",
+                "Accurate calculations directly from stored Room solves",
                 "Singles, Mean of 3, Ao5, Ao12, and session averages",
                 "Personal best tracking and penalty distribution",
-                "Progress charts across dates and sessions",
+                "Progress charts and time distribution histogram",
             ),
         ),
         ModuleSpec(

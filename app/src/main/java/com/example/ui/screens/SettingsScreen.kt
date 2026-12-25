@@ -52,6 +52,9 @@ fun SettingsScreen(
     onReplayOnboarding: () -> Unit,
     onNavigate: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSignIn: () -> Unit = {},
+    onOpenSignUp: () -> Unit = {},
+    onSignOut: () -> Unit = {},
 ) {
     Box(
         modifier = modifier
@@ -78,6 +81,62 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+
+            // Account status & entry (honest guest vs authenticated state)
+            Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
+                SectionHeader(title = "Account")
+                HairlinePanel {
+                    val profile = uiState.accountProfile
+                    if (profile != null) {
+                        KeyValueRow(
+                            label = "Status",
+                            value = "Signed in",
+                            monoValue = false,
+                        )
+                        KeyValueRow(
+                            label = "Username",
+                            value = profile.username,
+                        )
+                        KeyValueRow(
+                            label = "Email",
+                            value = profile.email,
+                            monoValue = false,
+                        )
+                        SettingsActionRow(
+                            title = "Sign out",
+                            trailing = "Local session",
+                            onClick = onSignOut,
+                            testTag = "settings_sign_out_button",
+                            showDivider = false,
+                        )
+                    } else {
+                        KeyValueRow(
+                            label = "Session",
+                            value = if (uiState.isGuest) "Guest (local only)" else "Signed out",
+                            monoValue = false,
+                        )
+                        KeyValueRow(
+                            label = "Online auth",
+                            value = if (uiState.isAuthBackendConfigured) "Connected" else "Not connected yet",
+                            monoValue = false,
+                        )
+                        SettingsActionRow(
+                            title = "Sign In",
+                            trailing = if (uiState.isAuthBackendConfigured) "Account" else "Preview",
+                            onClick = onOpenSignIn,
+                            testTag = "settings_open_sign_in",
+                            showDivider = true,
+                        )
+                        SettingsActionRow(
+                            title = "Create Account",
+                            trailing = if (uiState.isAuthBackendConfigured) "Register" else "Preview",
+                            onClick = onOpenSignUp,
+                            testTag = "settings_open_sign_up",
+                            showDivider = false,
+                        )
+                    }
+                }
             }
 
             // Appearance (REAL DataStore-backed Light / Dark / System switcher)
@@ -170,6 +229,20 @@ fun SettingsScreen(
             // Navigation links
             HairlinePanel {
                 SettingsActionRow(
+                    title = "Timer settings",
+                    trailing = "Active",
+                    onClick = { onNavigate(PlatformModules.ROUTE_TIMER_SETTINGS) },
+                    testTag = "settings_open_timer_settings",
+                    showDivider = true,
+                )
+                SettingsActionRow(
+                    title = "Timer customization",
+                    trailing = "Active",
+                    onClick = { onNavigate(PlatformModules.ROUTE_TIMER_CUSTOMIZE) },
+                    testTag = "settings_open_timer_customize",
+                    showDivider = true,
+                )
+                SettingsActionRow(
                     title = stringResource(R.string.action_replay_onboarding),
                     trailing = "3 steps",
                     onClick = onReplayOnboarding,
@@ -197,11 +270,10 @@ fun SettingsScreen(
                 SectionHeader(title = stringResource(R.string.settings_section_planned))
                 HairlinePanel {
                     val planned = listOf(
-                        "Timer configuration" to "Phase 2",
                         "Cube & playground appearance" to "Phase 3",
                         "Notifications" to "Phase 8",
                         "Privacy & security" to "Phase 8",
-                        "Data export, import & backup" to "Phase 8",
+                        "Cloud backup & account export" to "Phase 8",
                         "Account, log out & Danger Area" to "Phase 7–8",
                     )
                     planned.forEachIndexed { idx, (label, phase) ->

@@ -1,18 +1,57 @@
 package com.example.core
 
 import android.content.Context
+import com.example.auth.AuthRepository
+import com.example.auth.UnconfiguredAuthRepository
+import com.example.timer.data.BackupManager
+import com.example.timer.data.DataStoreTimerPreferencesRepository
+import com.example.timer.data.SolveRepository
+import com.example.timer.data.SwiftCubeDatabase
+import com.example.timer.data.TimerPreferencesRepository
+import com.example.timer.scramble.ScrambleService
 
 /**
  * Lightweight manual dependency container for SWIFT CUBE.
- * Prepared to grow with Room solve storage (Phase 2) and Firebase services (Phase 7)
+ * Prepared to grow with 3D/solver modules (Phases 3-4) and Firebase services (Phase 7)
  * without introducing a heavy DI framework before it is needed.
  */
 interface AppContainer {
     val preferencesRepository: PreferencesRepository
+    val authRepository: AuthRepository
+    val timerPreferencesRepository: TimerPreferencesRepository
+    val solveRepository: SolveRepository
+    val scrambleService: ScrambleService
+    val backupManager: BackupManager
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
+    private val appContext = context.applicationContext
+
     override val preferencesRepository: PreferencesRepository by lazy {
-        DataStorePreferencesRepository.create(context)
+        DataStorePreferencesRepository.create(appContext)
+    }
+
+    override val authRepository: AuthRepository by lazy {
+        UnconfiguredAuthRepository()
+    }
+
+    override val timerPreferencesRepository: TimerPreferencesRepository by lazy {
+        DataStoreTimerPreferencesRepository.create(appContext)
+    }
+
+    private val database: SwiftCubeDatabase by lazy {
+        SwiftCubeDatabase.getInstance(appContext)
+    }
+
+    override val solveRepository: SolveRepository by lazy {
+        SolveRepository(database.timerDao())
+    }
+
+    override val scrambleService: ScrambleService by lazy {
+        ScrambleService()
+    }
+
+    override val backupManager: BackupManager by lazy {
+        BackupManager(solveRepository)
     }
 }
