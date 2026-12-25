@@ -1,28 +1,194 @@
 package com.example.timer.cube
 
 import com.example.timer.model.CubeEvent
+import org.json.JSONArray
+import org.json.JSONObject
 
-enum class CubeFace(val index: Int) {
-    U(0), // White
-    R(1), // Red
-    F(2), // Green
-    D(3), // Yellow
-    L(4), // Orange
-    B(5), // Blue
+enum class CubeFace(val index: Int, val notationChar: Char, val label: String) {
+    U(0, 'U', "Up (White)"),
+    R(1, 'R', "Right (Red)"),
+    F(2, 'F', "Front (Green)"),
+    D(3, 'D', "Down (Yellow)"),
+    L(4, 'L', "Left (Orange)"),
+    B(5, 'B', "Back (Blue)"),
+    ;
+
+    companion object {
+        fun fromChar(ch: Char): CubeFace? = entries.firstOrNull { it.notationChar == ch }
+    }
 }
 
-enum class CubeColor(val argb: Long) {
-    WHITE(0xFFFFFFFFL),
-    RED(0xFFC62828L),
-    GREEN(0xFF2E7D32L),
-    YELLOW(0xFFF9A825L),
-    ORANGE(0xFFEF6C00L),
-    BLUE(0xFF1565C0L),
+enum class CubeColor(val argb: Long, val code: Char, val label: String) {
+    WHITE(0xFFFFFFFFL, 'W', "White"),
+    RED(0xFFC62828L, 'R', "Red"),
+    GREEN(0xFF2E7D32L, 'G', "Green"),
+    YELLOW(0xFFF9A825L, 'Y', "Yellow"),
+    ORANGE(0xFFEF6C00L, 'O', "Orange"),
+    BLUE(0xFF1565C0L, 'B', "Blue"),
+    ;
+
+    companion object {
+        fun fromCode(ch: Char): CubeColor? = entries.firstOrNull { it.code == ch }
+    }
 }
+
+data class ParsedCubeMove(
+    val raw: String,
+    val axis: Char,
+    val startLayer: Int,
+    val layerCount: Int,
+    val turns: Int, // 1 = CW 90°, 2 = 180°, 3 = CCW 90°
+    val isSlice: Boolean = false,
+    val isRotation: Boolean = false,
+) {
+    val canonicalToken: String
+        get() {
+            val base = when {
+                isRotation -> when (axis) {
+                    'R' -> "x"
+                    'U' -> "y"
+                    'F' -> "z"
+                    else -> raw
+                }
+                isSlice -> when (axis) {
+                    'L' -> "M"
+                    'D' -> "E"
+                    'F' -> "S"
+                    else -> raw
+                }
+                layerCount == 1 && startLayer == 0 -> axis.toString()
+                layerCount == 2 && startLayer == 0 -> "${axis}w"
+                startLayer == 0 && layerCount > 2 -> "${layerCount}${axis}w"
+                else -> raw
+            }
+            val suffix = when (turns) {
+                2 -> "2"
+                3 -> "'"
+                else -> ""
+            }
+            return "$base$suffix"
+        }
+
+    fun inverse(): ParsedCubeMove {
+        val invTurns = when (turns) {
+            1 -> 3
+            3 -> 1
+            else -> 2
+        }
+        val invSuffix = when (invTurns) {
+            2 -> "2"
+            3 -> "'"
+            else -> ""
+        }
+        val base = raw.trimEnd('\'', '2')
+        return copy(raw = "$base$invSuffix", turns = invTurns)
+    }
+
+    /**
+     * Signed rotation angle in degrees around the canonical world right-handed axis
+     * (+X = R, +Y = U, +Z = F). Positive angle follows the right-hand rule pointing
+     * toward the positive axis tip.
+     */
+    fun animationAngleDegrees(): Float {
+        val baseDeg = when (turns) {
+            1 -> 90f
+            2 -> 180f
+            3 -> -90f
+            else -> 90f
+        }
+        // In right-handed coords looking at a face from +axis tip, CW is negative angle.
+        // For opposite faces (L, D, B), CW looking from outside is positive around +axis.
+        val sign = when (axis) {
+            'R', 'U', 'F' -> -1f
+            'L', 'D', 'B' -> 1f
+            else -> -1f
+        }
+        return baseDeg * sign
+    }
+
+    /** World axis unit vector ('X', 'Y', or 'Z') for 3D slice animation. */
+    val worldAxisChar: Char
+        get() = when (axis) {
+            'R', 'L' -> 'X'
+            'U', 'D' -> 'Y'
+            'F', 'B' -> 'Z'
+            else -> 'Y'
+        }
+
+    /**
+     * Returns whether a cubie coordinate index (0..size-1 along +X/+Y/+Z)
+     * belongs to the turning layer(s) for this move.
+     */
+    fun affectsCubieCoord(coordX: Int, coordY: Int, coordZ: Int, size: Int): Boolean {
+        val coordFromPositive = when (axis) {
+            'R' -> size - 1 - coordX
+            'L' -> coordX
+            'U' -> size - 1 - coordY
+            'D' -> coordY
+            'F' -> size - 1 - coordZ
+            'B' -> coordZ
+            else -> return false
+        }
+        return coordFromPositive in startLayer until (startLayer + layerCount)
+    }
+
+    fun explain(): String {
+        val turnDesc = when (turns) {
+            1 -> "90° clockwise"
+            2 -> "180° half turn"
+            3 -> "90° counter-clockwise"
+            else -> "turn"
+        }
+        return when {
+            isRotation -> {
+                val label = when (axis) {
+                    'R' -> "whole cube x (follow R)"
+                    'U' -> "whole cube y (follow U)"
+                    'F' -> "whole cube z (follow F)"
+                    else -> raw
+                }
+                "$raw — $label, $turnDesc"
+            }
+            isSlice -> {
+                val label = when (axis) {
+                    'L' -> "middle slice M (follow L)"
+                    'D' -> "equatorial slice E (follow D)"
+                    'F' -> "standing slice S (follow F)"
+                    else -> raw
+                }
+                "$raw — $label, $turnDesc"
+            }
+            layerCount > 1 -> "$raw — $layerCount outer layers from $axis face, $turnDesc"
+            else -> "$raw — $axis face, $turnDesc"
+        }
+    }
+}
+
+data class MoveParseError(
+    val tokenIndex: Int,
+    val token: String,
+    val reason: String,
+)
+
+sealed class MoveParseResult {
+    data class Valid(val moves: List<ParsedCubeMove>) : MoveParseResult()
+    data class Invalid(val errors: List<MoveParseError>) : MoveParseResult() {
+        val summary: String
+            get() = errors.joinToString("\n") { err ->
+                "Token ${err.tokenIndex + 1} ('${err.token}'): ${err.reason}"
+            }
+    }
+}
+
+data class CubeValidationResult(
+    val isValid: Boolean,
+    val issues: List<String>,
+)
 
 /**
  * Mathematically accurate NxN cube state model supporting standard WCA outer turns,
- * wide turns (Uw, 3Uw, lowercase), and slice turns (M, E, S) on 2x2 through 7x7 cubes.
+ * wide turns (Uw, 3Uw, lowercase), slice turns (M, E, S), and whole-cube rotations (x, y, z)
+ * on 2x2 through 7x7 cubes.
  *
  * Face coordinate convention (looking straight at each face from outside):
  * - row 0 is top edge, row (n-1) is bottom edge
@@ -59,8 +225,18 @@ class CubeState private constructor(
         return next
     }
 
+    fun applyParsedMoveImmutable(move: ParsedCubeMove): CubeState {
+        val next = copy()
+        next.applyParsedMove(move)
+        return next
+    }
+
     fun applyMove(token: String) {
         val parsed = parseMove(token, size) ?: return
+        applyParsedMove(parsed)
+    }
+
+    fun applyParsedMove(parsed: ParsedCubeMove) {
         val turns = parsed.turns
         repeat(turns) {
             when (parsed.axis) {
@@ -107,6 +283,68 @@ class CubeState private constructor(
                     }
                 }
             }
+        }
+    }
+
+    fun stickerColorCounts(): Map<CubeColor, Int> {
+        val counts = CubeColor.entries.associateWith { 0 }.toMutableMap()
+        for (f in 0 until 6) {
+            for (c in stickers[f]) {
+                counts[c] = (counts[c] ?: 0) + 1
+            }
+        }
+        return counts
+    }
+
+    fun validate(): CubeValidationResult {
+        val issues = mutableListOf<String>()
+        if (size !in 2..7) {
+            issues.add("Cube size $size is outside supported range 2×2–7×7.")
+        }
+        val expectedPerColor = size * size
+        CubeFace.entries.forEach { face ->
+            if (stickers[face.index].size != expectedPerColor) {
+                issues.add("Face ${face.notationChar} has ${stickers[face.index].size} stickers instead of $expectedPerColor.")
+            }
+        }
+        val counts = stickerColorCounts()
+        CubeColor.entries.forEach { color ->
+            val count = counts[color] ?: 0
+            if (count != expectedPerColor) {
+                issues.add("Color ${color.label} appears $count times instead of $expectedPerColor.")
+            }
+        }
+        if (size % 2 == 1) {
+            val mid = size / 2
+            val centers = CubeFace.entries.map { getSticker(it, mid, mid) }
+            if (centers.distinct().size != 6) {
+                issues.add("Center facelets on an odd-order cube must contain 6 distinct colors.")
+            }
+        }
+        return CubeValidationResult(isValid = issues.isEmpty(), issues = issues)
+    }
+
+    fun serialize(): String {
+        val obj = JSONObject()
+        obj.put("format", SERIALIZATION_FORMAT)
+        obj.put("size", size)
+        val facesObj = JSONObject()
+        CubeFace.entries.forEach { face ->
+            val codeStr = buildString(size * size) {
+                stickers[face.index].forEach { append(it.code) }
+            }
+            facesObj.put(face.notationChar.toString(), codeStr)
+        }
+        obj.put("faces", facesObj)
+        return obj.toString()
+    }
+
+    fun compactSummary(): String = buildString {
+        append("${size}×${size} ")
+        append(if (isSolved()) "solved" else "unsolved")
+        val validation = validate()
+        if (!validation.isValid) {
+            append(" (invalid: ${validation.issues.first()})")
         }
     }
 
@@ -202,15 +440,9 @@ class CubeState private constructor(
         return result
     }
 
-    private data class ParsedMove(
-        val axis: Char,
-        val startLayer: Int,
-        val layerCount: Int,
-        val turns: Int, // 1 = CW, 2 = 180, 3 = CCW
-    )
-
     companion object {
-        private val MOVE_REGEX = Regex("^(\\d*)([UDLRFBudlrfbMES])(w)?(['2]?)$")
+        const val SERIALIZATION_FORMAT = "swift_cube_state_v1"
+        private val MOVE_REGEX = Regex("^(\\d*)([UDLRFBudlrfbMESxyz])(w)?(['2]?)$")
 
         fun solved(size: Int): CubeState {
             val n = size.coerceIn(2, 7)
@@ -227,6 +459,25 @@ class CubeState private constructor(
                 stickers = Array(6) { f -> Array(n * n) { defaults[f] } },
             )
         }
+
+        fun deserialize(raw: String): CubeState? = runCatching {
+            val obj = JSONObject(raw)
+            if (obj.optString("format") != SERIALIZATION_FORMAT) return null
+            val size = obj.optInt("size", -1)
+            if (size !in 2..7) return null
+            val facesObj = obj.optJSONObject("faces") ?: return null
+            val expectedLen = size * size
+            val stickerArrays = Array(6) { f ->
+                val face = CubeFace.entries[f]
+                val str = facesObj.optString(face.notationChar.toString(), "")
+                if (str.length != expectedLen) return null
+                Array(expectedLen) { idx ->
+                    CubeColor.fromCode(str[idx]) ?: return null
+                }
+            }
+            val state = CubeState(size = size, stickers = stickerArrays)
+            if (!state.validate().isValid) null else state
+        }.getOrNull()
 
         fun cubeSizeForEvent(event: CubeEvent): Int? = when (event) {
             CubeEvent.TWO -> 2
@@ -253,8 +504,71 @@ class CubeState private constructor(
             return solved(size).applyScramble(notation)
         }
 
-        private fun parseMove(raw: String, size: Int): ParsedMove? {
-            val match = MOVE_REGEX.matchEntire(raw.trim()) ?: return null
+        fun parseMoveSequence(notation: String, size: Int): MoveParseResult {
+            val trimmed = notation.trim()
+            if (trimmed.isEmpty()) return MoveParseResult.Valid(emptyList())
+            val tokens = trimmed.split(Regex("\\s+")).filter { it.isNotBlank() }
+            val valid = mutableListOf<ParsedCubeMove>()
+            val errors = mutableListOf<MoveParseError>()
+            tokens.forEachIndexed { idx, token ->
+                val error = validateMoveToken(token, size)
+                if (error != null) {
+                    errors.add(MoveParseError(idx, token, error))
+                } else {
+                    val parsed = parseMove(token, size)
+                    if (parsed != null) valid.add(parsed)
+                    else errors.add(MoveParseError(idx, token, "Unsupported move for ${size}×${size} cube."))
+                }
+            }
+            return if (errors.isEmpty()) {
+                MoveParseResult.Valid(valid)
+            } else {
+                MoveParseResult.Invalid(errors)
+            }
+        }
+
+        fun invertNotation(notation: String, size: Int): String? {
+            return when (val parsed = parseMoveSequence(notation, size)) {
+                is MoveParseResult.Valid -> parsed.moves.asReversed().joinToString(" ") { it.inverse().raw }
+                is MoveParseResult.Invalid -> null
+            }
+        }
+
+        fun parseSingleMove(raw: String, size: Int): ParsedCubeMove? = parseMove(raw, size)
+
+        private fun validateMoveToken(raw: String, size: Int): String? {
+            val match = MOVE_REGEX.matchEntire(raw.trim())
+                ?: return "Unrecognized cube notation. Use U, D, R, L, F, B, wide (Rw/3Uw), slice (M/E/S), or rotation (x/y/z) with optional ' or 2."
+            val prefixStr = match.groupValues[1]
+            val faceChar = match.groupValues[2][0]
+            val hasWideSuffix = match.groupValues[3] == "w"
+
+            if (faceChar in setOf('M', 'E', 'S')) {
+                if (prefixStr.isNotEmpty()) return "Slice move '$faceChar' cannot use a numeric layer prefix."
+                if (hasWideSuffix) return "Slice move '$faceChar' cannot use 'w'."
+                if (size < 3) return "Slice move '$faceChar' requires a 3×3 or larger cube."
+                return null
+            }
+            if (faceChar in setOf('x', 'y', 'z')) {
+                if (prefixStr.isNotEmpty()) return "Rotation '$faceChar' cannot use a numeric layer prefix."
+                if (hasWideSuffix) return "Rotation '$faceChar' cannot use 'w'."
+                return null
+            }
+            if (prefixStr.isNotEmpty()) {
+                val n = prefixStr.toIntOrNull()
+                    ?: return "Invalid layer prefix '$prefixStr'."
+                if (n < 1) return "Layer prefix must be at least 1."
+                if (n > size) return "Layer prefix '$n' exceeds ${size}×${size} cube size."
+                if (!hasWideSuffix && faceChar.isUpperCase() && n > 1) {
+                    return "Multi-layer turn '$raw' requires 'w' (e.g. ${n}${faceChar}w)."
+                }
+            }
+            return null
+        }
+
+        private fun parseMove(raw: String, size: Int): ParsedCubeMove? {
+            val token = raw.trim()
+            val match = MOVE_REGEX.matchEntire(token) ?: return null
             val prefixStr = match.groupValues[1]
             val faceChar = match.groupValues[2][0]
             val hasWideSuffix = match.groupValues[3] == "w"
@@ -266,22 +580,45 @@ class CubeState private constructor(
                 else -> 1
             }
 
+            // Whole-cube rotations
+            when (faceChar) {
+                'x' -> return if (prefixStr.isEmpty() && !hasWideSuffix) {
+                    ParsedCubeMove(token, 'R', 0, size, turns, isRotation = true)
+                } else null
+                'y' -> return if (prefixStr.isEmpty() && !hasWideSuffix) {
+                    ParsedCubeMove(token, 'U', 0, size, turns, isRotation = true)
+                } else null
+                'z' -> return if (prefixStr.isEmpty() && !hasWideSuffix) {
+                    ParsedCubeMove(token, 'F', 0, size, turns, isRotation = true)
+                } else null
+            }
+
             // Slice moves (M follows L, E follows D, S follows F)
             when (faceChar) {
-                'M' -> return if (size >= 3) ParsedMove('L', 1, size - 2, turns) else null
-                'E' -> return if (size >= 3) ParsedMove('D', 1, size - 2, turns) else null
-                'S' -> return if (size >= 3) ParsedMove('F', 1, size - 2, turns) else null
+                'M' -> return if (size >= 3 && prefixStr.isEmpty() && !hasWideSuffix) {
+                    ParsedCubeMove(token, 'L', 1, size - 2, turns, isSlice = true)
+                } else null
+                'E' -> return if (size >= 3 && prefixStr.isEmpty() && !hasWideSuffix) {
+                    ParsedCubeMove(token, 'D', 1, size - 2, turns, isSlice = true)
+                } else null
+                'S' -> return if (size >= 3 && prefixStr.isEmpty() && !hasWideSuffix) {
+                    ParsedCubeMove(token, 'F', 1, size - 2, turns, isSlice = true)
+                } else null
             }
 
             val isLower = faceChar.isLowerCase()
             val axis = faceChar.uppercaseChar()
             val isWide = hasWideSuffix || isLower
             val layers = when {
-                prefixStr.isNotEmpty() -> prefixStr.toIntOrNull()?.coerceIn(1, size) ?: return null
+                prefixStr.isNotEmpty() -> {
+                    val n = prefixStr.toIntOrNull() ?: return null
+                    if (n !in 1..size) return null
+                    n
+                }
                 isWide -> 2.coerceAtMost(size)
                 else -> 1
             }
-            return ParsedMove(axis = axis, startLayer = 0, layerCount = layers, turns = turns)
+            return ParsedCubeMove(token, axis = axis, startLayer = 0, layerCount = layers, turns = turns)
         }
     }
 }

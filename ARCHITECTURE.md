@@ -5,7 +5,7 @@
 - **Language**: Kotlin (`2.4.21`)
 - **UI**: Jetpack Compose (`Compose BOM 2026.06.01`) + Material 3
 - **Navigation**: `androidx.navigation:navigation-compose` (`2.8.9`) + state-driven `SwiftCubeRootRouter`
-- **Preferences**: `androidx.datastore:datastore-preferences` (`1.1.7`) — separate stores for core prefs, timer settings, global app theme (`swift_cube_app_theme`), and assistant history (`swift_cube_assistant`)
+- **Preferences**: `androidx.datastore:datastore-preferences` (`1.1.7`) — separate stores for core prefs, timer settings, global app theme (`swift_cube_app_theme`), assistant history (`swift_cube_assistant`), and 3D playground (`swift_cube_playground`)
 - **Local database**: `androidx.room:room-runtime` & `room-ktx` (`2.7.0`) via KSP (`2.3.14`)
 - **Scramble engine**: `org.worldcubeassociation.tnoodle:lib-scrambles` (`0.19.2`, GPL-3.0) with `TnoodleSecureRandomProvider` Android compatibility bridge
 - **Testing**: JUnit 4, Robolectric (`4.16.1`, SDK 36), Compose UI Test
@@ -15,9 +15,9 @@
 
 - `applicationId`: `com.stardevs.swiftcube`
 - `namespace`: `com.example` (kept unchanged so generated `R`/`BuildConfig` and paths remain stable)
-- `versionCode`: `4` (incremented past prior workspace builds `1`, `2`, and `3`)
-- `versionName`: `"1.0-ap-0.2-testing"`
-- `BuildConfig.DISPLAY_VERSION`: `"V1-AP-0.2 Testing"`
+- `versionCode`: `5` (incremented past prior workspace builds `1`, `2`, `3`, and `4`)
+- `versionName`: `"1.0-ap-0.3-testing"`
+- `BuildConfig.DISPLAY_VERSION`: `"V1-AP-0.3 Testing"`
 
 ## First-Launch & Auth Flow Architecture
 
@@ -55,9 +55,18 @@ app/src/main/java/com/example/
 │   ├── AuthRepository.kt            # AuthRepository contract + honest UnconfiguredAuthRepository
 │   └── AuthValidators.kt            # Pure Kotlin email, username (<=8), password (8-16) & strength
 ├── core/
-│   ├── AppContainer.kt              # Manual DI (prefs, auth, timer, theme, assistant, scramble, backup)
+│   ├── AppContainer.kt              # Manual DI (prefs, auth, timer, theme, assistant, playground, scramble, backup)
 │   ├── AppVersion.kt                # BuildConfig-backed version metadata
 │   └── PreferencesRepository.kt     # DataStore (themeMode, onboarding, sessionMode, language, defaults)
+├── playground/
+│   ├── PlaygroundModels.kt          # Appearance config, 5 built-in presets, JSON import/export, SavedAlgorithm
+│   ├── MoveHistoryController.kt     # Single-source-of-truth undo/redo/jump/branch timeline
+│   ├── PlaygroundPreferencesRepository.kt # DataStore persistence + Photo Picker private image copy
+│   ├── InteractiveCube3D.kt         # Animated slice-turn 3D Canvas cube, lighting, shadows, Orbit/Turn + 2D net
+│   ├── PlaygroundViewModel.kt       # Engine, scramble playback, algorithms, history & presets state
+│   ├── PlaygroundScreen.kt          # Adaptive Playground screen (side-by-side wide / stacked phone)
+│   ├── PlaygroundWorkspaceTabs.kt   # Moves, Scramble, Algorithms & History workspace tabs
+│   └── CubeAppearanceScreen.kt      # Dedicated cube personalization & preset manager with live 3D preview
 ├── model/
 │   ├── AppDestination.kt            # 15-module registry + timer/theme/assistant routes
 │   ├── CubingDefaults.kt            # Event/method preference options

@@ -1,10 +1,37 @@
 # SWIFT CUBE — Project Status
 
-**Current version:** `SWIFT CUBE V1-AP-0.2 Testing` (Phase 2 — Precision Timer, AI Assistant & Deep Personalization)  
-**Gradle values:** `versionCode = 4` · `versionName = "1.0-ap-0.2-testing"`  
+**Current version:** `SWIFT CUBE V1-AP-0.3 Testing` (Phase 3 — Interactive 3D Playground & Cube Personalization)  
+**Gradle values:** `versionCode = 5` · `versionName = "1.0-ap-0.3-testing"`  
 **Package ID (`applicationId`):** `com.stardevs.swiftcube` (Kotlin `namespace` remains `com.example`)  
 **Platform:** Native Android (Kotlin + Jetpack Compose + Material 3)  
-**Current phase:** Phase 2 — Precision Timer, AI Assistant & Deep Personalization (awaiting owner review; Phase 3 NOT started)
+**Current phase:** Phase 3 — Interactive 3D Playground & Cube Personalization (completed; awaiting owner review; Phase 4 Cube Solver NOT started)
+
+---
+
+## Completed in Phase 3 (`V1-AP-0.3 Testing`, `versionCode = 5`)
+
+- **Interactive NxN Cube Engine** (`com.example.timer.cube.CubeStateEngine`):
+  - Exact facelet state model for `2×2`, `3×3`, `4×4`, `5×5`, `6×6`, and `7×7` cubes.
+  - Supports outer (`U D R L F B`), wide (`Uw`, `3Uw`, lowercase), slice (`M E S`), and whole-cube rotations (`x y z`), clockwise/counterclockwise/double/inverse moves, move explanations, strict token-level validation (`MoveParseResult`), state validation (`validate()`), and `swift_cube_state_v1` JSON serialization/restoration.
+- **Interactive 3D Cube Renderer & Camera** (`com.example.playground.InteractiveCube3D`):
+  - Solid-body Compose `Canvas` 3D cube with back-face culling, internal cut-plane caps during animated slice turns, directional lighting presets (`Studio`, `Soft`, `High Contrast`, `Flat`), subtle contact shadow, custom sticker spacing/rounding/borders/colors, and optional 2D net view (`StyledCubeDiagram2D`).
+  - Explicit **Orbit / Turn** mode toggle separating camera drag-orbit (all 6 faces) and two-finger pinch zoom from hit-tested facelet turn gestures.
+- **Scramble Playback** (`PlaygroundViewModel`, `ScrambleWorkspaceTab`):
+  - Integrates directly with real active Phase 2 TNoodle scrambles from the Timer.
+  - Play/Pause/Resume, Prev/Next, Restart, Apply All, speed selector (`0.5×` / `1×` / `2×`), current move highlight, progress bar, and Reset. Honest unsupported notices shown for non-cube puzzles (`Pyraminx`, `Skewb`, `Megaminx`, `Square-1`, `Clock`).
+- **Algorithm Workspace** (`AlgorithmsWorkspaceTab`, `PlaygroundViewModel`):
+  - Notation input with real-time error reporting (token index + reason), Execute All, Play/Pause/Step, Reverse/Inverse, inline move explanations, Save/Rename/Delete/Favorite/Replay saved algorithms persisted in DataStore.
+- **Move History** (`MoveHistoryController`):
+  - Guaranteed single source of truth (`baseState + moves.take(cursor)`) with Undo, Redo, branch truncation on divergence, jump-to-any-state timeline, Replay, Copy notation, Reset, and state JSON export/restore.
+- **Advanced Cube Personalization** (`CubeAppearanceScreen`, `PlaygroundModels`, `PlaygroundPreferencesRepository`):
+  - Individual customization of all 6 face colors, body/border colors, rendering styles (`Classic`, `Stickerless`, `Flat Matte`, `Minimal Mono`), sticker styles (`Standard`, `Rounded`, `Sharp`, `Borderless`), border width, spacing, rounding, viewport backgrounds (`Theme`, `Solid`, `Gradient`, zero-permission Photo Picker `Image`), lighting, shadows, animation duration, default camera angle capture, and turn-gesture toggle.
+  - 5 built-in presets + custom preset CRUD (Save, Preview before apply, Apply, Rename, Duplicate, Delete, Reset, Export/Import `swift_cube_appearance_v1` JSON stripping arbitrary image paths).
+  - Separate DataStore (`swift_cube_playground`) preserves Room solve history and Phase 2 timer customization untouched.
+- **Offline SWIFT AI Assistant Integration**:
+  - Updated `AssistantContextSnapshot` and `OfflineSpeedcubingAssistantProvider` to read real live Playground state (cube size, solved status, move count, last move, loaded scramble, active algorithm parsed/reversed honestly).
+  - Fixed substring routing bug where `"cube state"` collided with `"stat"` (now checks cube-state queries first and uses word-boundary regex for `stat`/`stats`).
+  - Remains strictly **Offline Help Mode · No cloud AI model connected** (online AI deferred to Phase 7).
+- **Verified tests**: `./gradlew :app:testDebugUnitTest` passed **43/43 tests** (0 failed, 0 errors, 0 skipped): `ExampleRobolectricTest`: 1, `ExampleUnitTest`: 1, `SwiftCubeFoundationTest`: 10, `SwiftCubePhase1AuthTest`: 7, `SwiftCubePhase2ExpansionTest`: 6, `SwiftCubePhase2Test`: 10, `SwiftCubePhase3Test`: 8. `compile_applet` succeeded.
 
 ---
 
@@ -38,13 +65,15 @@
 
 ## Not Connected / Planned
 
-- **Firebase Authentication, Google Sign-In (Credential Manager), expiring email activation links, password recovery delivery, Firestore cloud sync, and Cloud AI provider**: Not provisioned yet in this build.
-- **Future phases**: 3D Playground (Phase 3), Solver (Phase 4), Method Book (Phase 5), Training (Phase 6), Firebase Auth/Firestore/Sync (Phase 7), Profiles & expanded Settings (Phase 8), Social/Battles/Community (Phase 9), release signing & distribution prep (Phases 10–11).
+- **Phase 4 (Cube Solver) and later phases**: Not started yet.
+- **Firebase Authentication, Google Sign-In (Credential Manager), expiring email activation links, password recovery delivery, Firestore cloud sync, and Cloud AI provider**: Not provisioned yet in this build (online AI deferred to Phase 7).
+- **Future phases**: Solver (Phase 4), Method Book (Phase 5), Training (Phase 6), Firebase Auth/Firestore/Sync & Online AI (Phase 7), Profiles & expanded Settings (Phase 8), Social/Battles/Community (Phase 9), release signing & distribution prep (Phases 10–11).
 
 ## Known Limitations
 
-- **Version code note**: Prior workspace builds already used `versionCode = 1`, `2`, and `3`, so this Phase 2 release increments to **`versionCode = 4`** (`versionName = "1.0-ap-0.2-testing"`, `DISPLAY_VERSION = "V1-AP-0.2 Testing"`).
-- **Debug preview APK only**: Output stays at `app/build/outputs/apk/debug/app-debug.apk` (preserving AI Studio preview installer compatibility) and is **debug-signed**, NOT release-signed.
+- **Version code note**: Prior workspace builds already used `versionCode = 1`, `2`, `3`, and `4` (`V1-AP-0.2 Testing`), so this Phase 3 release increments to **`versionCode = 5`** (`versionName = "1.0-ap-0.3-testing"`, `DISPLAY_VERSION = "V1-AP-0.3 Testing"`).
+- **Debug preview APK only**: Output stays at `app/build/outputs/apk/debug/app-debug.apk` (`22M`, preserving AI Studio preview installer compatibility) and is **debug-signed**, NOT release-signed.
 - **TNoodle license (GPL-3.0)**: Review GPL-3.0 obligations before public distribution.
-- **No physical device/ADB access**: Live Android ART rendering, touch latency, haptics, audio tones, Photo Picker, hardware keyboard, and runtime `E/Puzzle` log verification remain unverified on real hardware.
-- **GitHub backup**: No `.git` repository is initialized in this workspace; backup/push must be completed by the owner via AI Studio's GitHub panel.
+- **Non-cube 2D/3D diagrams**: Pyraminx, Skewb, Megaminx, Square-1, and Clock show honest unsupported notices rather than inaccurate cube diagrams.
+- **No physical device/ADB access**: Live Android ART rendering, 60fps slice-turn smoothness, touch-gesture feel, Photo Picker, hardware keyboard, and runtime `E/Puzzle` log verification remain unverified on real hardware.
+- **Backup**: Pre-Phase-3 local snapshot copied to `/tmp/swift_cube_pre_phase3_backup/`. No `.git` repository is initialized in this workspace (`NO_GIT`); owner should push via AI Studio's GitHub panel.

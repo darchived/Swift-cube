@@ -120,6 +120,13 @@ data class AssistantContextSnapshot(
     val displayVersion: String = "",
     val preferredMethod: String = "CFOP",
     val authConfigured: Boolean = false,
+    // Phase 3 live 3D Playground context (strictly real runtime state)
+    val playgroundCubeSize: Int? = null,
+    val playgroundIsSolved: Boolean? = null,
+    val playgroundMoveCount: Int = 0,
+    val playgroundLastMove: String? = null,
+    val playgroundAlgorithm: String = "",
+    val playgroundLoadedScramble: String = "",
 )
 
 data class AssistantReply(

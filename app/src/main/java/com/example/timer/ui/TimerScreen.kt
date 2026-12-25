@@ -84,6 +84,7 @@ fun TimerScreen(
     modifier: Modifier = Modifier,
     onOpenThemeEditor: () -> Unit = {},
     onOpenAssistant: () -> Unit = {},
+    onOpenPlayground: () -> Unit = {},
 ) {
     val style = uiState.settings.style
     val colors = resolveTimerColors(style)
@@ -557,6 +558,7 @@ fun TimerScreen(
             onOpenGlobalThemeEditor = onOpenThemeEditor,
             onOpenTimerSettings = onOpenSettings,
             onOpenAssistant = onOpenAssistant,
+            onOpenPlayground = onOpenPlayground,
             onToggleFullscreen = {
                 viewModel.updateSettings { it.copy(fullscreenMode = !it.fullscreenMode) }
             },

@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import com.example.assistant.AssistantViewModel
 import com.example.auth.AppFlowState
 import com.example.personalization.ThemeViewModel
+import com.example.playground.PlaygroundViewModel
 import com.example.timer.ui.TimerViewModel
 import com.example.ui.AppUiState
 import com.example.ui.AppViewModel
@@ -33,6 +34,7 @@ fun SwiftCubeRootRouter(
     timerViewModel: TimerViewModel? = null,
     themeViewModel: ThemeViewModel? = null,
     assistantViewModel: AssistantViewModel? = null,
+    playgroundViewModel: PlaygroundViewModel? = null,
 ) {
     when (val flow = uiState.flowState) {
         AppFlowState.Loading -> {
@@ -150,6 +152,7 @@ fun SwiftCubeRootRouter(
                 timerViewModel = timerViewModel,
                 themeViewModel = themeViewModel,
                 assistantViewModel = assistantViewModel,
+                playgroundViewModel = playgroundViewModel,
                 onSelectThemeMode = viewModel::setThemeMode,
                 onSelectPreferredEvent = viewModel::setPreferredEvent,
                 onSelectPreferredMethod = viewModel::setPreferredMethod,

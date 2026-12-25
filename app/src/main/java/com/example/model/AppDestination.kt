@@ -53,6 +53,8 @@ object PlatformModules {
     const val ROUTE_TIMER_SETTINGS = "timer/settings"
     const val ROUTE_THEME_EDITOR = "personalization/theme_editor"
     const val ROUTE_ASSISTANT = "assistant"
+    const val ROUTE_PLAYGROUND = "playground"
+    const val ROUTE_PLAYGROUND_APPEARANCE = "playground/appearance"
     const val ROUTE_MODULE_PREFIX = "module/"
 
     fun moduleRoute(moduleId: String): String = "$ROUTE_MODULE_PREFIX$moduleId"
@@ -109,16 +111,16 @@ object PlatformModules {
             id = "playground_3d",
             title = "3D Playground",
             shortDescription = "Interactive 3D cube with manual turns, undo/redo, and playback.",
-            targetPhase = "Phase 3",
-            isImplemented = false,
+            targetPhase = "Phase 3 · Active",
+            isImplemented = true,
             group = ModuleGroup.PLAY,
             icon = Icons.Outlined.ViewInAr,
-            route = moduleRoute("playground_3d"),
+            route = ROUTE_PLAYGROUND,
             plannedCapabilities = listOf(
-                "Real cube-state model with face and slice turns",
-                "Orbit rotation, zoom, and reset camera controls",
-                "Algorithm runner with step playback, undo, and redo",
-                "Multiple cube sizes and visual styles",
+                "Real NxN cube-state engine (2×2–7×7) with wide, slice, and rotation moves",
+                "Orbit/Turn separation, pinch zoom, and reset camera controls",
+                "Scramble playback, algorithm workspace, validation, and undo/redo history",
+                "Cube appearance editor, presets, lighting, shadows, and JSON import/export",
             ),
         ),
         ModuleSpec(

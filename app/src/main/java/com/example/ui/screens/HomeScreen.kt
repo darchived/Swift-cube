@@ -194,7 +194,7 @@ fun HomeScreen(
                         QuickTileData(
                             icon = Icons.Outlined.ViewInAr,
                             title = stringResource(R.string.home_quick_play_title),
-                            subtitle = "Scramble active · 3D/Solver pending",
+                            subtitle = "3D Playground & Scramble active",
                             route = PlatformModules.ROUTE_PLAY,
                             tag = "home_tile_play",
                         ),
@@ -244,6 +244,14 @@ fun HomeScreen(
                         trailing = "Active",
                         onClick = { onNavigate(PlatformModules.ROUTE_TIMER_STATS) },
                         testTag = "home_row_statistics",
+                        showDivider = true,
+                    )
+                    HomeCompactRow(
+                        icon = Icons.Outlined.ViewInAr,
+                        title = "3D Playground",
+                        trailing = "2×2–7×7",
+                        onClick = { onNavigate(PlatformModules.ROUTE_PLAYGROUND) },
+                        testTag = "home_row_playground",
                         showDivider = true,
                     )
                     HomeCompactRow(

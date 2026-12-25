@@ -236,6 +236,13 @@ fun SettingsScreen(
                     showDivider = true,
                 )
                 SettingsActionRow(
+                    title = "Cube & playground appearance",
+                    trailing = "Active",
+                    onClick = { onNavigate(PlatformModules.ROUTE_PLAYGROUND_APPEARANCE) },
+                    testTag = "settings_open_cube_appearance",
+                    showDivider = true,
+                )
+                SettingsActionRow(
                     title = "SWIFT AI Assistant",
                     trailing = "Offline help",
                     onClick = { onNavigate(PlatformModules.ROUTE_ASSISTANT) },
@@ -284,7 +291,7 @@ fun SettingsScreen(
                 SectionHeader(title = stringResource(R.string.settings_section_planned))
                 HairlinePanel {
                     val planned = listOf(
-                        "Cube & playground appearance" to "Phase 3",
+                        "Cube Solver" to "Phase 4",
                         "Notifications" to "Phase 8",
                         "Privacy & security" to "Phase 8",
                         "Cloud backup & account export" to "Phase 8",

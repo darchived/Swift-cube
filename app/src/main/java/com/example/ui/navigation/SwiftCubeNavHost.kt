@@ -66,6 +66,10 @@ import com.example.model.ThemeMode
 import com.example.personalization.ThemeEditorScreen
 import com.example.personalization.ThemeUiState
 import com.example.personalization.ThemeViewModel
+import com.example.playground.CubeAppearanceScreen
+import com.example.playground.PlaygroundScreen
+import com.example.playground.PlaygroundUiState
+import com.example.playground.PlaygroundViewModel
 import com.example.timer.model.SolvePenalty
 import com.example.timer.model.TimeFormatter
 import com.example.timer.model.TimePrecision
@@ -146,6 +150,7 @@ fun SwiftCubeAppShell(
     timerViewModel: TimerViewModel? = null,
     themeViewModel: ThemeViewModel? = null,
     assistantViewModel: AssistantViewModel? = null,
+    playgroundViewModel: PlaygroundViewModel? = null,
     navController: NavHostController = rememberNavController(),
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -155,13 +160,16 @@ fun SwiftCubeAppShell(
     val timerUiState: TimerUiState? = timerViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val themeUiState: ThemeUiState? = themeViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val assistantUiState: AssistantUiState? = assistantViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+    val playgroundUiState: PlaygroundUiState? = playgroundViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val hideChrome = (timerFullscreen && currentRoute == PlatformModules.ROUTE_TIMER) ||
         currentRoute == PlatformModules.ROUTE_TIMER_CUSTOMIZE ||
         currentRoute == PlatformModules.ROUTE_TIMER_HISTORY ||
         currentRoute == PlatformModules.ROUTE_TIMER_STATS ||
         currentRoute == PlatformModules.ROUTE_TIMER_SETTINGS ||
         currentRoute == PlatformModules.ROUTE_THEME_EDITOR ||
-        currentRoute == PlatformModules.ROUTE_ASSISTANT
+        currentRoute == PlatformModules.ROUTE_ASSISTANT ||
+        currentRoute == PlatformModules.ROUTE_PLAYGROUND ||
+        currentRoute == PlatformModules.ROUTE_PLAYGROUND_APPEARANCE
 
     fun navigateTopLevel(route: String) {
         navController.navigate(route) {
@@ -234,6 +242,8 @@ fun SwiftCubeAppShell(
                     themeViewModel = themeViewModel,
                     assistantUiState = assistantUiState,
                     assistantViewModel = assistantViewModel,
+                    playgroundUiState = playgroundUiState,
+                    playgroundViewModel = playgroundViewModel,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectPreferredEvent = onSelectPreferredEvent,
                     onSelectPreferredMethod = onSelectPreferredMethod,
@@ -306,6 +316,8 @@ fun SwiftCubeAppShell(
                     themeViewModel = themeViewModel,
                     assistantUiState = assistantUiState,
                     assistantViewModel = assistantViewModel,
+                    playgroundUiState = playgroundUiState,
+                    playgroundViewModel = playgroundViewModel,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectPreferredEvent = onSelectPreferredEvent,
                     onSelectPreferredMethod = onSelectPreferredMethod,
@@ -333,6 +345,8 @@ private fun SwiftCubeNavHost(
     themeViewModel: ThemeViewModel?,
     assistantUiState: AssistantUiState?,
     assistantViewModel: AssistantViewModel?,
+    playgroundUiState: PlaygroundUiState?,
+    playgroundViewModel: PlaygroundViewModel?,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectPreferredEvent: (String) -> Unit,
     onSelectPreferredMethod: (String) -> Unit,
@@ -379,6 +393,7 @@ private fun SwiftCubeNavHost(
                     onOpenSettings = { navController.navigate(PlatformModules.ROUTE_TIMER_SETTINGS) },
                     onOpenThemeEditor = { navController.navigate(PlatformModules.ROUTE_THEME_EDITOR) },
                     onOpenAssistant = { navController.navigate(PlatformModules.ROUTE_ASSISTANT) },
+                    onOpenPlayground = { navController.navigate(PlatformModules.ROUTE_PLAYGROUND) },
                     onFullscreenChanged = onFullscreenChanged,
                 )
             } else {
@@ -490,6 +505,12 @@ private fun SwiftCubeNavHost(
                     displayVersion = AppVersion.displayVersion,
                     preferredMethod = uiState.preferredMethod,
                     authConfigured = uiState.isAuthBackendConfigured,
+                    playgroundCubeSize = playgroundUiState?.cubeSize,
+                    playgroundIsSolved = playgroundUiState?.isSolved,
+                    playgroundMoveCount = playgroundUiState?.historyCursor ?: 0,
+                    playgroundLastMove = playgroundUiState?.lastAppliedMove?.raw,
+                    playgroundAlgorithm = playgroundUiState?.algorithmInput.orEmpty(),
+                    playgroundLoadedScramble = playgroundUiState?.loadedScrambleText.orEmpty(),
                 )
                 AssistantScreen(
                     uiState = assistantUiState,
@@ -512,6 +533,34 @@ private fun SwiftCubeNavHost(
                     onUpdateAssistantPrefs = { transform ->
                         themeViewModel?.updateConfig(transform)
                     },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
+        composable(PlatformModules.ROUTE_PLAYGROUND) {
+            if (playgroundViewModel != null && playgroundUiState != null) {
+                PlaygroundScreen(
+                    uiState = playgroundUiState,
+                    viewModel = playgroundViewModel,
+                    timerEvent = timerUiState?.activeEvent,
+                    timerScramble = timerUiState?.currentScramble.orEmpty(),
+                    onOpenAppearance = { navController.navigate(PlatformModules.ROUTE_PLAYGROUND_APPEARANCE) },
+                    onOpenAssistant = { navController.navigate(PlatformModules.ROUTE_ASSISTANT) },
+                    onBack = { navController.popBackStack() },
+                )
+            } else {
+                val playgroundModule = PlatformModules.findById("playground_3d") ?: PlatformModules.all.first()
+                ModuleStatusScreen(
+                    module = playgroundModule,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
+        composable(PlatformModules.ROUTE_PLAYGROUND_APPEARANCE) {
+            if (playgroundViewModel != null && playgroundUiState != null) {
+                CubeAppearanceScreen(
+                    uiState = playgroundUiState,
+                    viewModel = playgroundViewModel,
                     onBack = { navController.popBackStack() },
                 )
             }

@@ -19,6 +19,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.assistant.AssistantViewModel
 import com.example.personalization.AppBackgroundHost
 import com.example.personalization.ThemeViewModel
+import com.example.playground.PlaygroundViewModel
 import com.example.timer.ui.TimerViewModel
 import com.example.ui.AppViewModel
 import com.example.ui.navigation.SwiftCubeRootRouter
@@ -55,6 +56,11 @@ class MainActivity : ComponentActivity() {
                     historyRepository = container.assistantHistoryRepository,
                 ),
             )
+            val playgroundViewModel: PlaygroundViewModel = viewModel(
+                factory = PlaygroundViewModel.Factory(
+                    repository = container.playgroundPreferencesRepository,
+                ),
+            )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val themeState by themeViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -76,6 +82,7 @@ class MainActivity : ComponentActivity() {
                         timerViewModel = timerViewModel,
                         themeViewModel = themeViewModel,
                         assistantViewModel = assistantViewModel,
+                        playgroundViewModel = playgroundViewModel,
                     )
                 }
             }

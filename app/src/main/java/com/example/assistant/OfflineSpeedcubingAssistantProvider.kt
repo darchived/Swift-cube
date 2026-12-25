@@ -1,6 +1,8 @@
 package com.example.assistant
 
 import com.example.model.PlatformModules
+import com.example.timer.cube.CubeState
+import com.example.timer.cube.MoveParseResult
 
 /**
  * Honest, deterministic offline speedcubing help provider.
@@ -12,10 +14,12 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
 
     val suggestedTopics: List<String> = listOf(
         "Break down my scramble",
+        "Check my 3D cube state",
+        "Explain my algorithm",
         "Analyze my stats",
         "Explain cube notation",
+        "3D Playground help",
         "WCA inspection rules",
-        "Practice plan",
         "App status & backup",
     )
 
@@ -32,7 +36,11 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
             q.contains("scramble") || q.contains("break down") || q.contains("breakdown") ->
                 scrambleBreakdownReply(context)
 
-            q.contains("stat") || q.contains("average") || q.contains("ao5") || q.contains("ao12") ||
+            q.contains("cube state") || q.contains("my cube") || (q.contains("undo") && q.contains("cube")) ||
+                (q.contains("history") && q.contains("cube")) ->
+                cubeStateReply(context)
+
+            Regex("\\bstats?\\b").containsMatchIn(q) || q.contains("average") || q.contains("ao5") || q.contains("ao12") ||
                 q.contains("best") || q.contains("pb") || q.contains("my time") || q.contains("progress") ->
                 statsAnalysisReply(context)
 
@@ -78,17 +86,28 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
                     ),
                 )
 
+            q.contains("cube state") || q.contains("my cube") || (q.contains("undo") && q.contains("cube")) ||
+                (q.contains("history") && q.contains("cube")) ->
+                cubeStateReply(context)
+
+            q.contains("algorithm") || q.contains("algo") || q.contains("validate") || q.contains("reverse") ->
+                algorithmHelpReply(context)
+
+            q.contains("playground") || q.contains("3d") || q.contains("orbit") || q.contains("camera") || q.contains("gesture") ->
+                playgroundHelpReply(context)
+
             q.contains("trouble") || q.contains("bug") || q.contains("error") || q.contains("version") || q.contains("status") ->
                 AssistantReply(
                     text = "Build status (${context.displayVersion}):\n" +
                         "• Scramble engine: Official TNoodle (13 WCA events).\n" +
-                        "• 2D/3D preview: Supported for 2×2 through 7×7, 3×3 OH, and 3×3 BLD. Non-cube events (Pyraminx, Skewb, Megaminx, Square-1, Clock) show an honest notice instead of a fake diagram.\n" +
-                        "• Local storage: Room DB for solves/sessions, DataStore for theme & settings.\n" +
-                        "• Cloud AI & backend: Not connected in Phase 2.\n" +
-                        "• Full interactive 3D cube playground: Planned for Phase 3.",
+                        "• Interactive 3D Playground: Active for 2×2 through 7×7 cubes with Orbit/Turn separation, scramble playback, algorithm workspace, move history, and cube appearance customization.\n" +
+                        "• Non-cube events (Pyraminx, Skewb, Megaminx, Square-1, Clock): Honest notice shown instead of fake cube diagrams.\n" +
+                        "• Local storage: Room DB for solves/sessions, DataStore for theme, playground, saved algorithms & assistant history.\n" +
+                        "• Online AI & cloud backend: Not connected in Phase 3 (planned for Phase 7).\n" +
+                        "• Cube Solver: Planned for Phase 4 (not started).",
                     actions = listOf(
+                        AssistantAction("Open 3D Playground", PlatformModules.ROUTE_PLAYGROUND),
                         AssistantAction("View Roadmap", PlatformModules.ROUTE_ROADMAP),
-                        AssistantAction("Open Timer", PlatformModules.ROUTE_TIMER),
                     ),
                 )
 
@@ -221,6 +240,74 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
                 AssistantAction("Open Statistics", PlatformModules.ROUTE_TIMER_STATS),
             ),
         )
+    }
+
+    private fun playgroundHelpReply(ctx: AssistantContextSnapshot): AssistantReply {
+        val stateLine = if (ctx.playgroundCubeSize != null) {
+            val status = if (ctx.playgroundIsSolved == true) "solved" else "unsolved"
+            "Current Playground cube: ${ctx.playgroundCubeSize}×${ctx.playgroundCubeSize} ($status, ${ctx.playgroundMoveCount} moves)."
+        } else {
+            "Open the 3D Playground to explore 2×2 through 7×7 cubes interactively."
+        }
+        return AssistantReply(
+            text = "3D Playground controls:\n" +
+                "• Orbit mode: Drag anywhere to rotate around all 6 faces; pinch or use −/+ to zoom.\n" +
+                "• Turn mode: Drag across a facelet to turn that layer. Dragging empty space still orbits safely.\n" +
+                "• Use the 4 tabs below the cube: Moves (outer, wide, slice, rotations), Scramble (real Timer scramble playback), Algorithms (validate, reverse, save, replay), and History (undo, redo, jump to any state).\n" +
+                "• Appearance: Customize all 6 face colors, body color, sticker style, lighting, shadow, background photo, and presets.\n\n$stateLine",
+            actions = listOf(
+                AssistantAction("Open 3D Playground", PlatformModules.ROUTE_PLAYGROUND),
+                AssistantAction("Cube Appearance", PlatformModules.ROUTE_PLAYGROUND_APPEARANCE),
+            ),
+        )
+    }
+
+    private fun cubeStateReply(ctx: AssistantContextSnapshot): AssistantReply {
+        val size = ctx.playgroundCubeSize
+            ?: return AssistantReply(
+                text = "No Playground cube session is active in this view yet. Open 3D Playground to load a cube; I never invent cube states.",
+                actions = listOf(AssistantAction("Open 3D Playground", PlatformModules.ROUTE_PLAYGROUND)),
+            )
+        val solvedStr = if (ctx.playgroundIsSolved == true) "Solved" else "Unsolved"
+        val lines = buildList {
+            add("Real 3D Playground state (Offline Help Mode):")
+            add("• Cube size: ${size}×${size}")
+            add("• Status: $solvedStr")
+            add("• Moves applied: ${ctx.playgroundMoveCount}")
+            if (!ctx.playgroundLastMove.isNullOrBlank()) add("• Last move: ${ctx.playgroundLastMove}")
+            if (ctx.playgroundLoadedScramble.isNotBlank()) add("• Loaded scramble: ${ctx.playgroundLoadedScramble}")
+            if (ctx.playgroundAlgorithm.isNotBlank()) add("• Active algorithm text: ${ctx.playgroundAlgorithm}")
+        }
+        return AssistantReply(
+            text = lines.joinToString("\n"),
+            actions = listOf(AssistantAction("Open 3D Playground", PlatformModules.ROUTE_PLAYGROUND)),
+        )
+    }
+
+    private fun algorithmHelpReply(ctx: AssistantContextSnapshot): AssistantReply {
+        val size = ctx.playgroundCubeSize ?: 3
+        val algo = ctx.playgroundAlgorithm.trim()
+        if (algo.isEmpty()) {
+            return AssistantReply(
+                text = "There is no algorithm typed in the Playground workspace yet. Open 3D Playground → Algorithms to enter notation (like R U R' U'), validate every token, reverse it, play step-by-step, or save favorites locally.",
+                actions = listOf(AssistantAction("Open 3D Playground", PlatformModules.ROUTE_PLAYGROUND)),
+            )
+        }
+        return when (val parsed = CubeState.parseMoveSequence(algo, size)) {
+            is MoveParseResult.Valid -> {
+                val preview = parsed.moves.take(8).joinToString("\n") { "• ${it.explain()}" }
+                val inverse = parsed.moves.asReversed().joinToString(" ") { it.inverse().raw }
+                val moreNote = if (parsed.moves.size > 8) "\n(Showing first 8 of ${parsed.moves.size} moves.)" else ""
+                AssistantReply(
+                    text = "Active ${size}×${size} algorithm (${parsed.moves.size} valid moves):\n$algo\n\n$preview$moreNote\n\nInverse / reverse:\n$inverse",
+                    actions = listOf(AssistantAction("Open 3D Playground", PlatformModules.ROUTE_PLAYGROUND)),
+                )
+            }
+            is MoveParseResult.Invalid -> AssistantReply(
+                text = "Your current ${size}×${size} algorithm text has notation errors:\n${parsed.summary}",
+                actions = listOf(AssistantAction("Open 3D Playground", PlatformModules.ROUTE_PLAYGROUND)),
+            )
+        }
     }
 
     private fun explainShortToken(token: String): String {

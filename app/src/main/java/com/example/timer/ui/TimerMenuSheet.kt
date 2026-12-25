@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -88,6 +89,7 @@ fun TimerMenuSheet(
     onOpenGlobalThemeEditor: () -> Unit,
     onOpenTimerSettings: () -> Unit,
     onOpenAssistant: () -> Unit,
+    onOpenPlayground: () -> Unit = {},
     onToggleFullscreen: () -> Unit,
     onUpdateStyle: ((com.example.timer.model.TimerStyleConfig) -> com.example.timer.model.TimerStyleConfig) -> Unit,
 ) {
@@ -348,8 +350,19 @@ fun TimerMenuSheet(
                             onDismiss()
                             onOpenAssistant()
                         },
-                        showDivider = false,
+                        showDivider = true,
                         testTag = "menu_open_assistant",
+                    )
+                    MenuNavRow(
+                        icon = Icons.Outlined.ViewInAr,
+                        title = "Open in 3D Playground",
+                        trailing = "Interactive",
+                        onClick = {
+                            onDismiss()
+                            onOpenPlayground()
+                        },
+                        showDivider = false,
+                        testTag = "menu_open_playground",
                     )
                 }
             }

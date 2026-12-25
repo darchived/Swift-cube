@@ -434,7 +434,7 @@ fun ScramblePreviewPanel(
             }
             if (mode == ScramblePreviewMode.THREE_D) {
                 Text(
-                    text = "Preview reflects current scramble. Full interactive cube arrives in Phase 3.",
+                    text = "Preview reflects current scramble. Open 3D Playground for turns, playback & customization.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp),

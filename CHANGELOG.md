@@ -1,5 +1,26 @@
 # Changelog — SWIFT CUBE
 
+## V1-AP-0.3 Testing (`versionCode = 5`, `versionName = "1.0-ap-0.3-testing"`) — Phase 3: Interactive 3D Playground & Cube Personalization
+
+### Added
+- **Upgraded `CubeStateEngine`**: Whole-cube rotations (`x`, `y`, `z`), `ParsedCubeMove` with inverse & explanation helpers, strict token-level `parseMoveSequence(...)` validation, `validate()`, and `swift_cube_state_v1` JSON serialization/restoration across `2×2`–`7×7`.
+- **Interactive 3D Cube Renderer (`InteractiveCube3D` + `StyledCubeDiagram2D`)**: Smooth animated slice turns around world axes, solid cube body & internal cut-plane caps, directional lighting presets, contact shadow, Orbit/Turn gesture separation, pinch zoom, and styled 2D net view.
+- **Scramble Playback (`ScrambleWorkspaceTab`)**: Loads real active Phase 2 TNoodle scrambles with Play/Pause/Resume, Prev/Next, Restart, Apply All, speed selector (`0.5×`/`1×`/`2×`), move progress highlight, and honest notices for non-cube events.
+- **Algorithm Workspace (`AlgorithmsWorkspaceTab`)**: Live notation validation with clear error messages, Play/Pause/Step, Run All, Reverse, move explanations, and locally persisted Saved Algorithms (Save, Rename, Favorite, Replay, Delete).
+- **Move History (`MoveHistoryController` + `HistoryWorkspaceTab`)**: Undo, Redo, branch truncation, jump-to-state timeline, Replay, Copy notation, Reset, and cube state JSON export/restore.
+- **Cube Personalization (`CubeAppearanceScreen`)**: Individual 6-face colors, body/border colors, rendering & sticker styles, spacing, rounding, lighting, shadows, Photo Picker background image, animation duration, default camera angle capture, 5 built-in presets, custom preset CRUD, preview-before-apply, and `swift_cube_appearance_v1` JSON import/export (sanitizing image paths).
+- **Offline Assistant Phase 3 Context**: Added live Playground context snapshot (`cubeSize`, `isSolved`, `moveCount`, `lastMove`, `algorithm`, `loadedScramble`) and honest algorithm/state inspection replies.
+- **Tests**: Added `SwiftCubePhase3Test` (8 unit, TNoodle integration, persistence, assistant, and Compose UI tests). Total verified suite: **43/43 passed**.
+
+### Fixed
+- **Offline Assistant query collision**: Asking `"Check my 3D cube state"` previously matched `"stat"` (stats reply) or `"3d"` (generic help); now routes accurately to `cubeStateReply` using word-boundary regex for `stat`/`stats`.
+
+### Changed
+- **Version bumped** from `versionCode = 4` (`1.0-ap-0.2-testing` / `V1-AP-0.2 Testing`) to `versionCode = 5` (`1.0-ap-0.3-testing` / `V1-AP-0.3 Testing`).
+- Marked `playground_3d` active (`ROUTE_PLAYGROUND`), added `ROUTE_PLAYGROUND_APPEARANCE`, added Home/Settings/Timer Menu shortcuts, and updated `ScramblePreviewPanel` caption.
+
+---
+
 ## V1-AP-0.2 Testing (`versionCode = 4`, `versionName = "1.0-ap-0.2-testing"`) — Phase 2: Precision Timer, AI Assistant & Deep Personalization
 
 ### Added
