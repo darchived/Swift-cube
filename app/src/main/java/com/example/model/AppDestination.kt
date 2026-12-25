@@ -55,6 +55,7 @@ object PlatformModules {
     const val ROUTE_ASSISTANT = "assistant"
     const val ROUTE_PLAYGROUND = "playground"
     const val ROUTE_PLAYGROUND_APPEARANCE = "playground/appearance"
+    const val ROUTE_SOLVER = "solver"
     const val ROUTE_MODULE_PREFIX = "module/"
 
     fun moduleRoute(moduleId: String): String = "$ROUTE_MODULE_PREFIX$moduleId"
@@ -126,17 +127,17 @@ object PlatformModules {
         ModuleSpec(
             id = "solver",
             title = "Solver",
-            shortDescription = "Cube state input, validation, real solver engine, and playback.",
-            targetPhase = "Phase 4",
-            isImplemented = false,
+            shortDescription = "2×2 & 3×3 cube solver with manual input, CameraX scanning, verification, and 3D playback.",
+            targetPhase = "Phase 4 · Active",
+            isImplemented = true,
             group = ModuleGroup.PLAY,
             icon = Icons.Outlined.Extension,
-            route = moduleRoute("solver"),
+            route = ROUTE_SOLVER,
             plannedCapabilities = listOf(
-                "Manual sticker input and scramble text input",
-                "Mathematical solvability and orientation validation",
-                "Genuine solving engine with step-by-step move playback",
-                "Clear error reporting for impossible cube states",
+                "Optimal 2×2 BFS solver (≤ 11 HTM) and Kociemba Two-Phase 3×3 solver (min2phase · GPL-3.0)",
+                "Manual 6-face sticker editor, Playground import, and CameraX live scanning with correction",
+                "Mathematical validation (color counts, pieces, twist, flip, parity) and mandatory verification",
+                "Step-by-step 3D playback with face highlighting and Beginner/Concise explanations",
             ),
         ),
         ModuleSpec(

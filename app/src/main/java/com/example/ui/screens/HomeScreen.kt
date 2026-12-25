@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Palette
@@ -194,7 +195,7 @@ fun HomeScreen(
                         QuickTileData(
                             icon = Icons.Outlined.ViewInAr,
                             title = stringResource(R.string.home_quick_play_title),
-                            subtitle = "3D Playground & Scramble active",
+                            subtitle = stringResource(R.string.home_quick_play_sub),
                             route = PlatformModules.ROUTE_PLAY,
                             tag = "home_tile_play",
                         ),
@@ -252,6 +253,14 @@ fun HomeScreen(
                         trailing = "2×2–7×7",
                         onClick = { onNavigate(PlatformModules.ROUTE_PLAYGROUND) },
                         testTag = "home_row_playground",
+                        showDivider = true,
+                    )
+                    HomeCompactRow(
+                        icon = Icons.Outlined.Extension,
+                        title = "Cube Solver",
+                        trailing = "2×2 & 3×3",
+                        onClick = { onNavigate(PlatformModules.ROUTE_SOLVER) },
+                        testTag = "home_row_solver",
                         showDivider = true,
                     )
                     HomeCompactRow(

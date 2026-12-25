@@ -13,13 +13,13 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
     override val isCloudConnected: Boolean = false
 
     val suggestedTopics: List<String> = listOf(
+        "Explain solver steps",
+        "Why is my cube invalid?",
+        "Camera scanner tips",
         "Break down my scramble",
         "Check my 3D cube state",
-        "Explain my algorithm",
         "Analyze my stats",
-        "Explain cube notation",
-        "3D Playground help",
-        "WCA inspection rules",
+        "Explain F2L, OLL & PLL",
         "App status & backup",
     )
 
@@ -32,6 +32,14 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
             q.isBlank() -> AssistantReply(
                 text = "Ask me about cube notation, your current ${context.eventLabel} scramble, real session stats, WCA inspection rules, CFOP/Roux practice ideas, or SWIFT CUBE troubleshooting. Note: I am running in Offline Help Mode with no cloud AI model connected.",
             )
+
+            q.contains("invalid") || q.contains("parity") || q.contains("twist") || q.contains("flip") ||
+                q.contains("impossible") || q.contains("validat") || q.contains("can't solve") || q.contains("cannot solve") ->
+                solverValidationReply(context)
+
+            q.contains("solver") || q.contains("camera") || q.contains("scan") || q.contains("step-by-step") ||
+                q.contains("solution") || q.contains("solve my") || q.contains("solve cube") || q.contains("explain solver") ->
+                solverHelpReply(context)
 
             q.contains("scramble") || q.contains("break down") || q.contains("breakdown") ->
                 scrambleBreakdownReply(context)
@@ -86,14 +94,13 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
                     ),
                 )
 
-            q.contains("cube state") || q.contains("my cube") || (q.contains("undo") && q.contains("cube")) ||
-                (q.contains("history") && q.contains("cube")) ->
-                cubeStateReply(context)
+            q.contains("f2l") || q.contains("oll") || q.contains("pll") || q.contains("cross") || q.contains("layer") ->
+                beginnerConceptsReply(context)
 
-            q.contains("algorithm") || q.contains("algo") || q.contains("validate") || q.contains("reverse") ->
+            q.contains("algorithm") || q.contains("algo") || q.contains("reverse") ->
                 algorithmHelpReply(context)
 
-            q.contains("playground") || q.contains("3d") || q.contains("orbit") || q.contains("camera") || q.contains("gesture") ->
+            q.contains("playground") || q.contains("3d") || q.contains("orbit") || q.contains("gesture") ->
                 playgroundHelpReply(context)
 
             q.contains("trouble") || q.contains("bug") || q.contains("error") || q.contains("version") || q.contains("status") ->
@@ -101,13 +108,12 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
                     text = "Build status (${context.displayVersion}):\n" +
                         "• Scramble engine: Official TNoodle (13 WCA events).\n" +
                         "• Interactive 3D Playground: Active for 2×2 through 7×7 cubes with Orbit/Turn separation, scramble playback, algorithm workspace, move history, and cube appearance customization.\n" +
-                        "• Non-cube events (Pyraminx, Skewb, Megaminx, Square-1, Clock): Honest notice shown instead of fake cube diagrams.\n" +
-                        "• Local storage: Room DB for solves/sessions, DataStore for theme, playground, saved algorithms & assistant history.\n" +
-                        "• Online AI & cloud backend: Not connected in Phase 3 (planned for Phase 7).\n" +
-                        "• Cube Solver: Planned for Phase 4 (not started).",
+                        "• Cube Solver (Phase 4): Active for 2×2 (optimal BFS <= 11 HTM) and 3×3 (Kociemba Two-Phase), with strict mathematical validation, mandatory move-verification, manual sticker editor, CameraX guided 6-face scanner, step-by-step playback, and saved history. 4×4+ solving stays reserved for a future update.\n" +
+                        "• Local storage: Room DB for solves/sessions, DataStore for theme, playground, solver history, saved algorithms & assistant history.\n" +
+                        "• Online AI & cloud backend: Postponed until Phase 7 (not connected yet).",
                     actions = listOf(
+                        AssistantAction("Open Cube Solver", PlatformModules.ROUTE_SOLVER),
                         AssistantAction("Open 3D Playground", PlatformModules.ROUTE_PLAYGROUND),
-                        AssistantAction("View Roadmap", PlatformModules.ROUTE_ROADMAP),
                     ),
                 )
 
@@ -309,6 +315,64 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
             )
         }
     }
+
+    private fun solverHelpReply(ctx: AssistantContextSnapshot): AssistantReply {
+        val liveSummary = if (ctx.solverCubeSize != null) {
+            buildString {
+                append("\n\nCurrent Solver workspace (${ctx.solverCubeSize}×${ctx.solverCubeSize}):")
+                append("\n• Validation: ${if (ctx.solverIsValid == true) "Valid" else ctx.solverValidationSummary ?: "Not validated yet"}")
+                if (ctx.solverMoveCount > 0) {
+                    append("\n• Verified solution (${ctx.solverMoveCount} moves): ${ctx.solverNotation}")
+                    append("\n• Playback progress: Step ${ctx.solverCurrentStep} of ${ctx.solverMoveCount}")
+                    ctx.solverCurrentMoveText?.let { append(" ($it)") }
+                } else {
+                    append("\n• No active solution computed yet. Tap Solve on a valid 2×2 or 3×3 state.")
+                }
+            }
+        } else ""
+
+        return AssistantReply(
+            text = "Cube Solver guide (Offline Help Mode):\n" +
+                "• Supported puzzles: 2×2 (optimal BFS <= 11 moves) and 3×3 (Kociemba two-phase). Every solution is re-run on a fresh copy and checked to be 100% solved before displaying.\n" +
+                "• Input methods: Paint stickers manually, import your active 3D Playground cube or Timer scramble, or use the CameraX guided 6-face scanner (F -> R -> B -> L -> U -> D).\n" +
+                "• Camera tips: Avoid glare on glossy stickers and tap any '?' uncertain cell to adjust before confirming the face.\n" +
+                "• Step-by-step playback: Switch between Beginner Tips and Concise Notation while stepping Prev/Next or auto-playing.$liveSummary",
+            actions = listOf(
+                AssistantAction("Open Cube Solver", PlatformModules.ROUTE_SOLVER),
+                AssistantAction("Open 3D Playground", PlatformModules.ROUTE_PLAYGROUND),
+            ),
+        )
+    }
+
+    private fun solverValidationReply(ctx: AssistantContextSnapshot): AssistantReply {
+        val currentIssue = if (ctx.solverIsValid == false && !ctx.solverValidationSummary.isNullOrBlank()) {
+            "Current Solver issue (${ctx.solverCubeSize ?: 3}×${ctx.solverCubeSize ?: 3}): ${ctx.solverValidationSummary}\n\n"
+        } else ""
+
+        return AssistantReply(
+            text = "${currentIssue}Why a painted or scanned cube can be rejected (no fake solutions):\n" +
+                "• Wrong sticker counts: Each of the 6 colors must appear exactly 4 times (2×2) or 9 times (3×3).\n" +
+                "• Invalid centers (3×3): All 6 centers must be different colors, and opposite centers must pair (White/Yellow, Green/Blue, Red/Orange).\n" +
+                "• Duplicate or impossible pieces: Every corner has 3 distinct non-opposite colors; every edge has 2 distinct non-opposite colors.\n" +
+                "• Corner twist / edge flip / parity: A physical cube only moves by face turns, so a single twisted corner, flipped edge, or swapped pair of two pieces cannot be solved without physically disassembling the cube.",
+            actions = listOf(
+                AssistantAction("Fix in Cube Solver", PlatformModules.ROUTE_SOLVER),
+            ),
+        )
+    }
+
+    private fun beginnerConceptsReply(ctx: AssistantContextSnapshot): AssistantReply = AssistantReply(
+        text = "Core speedcubing stages (${ctx.preferredMethod} / 3×3 overview):\n" +
+            "• Cross: Solve the 4 bottom-layer edges matching both the bottom center and side centers.\n" +
+            "• F2L (First Two Layers): Pair each bottom corner with its matching middle-layer edge and insert them together.\n" +
+            "• OLL (Orientation of the Last Layer): Make the entire top face one solid color (2-Look OLL uses Edges first, then Corners).\n" +
+            "• PLL (Permutation of the Last Layer): Cycle the last-layer corners and edges into their solved positions without breaking the top color.\n\n" +
+            "Tip: In Cube Solver's Solution tab, switch explanation mode to Beginner for plain-English move guidance.",
+        actions = listOf(
+            AssistantAction("Open Cube Solver", PlatformModules.ROUTE_SOLVER),
+            AssistantAction("Open 3D Playground", PlatformModules.ROUTE_PLAYGROUND),
+        ),
+    )
 
     private fun explainShortToken(token: String): String {
         val base = token.replace("'", "").replace("2", "")

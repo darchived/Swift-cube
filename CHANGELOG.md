@@ -1,5 +1,28 @@
 # Changelog — SWIFT CUBE
 
+## V1-AP-0.4 Testing (`versionCode = 6`, `versionName = "1.0-ap-0.4-testing"`) — Phase 4: Advanced Cube Solver & Automated GitHub Builds
+
+### Added
+- **Real Cube-Solving Engines (`com.example.solver`)**:
+  - `TwoByTwoSolverEngine`: Pure-Kotlin optimal meet-in-the-middle BFS solver (`<= 11` HTM).
+  - `SwiftCubeSolverEngine`: `3×3` Kociemba Two-Phase solving (`cs.min2phase.Search`, GPL-3.0) plus mandatory independent move-by-move verification (`verifySolution`) ensuring every solution solves a fresh copy of the input cube.
+  - Honest `SolveResult.UnsupportedSize` handling for `4×4+` cubes.
+- **Mathematical Cube-State Validator (`CubeValidator`)**: Rejects impossible color counts, center conflicts, invalid/duplicate corner or edge pieces, `2×2` chirality/twist errors, and `3×3` corner twist (`mod 3`), edge flip (`mod 2`), and permutation parity mismatches with actionable fix hints.
+- **Solver Input & CameraX Guided Scanning (`SolverManualInputTab`, `CameraScannerTab`, `StickerColorClassifier`)**:
+  - Interactive `N×N` manual sticker editor (`U R F D L B`) with live color count badges, orientation guides, undo/reset, 3D Playground import, and Timer scramble import.
+  - Runtime `CAMERA` permission handling + CameraX `PreviewView` & `ImageAnalysis` grid sampling, HSV RGB classification, `?` uncertainty flagging, tap-to-cycle correction, and 6-face guided scanning.
+- **Step-by-Step 3D Playback & Saved History (`SolverSolutionTab`, `SolverHistoryTab`, `SolverPreferencesRepository`)**:
+  - Highlighted active turn faces (`InteractiveCube3D` / `StyledCubeDiagram2D`), Play/Pause/Resume/Prev/Next/Restart, speed selector (`0.5×`/`1×`/`2×`), `Beginner` vs. `Concise` move explanations, clickable move chips, and DataStore (`swift_cube_solver`) saved solution CRUD.
+- **Bidirectional Playground ↔ Solver & Offline Assistant Integration**: Added `playground_send_to_solver` and live Solver state/validation diagnostics in `OfflineSpeedcubingAssistantProvider` (online AI remains deferred to Phase 7).
+- **Automated GitHub Actions CI/CD & Prereleases (`.github/workflows/android.yml`, `GITHUB_ACTIONS_SETUP.md`)**: Automated unit/Robolectric tests, monotonic `CI_VERSION_CODE = 6 + run_number`, debug/conditional release-signed APK staging, 30-day workflow artifacts, and idempotent GitHub Prereleases on `main`.
+- **Tests**: Added `SwiftCubePhase4Test` covering `2×2` & `3×3` solving across TNoodle scrambles, validator rejection categories, HSV classifier, SolverViewModel/persistence/playback, offline assistant diagnostics, and SolverScreen Compose UI.
+
+### Changed
+- **Version bumped** from `versionCode = 5` (`1.0-ap-0.3-testing` / `V1-AP-0.3 Testing`) to `versionCode = 6` (`1.0-ap-0.4-testing` / `V1-AP-0.4 Testing`) with optional CI env overrides (`CI_VERSION_CODE`, `CI_VERSION_NAME`, `CI_DISPLAY_VERSION`).
+- Marked `solver` active (`ROUTE_SOLVER`) across `AppDestination`, `HomeScreen`, `PlayHubScreen`, `SettingsScreen`, and `strings.xml`.
+
+---
+
 ## V1-AP-0.3 Testing (`versionCode = 5`, `versionName = "1.0-ap-0.3-testing"`) — Phase 3: Interactive 3D Playground & Cube Personalization
 
 ### Added

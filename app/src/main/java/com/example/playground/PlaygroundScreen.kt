@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.RestartAlt
@@ -61,6 +62,7 @@ fun PlaygroundScreen(
     onOpenAssistant: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onSendToSolver: (() -> Unit)? = null,
 ) {
     val clipboard = LocalClipboardManager.current
 
@@ -100,6 +102,19 @@ fun PlaygroundScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (onSendToSolver != null) {
+                IconButton(
+                    onClick = onSendToSolver,
+                    modifier = Modifier.testTag("playground_send_to_solver"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Extension,
+                        contentDescription = "Send Cube to Solver",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
             IconButton(
                 onClick = onOpenAssistant,

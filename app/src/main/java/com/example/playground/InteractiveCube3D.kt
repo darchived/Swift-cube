@@ -314,6 +314,7 @@ fun InteractiveCube3D(
     modifier: Modifier = Modifier,
     interactionMode: CubeInteractionMode = CubeInteractionMode.ORBIT,
     activeAnimation: ActiveTurnAnimation? = null,
+    highlightedFace: CubeFace? = null,
     onGestureMove: ((ParsedCubeMove) -> Unit)? = null,
 ) {
     val renderState = activeAnimation?.baseState ?: cubeState
@@ -791,6 +792,20 @@ fun InteractiveCube3D(
                         style = Stroke(width = q.borderStrokeWidth, join = StrokeJoin.Round),
                     )
                 }
+                if (q.hitFace != null && highlightedFace == q.hitFace) {
+                    val outerStroke = 3.2.dp.toPx()
+                    val innerStroke = 1.6.dp.toPx()
+                    drawPath(
+                        path,
+                        color = Color.Black.copy(alpha = 0.85f),
+                        style = Stroke(width = outerStroke, join = StrokeJoin.Round),
+                    )
+                    drawPath(
+                        path,
+                        color = Color.White.copy(alpha = 0.95f),
+                        style = Stroke(width = innerStroke, join = StrokeJoin.Round),
+                    )
+                }
                 if (q.hitFace != null && q.hitRowDir3D != null && q.hitColDir3D != null) {
                     val r2d = Offset(q.hitRowDir3D.x, -q.hitRowDir3D.y)
                     val c2d = Offset(q.hitColDir3D.x, -q.hitColDir3D.y)
@@ -820,6 +835,7 @@ fun StyledCubeDiagram2D(
     cubeState: CubeState,
     appearance: CubeAppearanceConfig,
     modifier: Modifier = Modifier,
+    highlightedFace: CubeFace? = null,
 ) {
     Canvas(
         modifier = modifier
@@ -863,6 +879,22 @@ fun StyledCubeDiagram2D(
                 size = Size(faceSize + 3f, faceSize + 3f),
                 cornerRadius = CornerRadius(4f, 4f),
             )
+            if (highlightedFace == face) {
+                drawRoundRect(
+                    color = Color.Black,
+                    topLeft = Offset(fx - 4f, fy - 4f),
+                    size = Size(faceSize + 8f, faceSize + 8f),
+                    cornerRadius = CornerRadius(6f, 6f),
+                    style = Stroke(width = 3.dp.toPx()),
+                )
+                drawRoundRect(
+                    color = Color.White,
+                    topLeft = Offset(fx - 4f, fy - 4f),
+                    size = Size(faceSize + 8f, faceSize + 8f),
+                    cornerRadius = CornerRadius(6f, 6f),
+                    style = Stroke(width = 1.4.dp.toPx()),
+                )
+            }
             for (r in 0 until n) {
                 for (c in 0 until n) {
                     val color = Color(appearance.colorFor(cubeState.getSticker(face, r, c)).toInt())

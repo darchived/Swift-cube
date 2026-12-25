@@ -127,6 +127,15 @@ data class AssistantContextSnapshot(
     val playgroundLastMove: String? = null,
     val playgroundAlgorithm: String = "",
     val playgroundLoadedScramble: String = "",
+    // Phase 4 live Cube Solver context (strictly real runtime state)
+    val solverCubeSize: Int? = null,
+    val solverIsValid: Boolean? = null,
+    val solverValidationSummary: String? = null,
+    val solverNotation: String = "",
+    val solverMoveCount: Int = 0,
+    val solverCurrentStep: Int = 0,
+    val solverCurrentMoveText: String? = null,
+    val solverExplanationMode: String? = null,
 )
 
 data class AssistantReply(

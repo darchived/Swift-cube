@@ -1,0 +1,78 @@
+# SWIFT CUBE — GitHub Actions Automated Builds & Releases
+
+This document explains how `.github/workflows/android.yml` builds, tests, packages, and publishes SWIFT CUBE Android APKs automatically.
+
+---
+
+## 1. Workflow Triggers
+
+| Event | Condition | Behavior |
+|---|---|---|
+| `push` | All branches | Runs `:app:testDebugUnitTest`, builds APK, uploads artifact |
+| `push` | `main` branch only | Runs tests & build, then publishes a **GitHub Prerelease** with the APK attached |
+| `pull_request` | Targeting `main` | Runs tests & build, uploads APK artifact (no release created) |
+| `workflow_dispatch` | Manual run from GitHub Actions tab | Runs tests & build, uploads APK artifact |
+
+---
+
+## 2. Automated Versioning
+
+`app/build.gradle.kts` reads optional CI environment overrides on top of the Phase 4 baseline (`versionCode = 6`, `versionName = "1.0-ap-0.4-testing"`, `DISPLAY_VERSION = "V1-AP-0.4 Testing"`):
+
+- `CI_VERSION_CODE = 6 + github.run_number` (strictly monotonic, guarded below `2_100_000_000`)
+- `CI_VERSION_NAME = "1.0-ap-0.4-testing.<run_number>"`
+- `CI_DISPLAY_VERSION = "V1-AP-0.4 Testing #<run_number>"`
+
+Local developer and AI Studio preview builds keep `versionCode = 6` (`V1-AP-0.4 Testing`) when those env vars are unset.
+
+---
+
+## 3. APK Artifacts & GitHub Prereleases
+
+- Every workflow run stages a downloadable APK named:
+  - `SWIFT-CUBE-V1-AP-0.4-Testing-build-<run_number>-signed.apk` (when release signing secrets are configured)
+  - `SWIFT-CUBE-V1-AP-0.4-Testing-build-<run_number>-debug.apk` (when signing secrets are not yet configured)
+- Artifacts remain downloadable from the workflow summary page for **30 days** (`swift-cube-apk-<run_number>`).
+- Test reports (`swift-cube-test-reports-<run_number>`) are uploaded even if a test fails (`14 days` retention).
+- On pushes to `main` (only after tests pass), the `release` job creates or idempotently updates a **Prerelease**:
+  - Tag: `swift-cube-v1.0-ap-0.4-testing-build-<run_number>`
+  - Title: `SWIFT CUBE 0.4 Testing — Build <run_number>`
+  - Notes: automatically include display version, `versionName`, `versionCode`, commit SHA, UTC timestamp, test status, APK filename, Phase 4 highlights, signing status, and known limitations.
+
+---
+
+## 4. Required Repository Permissions
+
+1. Open your GitHub repository → **Settings** → **Actions** → **General**.
+2. Under **Workflow permissions**, ensure **Read and write permissions** is allowed (or keep default read while letting `.github/workflows/android.yml` request `contents: write` on the `release` job).
+3. Top-level workflow permissions remain `contents: read` for least privilege.
+
+---
+
+## 5. Production Release Signing Setup (Optional, Recommended Before Distribution)
+
+Never commit `.jks`, `.keystore`, `.keystore.base64`, `.env`, or passwords to Git.
+
+To enable release-signed APKs in CI (`app/build.gradle.kts` `signingConfigs.release` expects `keyAlias = "upload"`):
+
+1. Base64-encode your upload keystore locally without line breaks:
+   ```bash
+   base64 -w 0 my-upload-key.jks
+   ```
+2. Add the following **Repository Secrets** under **Settings → Secrets and variables → Actions**:
+   - `RELEASE_KEYSTORE_BASE64`: Base64 string of your `.jks` keystore (containing alias `upload`)
+   - `STORE_PASSWORD`: Keystore password
+   - `KEY_PASSWORD`: Key password for alias `upload`
+3. When all 3 secrets are present:
+   - CI decodes the keystore only to `${{ runner.temp }}/swift-cube-release.jks`, runs `./gradlew :app:assembleRelease`, verifies signatures with `apksigner verify --print-certs`, and immediately removes the temporary `.jks` file (`if: always()`).
+   - No secret value is ever echoed to logs.
+4. When any secret is absent:
+   - CI skips `:app:assembleRelease`, builds the debug preview APK cleanly, and explicitly labels both the filename (`-debug.apk`) and the release notes as **debug-signed** (never claiming production signing).
+
+---
+
+## 6. Troubleshooting
+
+- **`Resource not accessible by integration` during `release` job**: Enable Actions read/write permission in GitHub repository **Settings → Actions → General → Workflow permissions**.
+- **Test failure stops APK upload/release**: Download `swift-cube-test-reports-<run_number>` from the Actions run to inspect the failing test report.
+- **`assembleRelease` fails with keystore alias error**: Verify your `.jks` file uses key alias `upload` matching `app/build.gradle.kts`.

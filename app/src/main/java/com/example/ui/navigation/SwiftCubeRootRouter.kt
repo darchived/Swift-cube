@@ -10,6 +10,7 @@ import com.example.assistant.AssistantViewModel
 import com.example.auth.AppFlowState
 import com.example.personalization.ThemeViewModel
 import com.example.playground.PlaygroundViewModel
+import com.example.solver.SolverViewModel
 import com.example.timer.ui.TimerViewModel
 import com.example.ui.AppUiState
 import com.example.ui.AppViewModel
@@ -35,6 +36,7 @@ fun SwiftCubeRootRouter(
     themeViewModel: ThemeViewModel? = null,
     assistantViewModel: AssistantViewModel? = null,
     playgroundViewModel: PlaygroundViewModel? = null,
+    solverViewModel: SolverViewModel? = null,
 ) {
     when (val flow = uiState.flowState) {
         AppFlowState.Loading -> {
@@ -153,6 +155,7 @@ fun SwiftCubeRootRouter(
                 themeViewModel = themeViewModel,
                 assistantViewModel = assistantViewModel,
                 playgroundViewModel = playgroundViewModel,
+                solverViewModel = solverViewModel,
                 onSelectThemeMode = viewModel::setThemeMode,
                 onSelectPreferredEvent = viewModel::setPreferredEvent,
                 onSelectPreferredMethod = viewModel::setPreferredMethod,

@@ -66,10 +66,14 @@ import com.example.model.ThemeMode
 import com.example.personalization.ThemeEditorScreen
 import com.example.personalization.ThemeUiState
 import com.example.personalization.ThemeViewModel
+import com.example.playground.CubeAppearanceConfig
 import com.example.playground.CubeAppearanceScreen
 import com.example.playground.PlaygroundScreen
 import com.example.playground.PlaygroundUiState
 import com.example.playground.PlaygroundViewModel
+import com.example.solver.SolverScreen
+import com.example.solver.SolverUiState
+import com.example.solver.SolverViewModel
 import com.example.timer.model.SolvePenalty
 import com.example.timer.model.TimeFormatter
 import com.example.timer.model.TimePrecision
@@ -151,6 +155,7 @@ fun SwiftCubeAppShell(
     themeViewModel: ThemeViewModel? = null,
     assistantViewModel: AssistantViewModel? = null,
     playgroundViewModel: PlaygroundViewModel? = null,
+    solverViewModel: SolverViewModel? = null,
     navController: NavHostController = rememberNavController(),
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -161,6 +166,7 @@ fun SwiftCubeAppShell(
     val themeUiState: ThemeUiState? = themeViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val assistantUiState: AssistantUiState? = assistantViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val playgroundUiState: PlaygroundUiState? = playgroundViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+    val solverUiState: SolverUiState? = solverViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val hideChrome = (timerFullscreen && currentRoute == PlatformModules.ROUTE_TIMER) ||
         currentRoute == PlatformModules.ROUTE_TIMER_CUSTOMIZE ||
         currentRoute == PlatformModules.ROUTE_TIMER_HISTORY ||
@@ -169,7 +175,8 @@ fun SwiftCubeAppShell(
         currentRoute == PlatformModules.ROUTE_THEME_EDITOR ||
         currentRoute == PlatformModules.ROUTE_ASSISTANT ||
         currentRoute == PlatformModules.ROUTE_PLAYGROUND ||
-        currentRoute == PlatformModules.ROUTE_PLAYGROUND_APPEARANCE
+        currentRoute == PlatformModules.ROUTE_PLAYGROUND_APPEARANCE ||
+        currentRoute == PlatformModules.ROUTE_SOLVER
 
     fun navigateTopLevel(route: String) {
         navController.navigate(route) {
@@ -244,6 +251,8 @@ fun SwiftCubeAppShell(
                     assistantViewModel = assistantViewModel,
                     playgroundUiState = playgroundUiState,
                     playgroundViewModel = playgroundViewModel,
+                    solverUiState = solverUiState,
+                    solverViewModel = solverViewModel,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectPreferredEvent = onSelectPreferredEvent,
                     onSelectPreferredMethod = onSelectPreferredMethod,
@@ -318,6 +327,8 @@ fun SwiftCubeAppShell(
                     assistantViewModel = assistantViewModel,
                     playgroundUiState = playgroundUiState,
                     playgroundViewModel = playgroundViewModel,
+                    solverUiState = solverUiState,
+                    solverViewModel = solverViewModel,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectPreferredEvent = onSelectPreferredEvent,
                     onSelectPreferredMethod = onSelectPreferredMethod,
@@ -347,6 +358,8 @@ private fun SwiftCubeNavHost(
     assistantViewModel: AssistantViewModel?,
     playgroundUiState: PlaygroundUiState?,
     playgroundViewModel: PlaygroundViewModel?,
+    solverUiState: SolverUiState?,
+    solverViewModel: SolverViewModel?,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectPreferredEvent: (String) -> Unit,
     onSelectPreferredMethod: (String) -> Unit,
@@ -511,6 +524,14 @@ private fun SwiftCubeNavHost(
                     playgroundLastMove = playgroundUiState?.lastAppliedMove?.raw,
                     playgroundAlgorithm = playgroundUiState?.algorithmInput.orEmpty(),
                     playgroundLoadedScramble = playgroundUiState?.loadedScrambleText.orEmpty(),
+                    solverCubeSize = solverUiState?.cubeSize,
+                    solverIsValid = solverUiState?.validation?.isValidForSolver,
+                    solverValidationSummary = solverUiState?.validation?.summary,
+                    solverNotation = solverUiState?.solutionNotation.orEmpty(),
+                    solverMoveCount = solverUiState?.solutionMoves?.size ?: 0,
+                    solverCurrentStep = solverUiState?.currentStepIndex ?: 0,
+                    solverCurrentMoveText = solverUiState?.currentExplanation?.headline,
+                    solverExplanationMode = solverUiState?.explanationMode?.name,
                 )
                 AssistantScreen(
                     uiState = assistantUiState,
@@ -547,6 +568,12 @@ private fun SwiftCubeNavHost(
                     onOpenAppearance = { navController.navigate(PlatformModules.ROUTE_PLAYGROUND_APPEARANCE) },
                     onOpenAssistant = { navController.navigate(PlatformModules.ROUTE_ASSISTANT) },
                     onBack = { navController.popBackStack() },
+                    onSendToSolver = if (solverViewModel != null) {
+                        {
+                            solverViewModel.loadFromPlayground(playgroundUiState.cubeState)
+                            navController.navigate(PlatformModules.ROUTE_SOLVER)
+                        }
+                    } else null,
                 )
             } else {
                 val playgroundModule = PlatformModules.findById("playground_3d") ?: PlatformModules.all.first()
@@ -561,6 +588,30 @@ private fun SwiftCubeNavHost(
                 CubeAppearanceScreen(
                     uiState = playgroundUiState,
                     viewModel = playgroundViewModel,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
+        composable(PlatformModules.ROUTE_SOLVER) {
+            if (solverViewModel != null && solverUiState != null) {
+                SolverScreen(
+                    uiState = solverUiState,
+                    viewModel = solverViewModel,
+                    appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
+                    playgroundCubeState = playgroundUiState?.cubeState,
+                    timerEvent = timerUiState?.activeEvent,
+                    timerScramble = timerUiState?.currentScramble.orEmpty(),
+                    onSendStateToPlayground = { cubeState ->
+                        playgroundViewModel?.restoreCubeStateFromJson(cubeState.serialize())
+                        navController.navigate(PlatformModules.ROUTE_PLAYGROUND)
+                    },
+                    onOpenAssistant = { navController.navigate(PlatformModules.ROUTE_ASSISTANT) },
+                    onBack = { navController.popBackStack() },
+                )
+            } else {
+                val solverModule = PlatformModules.findById("solver") ?: PlatformModules.all.first()
+                ModuleStatusScreen(
+                    module = solverModule,
                     onBack = { navController.popBackStack() },
                 )
             }

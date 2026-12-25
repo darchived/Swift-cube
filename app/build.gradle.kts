@@ -16,9 +16,16 @@ android {
     applicationId = "com.stardevs.swiftcube"
     minSdk = 24
     targetSdk = 37
-    versionCode = 5
-    versionName = "1.0-ap-0.3-testing"
-    buildConfigField("String", "DISPLAY_VERSION", "\"V1-AP-0.3 Testing\"")
+    val baseVersionCode = 6
+    val baseVersionName = "1.0-ap-0.4-testing"
+    val baseDisplayVersion = "V1-AP-0.4 Testing"
+    val ciVersionCode = System.getenv("CI_VERSION_CODE")?.toIntOrNull()?.takeIf { it in baseVersionCode..2_100_000_000 }
+    val ciVersionName = System.getenv("CI_VERSION_NAME")?.takeIf { it.isNotBlank() }
+    val ciDisplayVersion = System.getenv("CI_DISPLAY_VERSION")?.takeIf { it.isNotBlank() }?.replace("\"", "")
+
+    versionCode = ciVersionCode ?: baseVersionCode
+    versionName = ciVersionName ?: baseVersionName
+    buildConfigField("String", "DISPLAY_VERSION", "\"${ciDisplayVersion ?: baseDisplayVersion}\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -88,10 +95,10 @@ dependencies {
   // implementation(platform(libs.firebase.bom)) // Phase 7: Firebase & Accounts
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
-  // implementation(libs.androidx.camera.camera2)
-  // implementation(libs.androidx.camera.core)
-  // implementation(libs.androidx.camera.lifecycle)
-  // implementation(libs.androidx.camera.view)
+  implementation(libs.androidx.camera.camera2)
+  implementation(libs.androidx.camera.core)
+  implementation(libs.androidx.camera.lifecycle)
+  implementation(libs.androidx.camera.view)
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)
@@ -107,6 +114,7 @@ dependencies {
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
   implementation(libs.tnoodle.scrambles)
+  implementation(libs.tnoodle.min2phase)
   // implementation(libs.coil.compose)
   // implementation(libs.converter.moshi) // Deferred until network APIs are required
   // implementation(libs.firebase.ai) // Not used in Phase 1

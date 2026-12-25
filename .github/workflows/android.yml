@@ -1,0 +1,230 @@
+name: Android CI & APK Releases
+
+on:
+  push:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build_and_test:
+    name: Build, Test & Package APK
+    runs-on: ubuntu-latest
+    outputs:
+      version_code: ${{ steps.versioning.outputs.version_code }}
+      version_name: ${{ steps.versioning.outputs.version_name }}
+      display_version: ${{ steps.versioning.outputs.display_version }}
+      apk_filename: ${{ steps.stage_apk.outputs.apk_filename }}
+      signing_status: ${{ steps.signing.outputs.signing_status }}
+      build_date_utc: ${{ steps.versioning.outputs.build_date_utc }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle & cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Verify Gradle Wrapper
+        run: |
+          test -f ./gradlew
+          test -f ./gradle/wrapper/gradle-wrapper.jar
+          test -f ./gradle/wrapper/gradle-wrapper.properties
+          chmod +x ./gradlew
+          ./gradlew --version
+
+      - name: Compute monotonic version metadata
+        id: versioning
+        run: |
+          BASE_VERSION_CODE=6
+          RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
+          CI_VERSION_CODE=$((BASE_VERSION_CODE + RUN_NUM))
+          if [ "$CI_VERSION_CODE" -ge 2100000000 ]; then
+            echo "Computed versionCode exceeds Play maximum ($CI_VERSION_CODE)" >&2
+            exit 1
+          fi
+          CI_VERSION_NAME="1.0-ap-0.4-testing.${RUN_NUM}"
+          CI_DISPLAY_VERSION="V1-AP-0.4 Testing #${RUN_NUM}"
+          BUILD_DATE_UTC="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+
+          echo "CI_VERSION_CODE=${CI_VERSION_CODE}" >> "$GITHUB_ENV"
+          echo "CI_VERSION_NAME=${CI_VERSION_NAME}" >> "$GITHUB_ENV"
+          echo "CI_DISPLAY_VERSION=${CI_DISPLAY_VERSION}" >> "$GITHUB_ENV"
+
+          echo "version_code=${CI_VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${CI_VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "display_version=${CI_DISPLAY_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build_date_utc=${BUILD_DATE_UTC}" >> "$GITHUB_OUTPUT"
+
+      - name: Inspect release signing secret availability
+        id: signing
+        env:
+          HAS_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
+          HAS_STORE_PASS: ${{ secrets.STORE_PASSWORD != '' }}
+          HAS_KEY_PASS: ${{ secrets.KEY_PASSWORD != '' }}
+        run: |
+          if [ "$HAS_KEYSTORE_B64" = "true" ] && [ "$HAS_STORE_PASS" = "true" ] && [ "$HAS_KEY_PASS" = "true" ]; then
+            echo "signing_status=release_signed" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets detected. Production release APK will be built."
+          else
+            echo "signing_status=debug_only" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets not configured. Falling back cleanly to debug-signed APK."
+          fi
+
+      - name: Run unit & Robolectric tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swift-cube-test-reports-${{ github.run_number }}
+          path: app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Build Debug APK
+        run: ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Build Signed Release APK (when signing secrets configured)
+        if: steps.signing.outputs.signing_status == 'release_signed'
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PATH: ${{ runner.temp }}/swift-cube-release.jks
+        run: |
+          set -euo pipefail
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > "$KEYSTORE_PATH"
+          ./gradlew :app:assembleRelease --stacktrace
+          APK_RELEASE="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK_RELEASE"
+          APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner -type f | sort -V | tail -n 1 || true)"
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs "$APK_RELEASE"
+          fi
+
+      - name: Clean temporary keystore
+        if: always()
+        run: rm -f "${{ runner.temp }}/swift-cube-release.jks"
+
+      - name: Verify and stage downloadable APK
+        id: stage_apk
+        run: |
+          set -euo pipefail
+          mkdir -p release-artifacts
+          RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
+          if [ "${{ steps.signing.outputs.signing_status }}" = "release_signed" ] && [ -s "app/build/outputs/apk/release/app-release.apk" ]; then
+            SOURCE_APK="app/build/outputs/apk/release/app-release.apk"
+            DEST_NAME="SWIFT-CUBE-V1-AP-0.4-Testing-build-${RUN_NUM}-signed.apk"
+          else
+            SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
+            DEST_NAME="SWIFT-CUBE-V1-AP-0.4-Testing-build-${RUN_NUM}-debug.apk"
+          fi
+          test -s "$SOURCE_APK"
+          cp "$SOURCE_APK" "release-artifacts/${DEST_NAME}"
+          ls -lh "release-artifacts/${DEST_NAME}"
+          echo "apk_filename=${DEST_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: swift-cube-apk-${{ github.run_number }}
+          path: release-artifacts/${{ steps.stage_apk.outputs.apk_filename }}
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish Testing Prerelease
+    needs:
+      - build_and_test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download staged APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: swift-cube-apk-${{ github.run_number }}
+          path: release-artifacts
+
+      - name: Publish GitHub Prerelease (idempotent on rerun)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_FILENAME: ${{ needs.build_and_test.outputs.apk_filename }}
+          VERSION_CODE: ${{ needs.build_and_test.outputs.version_code }}
+          VERSION_NAME: ${{ needs.build_and_test.outputs.version_name }}
+          DISPLAY_VERSION: ${{ needs.build_and_test.outputs.display_version }}
+          SIGNING_STATUS: ${{ needs.build_and_test.outputs.signing_status }}
+          BUILD_DATE_UTC: ${{ needs.build_and_test.outputs.build_date_utc }}
+        run: |
+          set -euo pipefail
+          RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
+          TAG="swift-cube-v1.0-ap-0.4-testing-build-${RUN_NUM}"
+          TITLE="SWIFT CUBE 0.4 Testing — Build ${RUN_NUM}"
+          APK_PATH="release-artifacts/${APK_FILENAME}"
+          test -s "$APK_PATH"
+
+          if [ "$SIGNING_STATUS" = "release_signed" ]; then
+            SIGNING_LINE='Release keystore signed (`keyAlias = upload`, verified with `apksigner`).'
+          else
+            SIGNING_LINE='Debug-signed preview APK (`debugConfig`). Configure `RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`, and `KEY_PASSWORD` secrets for production release signing.'
+          fi
+
+          NOTES_FILE="${{ runner.temp }}/release-notes.md"
+          cat > "$NOTES_FILE" <<EOF
+          ## ${TITLE}
+
+          - **Display version:** ${DISPLAY_VERSION}
+          - **Gradle version:** \`${VERSION_NAME}\` (\`versionCode = ${VERSION_CODE}\`)
+          - **Commit:** \`${GITHUB_SHA}\`
+          - **Build timestamp:** ${BUILD_DATE_UTC}
+          - **Automated checks:** \`:app:testDebugUnitTest\` passed prior to packaging
+          - **APK artifact:** \`${APK_FILENAME}\`
+          - **Signing status:** ${SIGNING_LINE}
+
+          ### Included in Phase 4
+          - Genuine **2×2 Optimal BFS** (≤ 11 HTM) and **3×3 Kociemba Two-Phase** (`cs.min2phase.Search`, GPL-3.0) solving engines
+          - Strict mathematical cube-state validator rejecting impossible piece sets, twists, flips, and parity mismatches
+          - Mandatory move-by-move verification on a fresh copy before displaying or saving any solution
+          - Interactive manual sticker painter, CameraX guided 6-face scanner with HSV classification & uncertain-cell confirmation, step-by-step playback, and DataStore solution history
+          - Bidirectional **3D Playground ↔ Cube Solver** transfer & Phase 4 **SWIFT AI Assistant (Offline Help Mode)** guidance
+
+          ### Known Limitations
+          - 4×4+ cube solving is deferred to a future phase (shows honest unsupported message)
+          - CameraX scanning accuracy depends on physical lighting and device optics; tap \`?\` tiles to confirm uncertain stickers
+          - Online AI, authentication backend, and cloud sync remain postponed until Phase 7
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists; updating asset and notes safely."
+            gh release upload "$TAG" "$APK_PATH" --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes-file "$NOTES_FILE" --prerelease
+          else
+            gh release create "$TAG" "$APK_PATH" \
+              --prerelease \
+              --title "$TITLE" \
+              --notes-file "$NOTES_FILE"
+          fi

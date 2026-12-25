@@ -119,9 +119,9 @@ class SwiftCubeFoundationTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals("Swift Cube", context.getString(R.string.app_name))
         assertEquals("com.stardevs.swiftcube", AppVersion.applicationId)
-        assertEquals(5, AppVersion.versionCode)
-        assertEquals("1.0-ap-0.3-testing", AppVersion.versionName)
-        assertEquals("V1-AP-0.3 Testing", AppVersion.displayVersion)
+        assertEquals(6, AppVersion.versionCode)
+        assertEquals("1.0-ap-0.4-testing", AppVersion.versionName)
+        assertEquals("V1-AP-0.4 Testing", AppVersion.displayVersion)
     }
 
     @Test
@@ -154,7 +154,8 @@ class SwiftCubeFoundationTest {
         assertTrue(PlatformModules.findById("statistics")!!.isImplemented)
         assertTrue(PlatformModules.findById("settings")!!.isImplemented)
         assertTrue(PlatformModules.findById("playground_3d")!!.isImplemented)
-        assertFalse(PlatformModules.findById("solver")!!.isImplemented)
+        assertTrue(PlatformModules.findById("solver")!!.isImplemented)
+        assertFalse(PlatformModules.findById("method_book")!!.isImplemented)
     }
 
     @Test
@@ -303,7 +304,7 @@ class SwiftCubeFoundationTest {
         composeTestRule.onNodeWithTag("settings_theme_dark").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertEquals(ThemeMode.DARK, selectedTheme)
-        composeTestRule.onNodeWithText("V1-AP-0.3 Testing").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("V1-AP-0.4 Testing").performScrollTo().assertIsDisplayed()
     }
 
     @Test

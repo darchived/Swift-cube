@@ -217,6 +217,31 @@ class CubeState private constructor(
         stickers = Array(6) { f -> stickers[f].copyOf() },
     )
 
+    fun withSticker(face: CubeFace, row: Int, col: Int, color: CubeColor): CubeState {
+        val next = copy()
+        if (row in 0 until size && col in 0 until size) {
+            next.stickers[face.index][row * size + col] = color
+        }
+        return next
+    }
+
+    fun withFaceStickers(face: CubeFace, faceColors: List<CubeColor>): CubeState {
+        if (faceColors.size != size * size) return this
+        val next = copy()
+        for (i in 0 until size * size) {
+            next.stickers[face.index][i] = faceColors[i]
+        }
+        return next
+    }
+
+    fun getFaceStickers(face: CubeFace): List<CubeColor> = stickers[face.index].toList()
+
+    fun toFaceletStringURFDLB(): String = buildString(6 * size * size) {
+        CubeFace.entries.forEach { face ->
+            stickers[face.index].forEach { append(it.code) }
+        }
+    }
+
     fun applyScramble(notation: String): CubeState {
         val next = copy()
         notation.trim().split(Regex("\\s+"))

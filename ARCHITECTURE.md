@@ -5,9 +5,10 @@
 - **Language**: Kotlin (`2.4.21`)
 - **UI**: Jetpack Compose (`Compose BOM 2026.06.01`) + Material 3
 - **Navigation**: `androidx.navigation:navigation-compose` (`2.8.9`) + state-driven `SwiftCubeRootRouter`
-- **Preferences**: `androidx.datastore:datastore-preferences` (`1.1.7`) — separate stores for core prefs, timer settings, global app theme (`swift_cube_app_theme`), assistant history (`swift_cube_assistant`), and 3D playground (`swift_cube_playground`)
+- **Preferences**: `androidx.datastore:datastore-preferences` (`1.1.7`) — separate stores for core prefs, timer settings, global app theme (`swift_cube_app_theme`), assistant history (`swift_cube_assistant`), 3D playground (`swift_cube_playground`), and solver (`swift_cube_solver`)
 - **Local database**: `androidx.room:room-runtime` & `room-ktx` (`2.7.0`) via KSP (`2.3.14`)
-- **Scramble engine**: `org.worldcubeassociation.tnoodle:lib-scrambles` (`0.19.2`, GPL-3.0) with `TnoodleSecureRandomProvider` Android compatibility bridge
+- **Scramble & 3×3 Solve engine**: `org.worldcubeassociation.tnoodle:lib-scrambles` (`0.19.2`, GPL-3.0, includes `cs.min2phase.Search`) with `TnoodleSecureRandomProvider`
+- **Camera**: `androidx.camera:camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view` (`1.5.0`)
 - **Testing**: JUnit 4, Robolectric (`4.16.1`, SDK 36), Compose UI Test
 - **Build**: AGP `9.1.1`, `compileSdk 37`, `targetSdk 37`, `minSdk 24`
 
@@ -15,9 +16,9 @@
 
 - `applicationId`: `com.stardevs.swiftcube`
 - `namespace`: `com.example` (kept unchanged so generated `R`/`BuildConfig` and paths remain stable)
-- `versionCode`: `5` (incremented past prior workspace builds `1`, `2`, `3`, and `4`)
-- `versionName`: `"1.0-ap-0.3-testing"`
-- `BuildConfig.DISPLAY_VERSION`: `"V1-AP-0.3 Testing"`
+- `versionCode`: `6` (supports optional `CI_VERSION_CODE` override bounded `< 2_100_000_000`)
+- `versionName`: `"1.0-ap-0.4-testing"` (supports optional `CI_VERSION_NAME` override)
+- `BuildConfig.DISPLAY_VERSION`: `"V1-AP-0.4 Testing"` (supports optional `CI_DISPLAY_VERSION` override)
 
 ## First-Launch & Auth Flow Architecture
 
@@ -45,7 +46,7 @@ app/src/main/java/com/example/
 ├── MainActivity.kt                  # Edge-to-edge host wiring live global AppThemeConfig + ViewModels
 ├── SwiftCubeApplication.kt          # Installs TNoodle SecureRandom bridge & AppContainer
 ├── assistant/
-│   ├── AssistantModels.kt           # AssistantProvider contract, message, action, real context snapshot
+│   ├── AssistantModels.kt           # AssistantProvider contract, message, action, live Timer/Playground/Solver snapshot
 │   ├── OfflineSpeedcubingAssistantProvider.kt # Honest Offline Help Mode provider
 │   ├── AssistantRepository.kt       # DataStore bounded conversation history (<= 120 messages)
 │   ├── AssistantViewModel.kt        # Chat state & provider orchestration
@@ -55,20 +56,32 @@ app/src/main/java/com/example/
 │   ├── AuthRepository.kt            # AuthRepository contract + honest UnconfiguredAuthRepository
 │   └── AuthValidators.kt            # Pure Kotlin email, username (<=8), password (8-16) & strength
 ├── core/
-│   ├── AppContainer.kt              # Manual DI (prefs, auth, timer, theme, assistant, playground, scramble, backup)
+│   ├── AppContainer.kt              # Manual DI (prefs, auth, timer, theme, assistant, playground, solver, scramble, backup)
 │   ├── AppVersion.kt                # BuildConfig-backed version metadata
 │   └── PreferencesRepository.kt     # DataStore (themeMode, onboarding, sessionMode, language, defaults)
 ├── playground/
 │   ├── PlaygroundModels.kt          # Appearance config, 5 built-in presets, JSON import/export, SavedAlgorithm
 │   ├── MoveHistoryController.kt     # Single-source-of-truth undo/redo/jump/branch timeline
 │   ├── PlaygroundPreferencesRepository.kt # DataStore persistence + Photo Picker private image copy
-│   ├── InteractiveCube3D.kt         # Animated slice-turn 3D Canvas cube, lighting, shadows, Orbit/Turn + 2D net
+│   ├── InteractiveCube3D.kt         # Animated slice-turn 3D Canvas cube, highlightedFace, Orbit/Turn + 2D net
 │   ├── PlaygroundViewModel.kt       # Engine, scramble playback, algorithms, history & presets state
-│   ├── PlaygroundScreen.kt          # Adaptive Playground screen (side-by-side wide / stacked phone)
+│   ├── PlaygroundScreen.kt          # Adaptive Playground screen + Send-to-Solver shortcut
 │   ├── PlaygroundWorkspaceTabs.kt   # Moves, Scramble, Algorithms & History workspace tabs
 │   └── CubeAppearanceScreen.kt      # Dedicated cube personalization & preset manager with live 3D preview
+├── solver/
+│   ├── SolverModels.kt              # SolverTab, DetailedValidationResult, SolveResult, MoveExplanation, SavedSolution
+│   ├── CubeValidator.kt             # Mathematical cube validation (counts, centers, pieces, twist, flip, parity, min2phase)
+│   ├── TwoByTwoSolverEngine.kt      # Pure-Kotlin optimal 2×2 BFS solver (<= 11 HTM)
+│   ├── SwiftCubeSolverEngine.kt     # Unified 2×2/3×3 solver orchestrator + mandatory move-by-move verification
+│   ├── StickerColorClassifier.kt    # Pure-Kotlin HSV RGB color classifier, uncertainty flags & lighting hints
+│   ├── SolverPreferencesRepository.kt # DataStore persistence for saved solutions, explanation mode, playback speed
+│   ├── SolverViewModel.kt           # Input, Playground/Scramble import, scan capture, async solve, playback, CRUD
+│   ├── SolverManualInputTab.kt      # Validation banner, U R F D L B tabs, N×N sticker painter & color count palette
+│   ├── CameraScannerTab.kt          # Runtime CAMERA request, CameraX Preview + ImageAnalysis sampling & '?' correction
+│   ├── SolverPlaybackAndHistoryTabs.kt # Step playback, Beginner/Concise tips, clickable move chips, Saved history
+│   └── SolverScreen.kt              # Adaptive Solver workspace (wide split / phone stacked) + 3D/2D face highlighting
 ├── model/
-│   ├── AppDestination.kt            # 15-module registry + timer/theme/assistant routes
+│   ├── AppDestination.kt            # 15-module registry + timer/theme/assistant/playground/solver routes
 │   ├── CubingDefaults.kt            # Event/method preference options
 │   └── ThemeMode.kt                 # LIGHT, DARK, SYSTEM enum
 ├── personalization/
@@ -81,7 +94,7 @@ app/src/main/java/com/example/
 │   └── ThemeEditorScreen.kt         # 7-tab live global theme editor
 ├── timer/
 │   ├── cube/
-│   │   ├── CubeStateEngine.kt       # Exact NxN cube model (2x2-7x7, wide, slices) + unsupported flags
+│   │   ├── CubeStateEngine.kt       # Exact NxN cube model (2x2-7x7, wide, slices, facelets, sticker mutation)
 │   │   └── ScrambleVisualizer.kt    # 2D cross net & touch-rotatable back-face-culled 3D preview
 │   ├── data/                        # Room DB, DAOs, repositories, BackupManager, TimerPreferences
 │   ├── engine/                      # Monotonic TimerEngine (+ resetToIdle for Undo)
@@ -98,8 +111,9 @@ app/src/main/java/com/example/
     └── theme/                       # SwiftCubeTheme supporting live AppThemeConfig overrides
 ```
 
-## Release Pipeline Policy
+## CI/CD & Release Pipeline Policy
 
+- Automated pipeline: `.github/workflows/android.yml` (`GITHUB_ACTIONS_SETUP.md`).
 - Preserve `signingConfigs.release` and `signingConfigs.debugConfig` in `app/build.gradle.kts`.
-- Supply `KEYSTORE_PATH`, `STORE_PASSWORD`, and `KEY_PASSWORD` via environment secrets for distributable release builds.
+- Supply `RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`, and `KEY_PASSWORD` via GitHub Actions secrets for signed release APKs (CI sets `KEYSTORE_PATH` dynamically inside runner temp and cleans up immediately).
 - Never commit `.jks` files, `debug.keystore.base64`, `.env`, or credentials to version control.

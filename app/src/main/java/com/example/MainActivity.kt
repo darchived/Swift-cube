@@ -20,6 +20,7 @@ import com.example.assistant.AssistantViewModel
 import com.example.personalization.AppBackgroundHost
 import com.example.personalization.ThemeViewModel
 import com.example.playground.PlaygroundViewModel
+import com.example.solver.SolverViewModel
 import com.example.timer.ui.TimerViewModel
 import com.example.ui.AppViewModel
 import com.example.ui.navigation.SwiftCubeRootRouter
@@ -61,6 +62,11 @@ class MainActivity : ComponentActivity() {
                     repository = container.playgroundPreferencesRepository,
                 ),
             )
+            val solverViewModel: SolverViewModel = viewModel(
+                factory = SolverViewModel.Factory(
+                    repository = container.solverPreferencesRepository,
+                ),
+            )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val themeState by themeViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -83,6 +89,7 @@ class MainActivity : ComponentActivity() {
                         themeViewModel = themeViewModel,
                         assistantViewModel = assistantViewModel,
                         playgroundViewModel = playgroundViewModel,
+                        solverViewModel = solverViewModel,
                     )
                 }
             }
