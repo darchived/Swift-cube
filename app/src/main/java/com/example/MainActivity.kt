@@ -16,6 +16,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.assistant.AssistantViewModel
+import com.example.personalization.AppBackgroundHost
+import com.example.personalization.ThemeViewModel
 import com.example.timer.ui.TimerViewModel
 import com.example.ui.AppViewModel
 import com.example.ui.navigation.SwiftCubeRootRouter
@@ -42,17 +45,39 @@ class MainActivity : ComponentActivity() {
                     backupManager = container.backupManager,
                 ),
             )
+            val themeViewModel: ThemeViewModel = viewModel(
+                factory = ThemeViewModel.Factory(
+                    repository = container.themePreferencesRepository,
+                ),
+            )
+            val assistantViewModel: AssistantViewModel = viewModel(
+                factory = AssistantViewModel.Factory(
+                    historyRepository = container.assistantHistoryRepository,
+                ),
+            )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val themeState by themeViewModel.uiState.collectAsStateWithLifecycle()
 
-            SwiftCubeTheme(themeMode = uiState.themeMode, dynamicColor = false) {
-                val darkTheme = resolveDarkTheme(uiState.themeMode)
+            SwiftCubeTheme(
+                themeMode = uiState.themeMode,
+                dynamicColor = false,
+                appThemeConfig = themeState.config,
+            ) {
+                val darkTheme = resolveDarkTheme(uiState.themeMode, themeState.config)
                 SyncSystemBars(activity = this, darkTheme = darkTheme)
 
-                SwiftCubeRootRouter(
-                    uiState = uiState,
-                    viewModel = viewModel,
-                    timerViewModel = timerViewModel,
-                )
+                AppBackgroundHost(
+                    config = themeState.config,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    SwiftCubeRootRouter(
+                        uiState = uiState,
+                        viewModel = viewModel,
+                        timerViewModel = timerViewModel,
+                        themeViewModel = themeViewModel,
+                        assistantViewModel = assistantViewModel,
+                    )
+                }
             }
         }
     }

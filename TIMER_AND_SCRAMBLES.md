@@ -47,7 +47,14 @@ All statistics are calculated from immutable `rawTimeMs` + separate `SolvePenalt
 - Uses the **zero-permission Android Photo Picker** (`ActivityResultContracts.PickVisualMedia`). No `READ_EXTERNAL_STORAGE` or `READ_MEDIA_IMAGES` permissions are declared or requested.
 - Selected images are downscaled (max `1600px`) and copied into app-private storage (`filesDir/timer_backgrounds/`) so they survive app restarts safely.
 
-## 5. Build & Release Signing
+## 5. Scramble Cube-State Visualizer (2D & 3D)
 
-- Gradle APK output path stays at `app/build/outputs/apk/debug/app-debug.apk` for AI Studio preview compatibility.
-- Copy to `SWIFT-CUBE-V1-AP-0.2-Testing.apk` only after building a properly signed `release` artifact with your own keystore (`KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_PASSWORD`). Never treat the debug preview APK as a release-signed distributable.
+- **Engine**: `CubeStateEngine.kt` applies exact sticker permutations for `2×2` through `7×7`, `3×3 OH`, and `3×3 BLD` (outer faces, wide turns `Uw`/`3Uw`/lowercase, and slices `M`/`E`/`S`).
+- **Views**: `ScrambleDiagram2D` (unfolded cross net) and `ScramblePreview3D` (lightweight back-face-culled perspective projection with touch-drag rotation and reset button), accessible both inline on the Timer screen and inside the 3-line Timer Menu.
+- **Honest non-cube handling**: `Pyraminx`, `Skewb`, `Megaminx`, `Square-1`, and `Clock` display an explicit unsupported notice instead of drawing fake cube diagrams. Full interactive 3D manipulation arrives in Phase 3.
+
+## 6. Build & Release Signing
+
+- Current debug preview APK: `app/build/outputs/apk/debug/app-debug.apk` (`versionCode = 4`, `versionName = "1.0-ap-0.2-testing"`, `DISPLAY_VERSION = "V1-AP-0.2 Testing"`, **debug-signed**).
+- Gradle APK output path stays at `app/build/outputs/apk/debug/app-debug.apk` for AI Studio preview compatibility. Never treat the debug preview APK as a release-signed distributable.
+

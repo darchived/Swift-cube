@@ -1,22 +1,26 @@
 # Changelog — SWIFT CUBE
 
-## V1-AP-0.1.1 Testing (`versionCode = 3`, `versionName = "1.0-ap-0.1.1-testing"`) — Phase 1 Completion Correction
+## V1-AP-0.2 Testing (`versionCode = 4`, `versionName = "1.0-ap-0.2-testing"`) — Phase 2: Precision Timer, AI Assistant & Deep Personalization
 
 ### Added
-- **Dedicated Welcome screen** (`WelcomeScreen`) for first-time users with branding, intro, flow summary, and `Continue` button.
-- **Upgraded 8-step interactive onboarding tour** (`OnboardingScreen`) introducing all 13 requested areas honestly (`Home`, `Settings`, `Timer`, `Scramble Generator`, `3D Playground`, `Solver`, `Method Book`, `Training`, `Statistics`, `Profiles`, `Friends and Social`, `Multiplayer Battles`, `Community`) with `Next`, `Previous`, `Skip Tour`, `Finish`, progress bars, `BackHandler`, architectural previews, and setup steps.
-- **Authentication Entry screen** (`AuthEntryScreen`) offering `Sign In`, `Create Account`, and `Continue as Guest`.
-- **Sign In screen** (`SignInScreen`) with email/password validation, show/hide toggle, Forgot Password, Google Sign-In option, loading state, honest backend error handling, and back navigation.
-- **4-step Sign Up screen** (`SignUpScreen`): Email → Language → Username (max 8 chars, allowed chars, reserved/inappropriate checks) → Password (8–16 chars, no spaces, show/hide, strength indicator) & Confirm password, built around expiring single-use **email activation links** (no manual codes).
-- **Forgot Password & Activation Link screens** (`ForgotPasswordScreen`, `ActivationLinkScreen`) supporting `PENDING`, `VERIFIED`, `ALREADY_VERIFIED`, `EXPIRED`, `INVALID`, and `ALREADY_USED` link statuses.
-- **Auth architecture**: `AppFlowState`, `SessionMode`, `AccountProfile`, `AuthRepository` / `UnconfiguredAuthRepository`, `AuthValidators`, `GuestDataMigrationHook`, and `SwiftCubeRootRouter`.
-- **Settings Account section**: Displays honest Guest/Authenticated session status, `Sign In` / `Create Account` entry for guests, and `Sign Out` when connected.
-- **Automated tests**: Added `SwiftCubePhase1AuthTest` (7 test suites covering validation rules, first-launch routing, returning users, forged-session protection, unconnected backend honesty, activation link states, guest mode, Settings account entry, and portrait/landscape UI navigation).
+- **Timer Three-Line Menu (`TimerMenuSheet`)** with 7 sections: Scramble Preview (3D/2D + notation), Scramble Controls (Prev/Next/New/History dialog), Event & Session, Statistics summary & links, Timer Personalization & Global Theme Editor, Timer Settings & SWIFT AI Assistant, and Display & Layout toggles.
+- **Timer Undo & Next Scramble Controls**: Adaptive bottom quick-action bar with Previous, Next, Copy, New scramble, OK/+2/DNF, Undo last solve (with confirmation dialog and `TimerEngine.resetToIdle()`), and Delete last solve.
+- **2D / 3D Scramble Cube-State Visualizer** (`CubeStateEngine`, `ScrambleVisualizer`): Exact `CubeState` engine supporting `2×2`–`7×7`, `3×3 OH`, `3×3 BLD` (outer, wide, slice moves), 2D unfolded cross net, and touch-drag rotatable 3D perspective preview; honest unsupported notices for non-cube events (`Pyraminx`, `Skewb`, `Megaminx`, `Square-1`, `Clock`).
+- **Global Theme Editor & Deep Personalization** (`com.example.personalization`): Live app-wide `AppThemeConfig` applied via `SwiftCubeTheme` and `AppBackgroundHost`, 7-tab `ThemeEditorScreen`, DataStore persistence, zero-permission Photo Picker local image import, 5 built-in presets, custom preset CRUD, `swift_cube_theme_v1` JSON import/export (sanitizing image paths), and `PersonalizationSlotRegistry` for Phases 3–8.
+- **SWIFT AI Assistant (Offline Help Mode)** (`com.example.assistant`): Modular `AssistantProvider` interface with honest `OfflineSpeedcubingAssistantProvider` reading real session context (no fabricated stats, no embedded API keys), DataStore chat history, clickable navigation actions, copy button, clear confirmation, and quick preferences sheet.
+- **Google-Linked Registration Screen (`GoogleRegistrationScreen`) & `GoogleSelectionResult`**: Collects SWIFT display name, username (max 8 chars), and optional separate SWIFT password without ever asking for or storing Google passwords.
+- **Tests**: Added `SwiftCubePhase2ExpansionTest` (6 tests covering `2×2`–`7×7` cube math, TNoodle scramble parsing & non-cube flags, `TimerEngine.resetToIdle()`, `AppThemePreset` JSON sanitization/round-trip, offline assistant honesty, and follow-up auth flows). Total verified suite: **35/35 passed**.
 
 ### Changed
-- First-launch flow strictly enforces `Welcome → Onboarding → Authentication Entry → Sign In / Create Account / Guest → Dashboard`.
-- DataStore persists `onboardingCompleted`, `sessionMode`, and `preferredLanguage` separately; never stores passwords or unverified `AUTHENTICATED` flags.
-- Preserved existing Phase 1 identity, themes, navigation, signing configs, `applicationId` (`com.stardevs.swiftcube`), and prior Phase 2 timer/scramble files intact without starting new Phase 2+ features.
+- **Version bumped** from `versionCode = 3` (`1.0-ap-0.1.1-testing` / `V1-AP-0.1.1 Testing`) to `versionCode = 4` (`1.0-ap-0.2-testing` / `V1-AP-0.2 Testing`).
+- **`ForgotPasswordScreen`** switched from email input to **username input** + honest **recovery instructions** view (never claims emails were sent, never generates fake reset links, never exposes registered email addresses).
+- **Home & Settings** gained quick links to `Global Theme Editor` and `SWIFT AI Assistant`; fixed stale Settings replay label (`3 steps` → `8 steps`).
+
+---
+
+## V1-AP-0.1.1 Testing (`versionCode = 3`, `versionName = "1.0-ap-0.1.1-testing"`) — Phase 1 Completion Correction
+
+- Dedicated Welcome screen, upgraded 8-step onboarding tour covering all 13 requested areas, Auth Entry screen, Sign In, 4-step Sign Up (email activation links), Forgot Password & Activation Link screens, strict first-launch state machine (`AppFlowState`), `UnconfiguredAuthRepository`, Guest Mode, Settings Account section, and `SwiftCubePhase1AuthTest`.
 
 ---
 

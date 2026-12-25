@@ -31,6 +31,7 @@ sealed class AppFlowState {
     data object SigningIn : AppFlowState()
     data object Registering : AppFlowState()
     data object ForgotPassword : AppFlowState()
+    data class GoogleRegistration(val identity: GoogleIdentity) : AppFlowState()
     data class EmailVerificationPending(
         val email: String,
         val status: ActivationLinkStatus = ActivationLinkStatus.PENDING,
@@ -39,6 +40,19 @@ sealed class AppFlowState {
     data object Guest : AppFlowState()
     data class Authenticated(val profile: AccountProfile) : AppFlowState()
     data object LoggedOut : AppFlowState()
+}
+
+data class GoogleIdentity(
+    val providerToken: String,
+    val email: String,
+    val suggestedDisplayName: String = "",
+)
+
+sealed class GoogleSelectionResult {
+    data class Selected(val identity: GoogleIdentity) : GoogleSelectionResult()
+    data object Cancelled : GoogleSelectionResult()
+    data class Unavailable(val message: String) : GoogleSelectionResult()
+    data class Error(val message: String) : GoogleSelectionResult()
 }
 
 data class AccountProfile(
@@ -94,6 +108,10 @@ sealed class AuthResult {
     data class Authenticated(val profile: AccountProfile) : AuthResult()
     data class ActivationLinkSent(val email: String) : AuthResult()
     data class PasswordResetSent(val email: String) : AuthResult()
+    data class PasswordResetInstructions(
+        val username: String,
+        val instructions: String,
+    ) : AuthResult()
     data class ActivationChecked(
         val status: ActivationLinkStatus,
         val message: String,

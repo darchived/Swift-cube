@@ -17,6 +17,7 @@ import com.example.timer.model.CubeEvent
 import com.example.timer.model.SolvePenalty
 import com.example.timer.model.SolveRecord
 import com.example.timer.model.StatisticsCalculator
+import com.example.timer.model.TimeFormatter
 import com.example.timer.model.TimerBehaviorSettings
 import com.example.timer.model.TimerPhase
 import com.example.timer.model.TimerPreset
@@ -59,6 +60,9 @@ data class TimerUiState(
 
     val canStepBackScramble: Boolean
         get() = scrambleIndex > 0
+
+    val canStepForwardScramble: Boolean
+        get() = scrambleIndex < scrambleHistory.lastIndex
 
     val allPresets: List<TimerPreset>
         get() = BuiltInTimerPresets.all + customPresets
@@ -284,6 +288,26 @@ class TimerViewModel(
             timerEngine.syncContext(current.activeEvent.id, current.scrambleHistory[idx])
         } else {
             generateNewScramble(current.activeEvent)
+        }
+    }
+
+    fun selectScrambleAtIndex(index: Int) {
+        val current = _uiState.value
+        if (index in current.scrambleHistory.indices) {
+            _uiState.value = current.copy(scrambleIndex = index)
+            timerEngine.syncContext(current.activeEvent.id, current.scrambleHistory[index])
+        }
+    }
+
+    fun undoLastSolve() {
+        val last = _uiState.value.solves.firstOrNull() ?: return
+        viewModelScope.launch {
+            solveRepository.deleteSolve(last.id)
+            _uiState.value = _uiState.value.copy(
+                lastSavedSolveId = null,
+                statusBanner = "Undid solve (${TimeFormatter.format(last.rawTimeMs, _uiState.value.settings.precision, last.penalty)}).",
+            )
+            timerEngine.resetToIdle()
         }
     }
 

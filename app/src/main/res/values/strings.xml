@@ -16,7 +16,7 @@
     <string name="action_finish">Finish</string>
     <string name="action_replay_onboarding">View onboarding again</string>
     <string name="action_view_roadmap">Platform map</string>
-    <string name="status_foundation">Phase 1 Correction · Active</string>
+    <string name="status_foundation">Phase 2 · Active</string>
     <string name="status_planned">Planned</string>
     <string name="cd_brand_mark">Swift Cube isometric emblem</string>
     <string name="cd_open_module">Open %1$s</string>

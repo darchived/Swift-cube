@@ -51,6 +51,8 @@ object PlatformModules {
     const val ROUTE_TIMER_STATS = "timer/stats"
     const val ROUTE_TIMER_CUSTOMIZE = "timer/customize"
     const val ROUTE_TIMER_SETTINGS = "timer/settings"
+    const val ROUTE_THEME_EDITOR = "personalization/theme_editor"
+    const val ROUTE_ASSISTANT = "assistant"
     const val ROUTE_MODULE_PREFIX = "module/"
 
     fun moduleRoute(moduleId: String): String = "$ROUTE_MODULE_PREFIX$moduleId"

@@ -24,7 +24,16 @@ interface AuthRepository {
 
     suspend fun signInWithGoogle(): AuthResult
 
-    suspend fun sendPasswordReset(email: String): AuthResult
+    suspend fun selectGoogleAccount(): GoogleSelectionResult
+
+    suspend fun completeGoogleRegistration(
+        identity: GoogleIdentity,
+        displayName: String,
+        username: String,
+        optionalPassword: String?,
+    ): AuthResult
+
+    suspend fun sendPasswordReset(username: String): AuthResult
 
     suspend fun verifyActivationLink(token: String): AuthResult
 
@@ -64,9 +73,24 @@ class UnconfiguredAuthRepository : AuthRepository {
             "Google Sign-In is not connected yet. Configure Firebase Auth and Credential Manager before using provider sign-in.",
         )
 
-    override suspend fun sendPasswordReset(email: String): AuthResult =
+    override suspend fun selectGoogleAccount(): GoogleSelectionResult =
+        GoogleSelectionResult.Unavailable(
+            "Android Google account selection requires Credential Manager and a configured OAuth client, which are not connected in this build. No Google accounts were read or stored.",
+        )
+
+    override suspend fun completeGoogleRegistration(
+        identity: GoogleIdentity,
+        displayName: String,
+        username: String,
+        optionalPassword: String?,
+    ): AuthResult =
         AuthResult.BackendUnavailable(
-            "Password reset emails are not available because online authentication is not connected yet.",
+            "Creating a Google-linked SWIFT account requires Firebase Authentication, which is not connected in this build. No account or password was saved.",
+        )
+
+    override suspend fun sendPasswordReset(username: String): AuthResult =
+        AuthResult.BackendUnavailable(
+            "Online password recovery is not connected yet. No email was sent, no reset link was generated, and no registered email addresses were accessed or exposed.",
         )
 
     override suspend fun verifyActivationLink(token: String): AuthResult {

@@ -119,9 +119,9 @@ class SwiftCubeFoundationTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals("Swift Cube", context.getString(R.string.app_name))
         assertEquals("com.stardevs.swiftcube", AppVersion.applicationId)
-        assertEquals(3, AppVersion.versionCode)
-        assertEquals("1.0-ap-0.1.1-testing", AppVersion.versionName)
-        assertEquals("V1-AP-0.1.1 Testing", AppVersion.displayVersion)
+        assertEquals(4, AppVersion.versionCode)
+        assertEquals("1.0-ap-0.2-testing", AppVersion.versionName)
+        assertEquals("V1-AP-0.2 Testing", AppVersion.displayVersion)
     }
 
     @Test
@@ -302,7 +302,7 @@ class SwiftCubeFoundationTest {
         composeTestRule.onNodeWithTag("settings_theme_dark").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertEquals(ThemeMode.DARK, selectedTheme)
-        composeTestRule.onNodeWithText("V1-AP-0.1.1 Testing").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("V1-AP-0.2 Testing").performScrollTo().assertIsDisplayed()
     }
 
     @Test

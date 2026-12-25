@@ -1,8 +1,12 @@
 package com.example.core
 
 import android.content.Context
+import com.example.assistant.AssistantHistoryRepository
+import com.example.assistant.DataStoreAssistantHistoryRepository
 import com.example.auth.AuthRepository
 import com.example.auth.UnconfiguredAuthRepository
+import com.example.personalization.AppThemePreferencesRepository
+import com.example.personalization.DataStoreAppThemePreferencesRepository
 import com.example.timer.data.BackupManager
 import com.example.timer.data.DataStoreTimerPreferencesRepository
 import com.example.timer.data.SolveRepository
@@ -19,6 +23,8 @@ interface AppContainer {
     val preferencesRepository: PreferencesRepository
     val authRepository: AuthRepository
     val timerPreferencesRepository: TimerPreferencesRepository
+    val themePreferencesRepository: AppThemePreferencesRepository
+    val assistantHistoryRepository: AssistantHistoryRepository
     val solveRepository: SolveRepository
     val scrambleService: ScrambleService
     val backupManager: BackupManager
@@ -37,6 +43,14 @@ class DefaultAppContainer(context: Context) : AppContainer {
 
     override val timerPreferencesRepository: TimerPreferencesRepository by lazy {
         DataStoreTimerPreferencesRepository.create(appContext)
+    }
+
+    override val themePreferencesRepository: AppThemePreferencesRepository by lazy {
+        DataStoreAppThemePreferencesRepository.create(appContext)
+    }
+
+    override val assistantHistoryRepository: AssistantHistoryRepository by lazy {
+        DataStoreAssistantHistoryRepository.create(appContext)
     }
 
     private val database: SwiftCubeDatabase by lazy {

@@ -33,20 +33,70 @@ fun ForgotPasswordScreen(
     isLoading: Boolean,
     errorMessage: String?,
     infoMessage: String?,
-    onSubmitReset: (email: String) -> Unit,
+    onSubmitReset: (username: String) -> Unit,
     onClearMessages: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    recoveryInstructions: String? = null,
+    submittedUsername: String? = null,
+    onClearInstructions: () -> Unit = {},
 ) {
-    var email by rememberSaveable { mutableStateOf("") }
-    var emailError by rememberSaveable { mutableStateOf<String?>(null) }
+    var username by rememberSaveable { mutableStateOf("") }
+    var usernameError by rememberSaveable { mutableStateOf<String?>(null) }
 
     BackHandler(onBack = onBack)
 
+    if (recoveryInstructions != null) {
+        AuthScreenScaffold(
+            eyebrow = "RECOVERY INSTRUCTIONS",
+            title = "Next steps for recovery.",
+            subtitle = "Submitted username: @${submittedUsername.orEmpty()}",
+            onBack = {
+                onClearInstructions()
+                onBack()
+            },
+            modifier = modifier,
+        ) {
+            HairlinePanel {
+                Column(
+                    modifier = Modifier.padding(SwiftCubeSpacing.Base),
+                    verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                ) {
+                    Text(
+                        text = "PRIVACY & STATUS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = recoveryInstructions,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "SWIFT CUBE never reveals whether a username exists, never exposes registered email addresses, and does not generate fake reset links.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            AuthPrimaryButton(
+                label = "Back to Sign In",
+                loading = false,
+                onClick = {
+                    onClearInstructions()
+                    onBack()
+                },
+                testTag = "forgot_password_return_login_button",
+            )
+        }
+        return
+    }
+
     AuthScreenScaffold(
-        eyebrow = "PASSWORD RESET",
+        eyebrow = "PASSWORD RECOVERY",
         title = "Reset your password.",
-        subtitle = "Enter the email linked to your account to request a reset link.",
+        subtitle = "Enter your SWIFT username to view account recovery instructions. Registered email addresses are never displayed here.",
         onBack = onBack,
         modifier = modifier,
     ) {
@@ -61,35 +111,50 @@ fun ForgotPasswordScreen(
         }
 
         OutlinedTextField(
-            value = email,
+            value = username,
             onValueChange = {
-                email = it
-                emailError = null
+                username = it.take(AuthValidators.USERNAME_MAX_LENGTH)
+                usernameError = null
                 onClearMessages()
             },
-            label = { Text("Email address") },
+            label = { Text("SWIFT username (max 8 characters)") },
             singleLine = true,
-            isError = emailError != null,
-            supportingText = emailError?.let { msg -> { Text(msg) } },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            isError = usernameError != null,
+            supportingText = usernameError?.let { msg -> { Text(msg) } },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
             shape = MaterialTheme.shapes.small,
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("forgot_password_email_input"),
+                .testTag("forgot_password_username_input"),
         )
 
         AuthPrimaryButton(
-            label = "Send Reset Link",
+            label = "Continue to Recovery Instructions",
             loading = isLoading,
             onClick = {
-                val err = AuthValidators.validateEmail(email)
-                emailError = err
+                val err = AuthValidators.validateUsername(username)
+                usernameError = err
                 if (err == null) {
-                    onSubmitReset(email)
+                    onSubmitReset(username.trim())
                 }
             },
             testTag = "forgot_password_submit_button",
         )
+
+        OutlinedButton(
+            onClick = onBack,
+            shape = MaterialTheme.shapes.small,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                .testTag("forgot_password_back_login_button"),
+        ) {
+            Text(
+                text = "Back to Sign In",
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
     }
 }
 

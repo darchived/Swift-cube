@@ -22,9 +22,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.ViewInAr
@@ -234,7 +236,7 @@ fun HomeScreen(
                     }
                 }
 
-                // Secondary quick links: Statistics & Platform Map
+                // Secondary quick links: Statistics, Assistant, Theme Editor & Platform Map
                 HairlinePanel {
                     HomeCompactRow(
                         icon = Icons.Outlined.BarChart,
@@ -242,6 +244,22 @@ fun HomeScreen(
                         trailing = "Active",
                         onClick = { onNavigate(PlatformModules.ROUTE_TIMER_STATS) },
                         testTag = "home_row_statistics",
+                        showDivider = true,
+                    )
+                    HomeCompactRow(
+                        icon = Icons.Outlined.AutoAwesome,
+                        title = "SWIFT AI Assistant",
+                        trailing = "Offline help",
+                        onClick = { onNavigate(PlatformModules.ROUTE_ASSISTANT) },
+                        testTag = "home_row_assistant",
+                        showDivider = true,
+                    )
+                    HomeCompactRow(
+                        icon = Icons.Outlined.Palette,
+                        title = "Global Theme Editor",
+                        trailing = "App-wide",
+                        onClick = { onNavigate(PlatformModules.ROUTE_THEME_EDITOR) },
+                        testTag = "home_row_theme_editor",
                         showDivider = true,
                     )
                     HomeCompactRow(

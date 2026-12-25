@@ -134,8 +134,24 @@ private class FakeAuthRepo(
         return AuthResult.Authenticated(profile)
     }
 
-    override suspend fun sendPasswordReset(email: String): AuthResult =
-        AuthResult.PasswordResetSent(email)
+    override suspend fun selectGoogleAccount(): com.example.auth.GoogleSelectionResult =
+        com.example.auth.GoogleSelectionResult.Selected(
+            com.example.auth.GoogleIdentity("tok", "google@example.com", "Google Cuber"),
+        )
+
+    override suspend fun completeGoogleRegistration(
+        identity: com.example.auth.GoogleIdentity,
+        displayName: String,
+        username: String,
+        optionalPassword: String?,
+    ): AuthResult {
+        val profile = AccountProfile("g1", identity.email, username, "en", true, AuthProviderType.GOOGLE)
+        activeUser = profile
+        return AuthResult.Authenticated(profile)
+    }
+
+    override suspend fun sendPasswordReset(username: String): AuthResult =
+        AuthResult.PasswordResetInstructions(username, "Follow recovery instructions for @$username.")
 
     override suspend fun verifyActivationLink(token: String): AuthResult = nextActivationResult
 

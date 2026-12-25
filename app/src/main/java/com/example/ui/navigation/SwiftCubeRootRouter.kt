@@ -6,13 +6,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.example.assistant.AssistantViewModel
 import com.example.auth.AppFlowState
+import com.example.personalization.ThemeViewModel
 import com.example.timer.ui.TimerViewModel
 import com.example.ui.AppUiState
 import com.example.ui.AppViewModel
 import com.example.ui.auth.ActivationLinkScreen
 import com.example.ui.auth.AuthEntryScreen
 import com.example.ui.auth.ForgotPasswordScreen
+import com.example.ui.auth.GoogleRegistrationScreen
 import com.example.ui.auth.SignInScreen
 import com.example.ui.auth.SignUpScreen
 import com.example.ui.onboarding.OnboardingScreen
@@ -28,6 +31,8 @@ fun SwiftCubeRootRouter(
     uiState: AppUiState,
     viewModel: AppViewModel,
     timerViewModel: TimerViewModel? = null,
+    themeViewModel: ThemeViewModel? = null,
+    assistantViewModel: AssistantViewModel? = null,
 ) {
     when (val flow = uiState.flowState) {
         AppFlowState.Loading -> {
@@ -104,7 +109,23 @@ fun SwiftCubeRootRouter(
                 isLoading = uiState.isAuthLoading,
                 errorMessage = uiState.authError,
                 infoMessage = uiState.authInfo,
+                recoveryInstructions = uiState.recoveryInstructions,
+                submittedUsername = uiState.recoveryUsername,
                 onSubmitReset = viewModel::submitPasswordReset,
+                onClearInstructions = viewModel::clearRecoveryInstructions,
+                onClearMessages = viewModel::clearAuthMessages,
+                onBack = viewModel::backFromAuthSubScreen,
+            )
+        }
+
+        is AppFlowState.GoogleRegistration -> {
+            GoogleRegistrationScreen(
+                identity = flow.identity,
+                isBackendConfigured = uiState.isAuthBackendConfigured,
+                backendNotice = uiState.authBackendNotice,
+                isLoading = uiState.isAuthLoading,
+                errorMessage = uiState.authError,
+                onCompleteRegistration = viewModel::submitGoogleRegistration,
                 onClearMessages = viewModel::clearAuthMessages,
                 onBack = viewModel::backFromAuthSubScreen,
             )
@@ -127,6 +148,8 @@ fun SwiftCubeRootRouter(
             SwiftCubeAppShell(
                 uiState = uiState,
                 timerViewModel = timerViewModel,
+                themeViewModel = themeViewModel,
+                assistantViewModel = assistantViewModel,
                 onSelectThemeMode = viewModel::setThemeMode,
                 onSelectPreferredEvent = viewModel::setPreferredEvent,
                 onSelectPreferredMethod = viewModel::setPreferredMethod,

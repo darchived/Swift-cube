@@ -9,6 +9,8 @@ import com.example.auth.AppFlowState
 import com.example.auth.AuthRepository
 import com.example.auth.AuthResult
 import com.example.auth.AuthValidators
+import com.example.auth.GoogleIdentity
+import com.example.auth.GoogleSelectionResult
 import com.example.auth.RegistrationLanguages
 import com.example.auth.SessionMode
 import com.example.auth.UnconfiguredAuthRepository
@@ -29,6 +31,7 @@ private enum class AuthScreenStep {
     SIGN_IN,
     SIGN_UP,
     FORGOT_PASSWORD,
+    GOOGLE_REGISTRATION,
     ACTIVATION_PENDING,
 }
 
@@ -42,6 +45,9 @@ private data class TransientAuthState(
     val verifiedProfile: AccountProfile? = null,
     val pendingActivationEmail: String? = null,
     val activationStatus: ActivationLinkStatus = ActivationLinkStatus.PENDING,
+    val pendingGoogleIdentity: GoogleIdentity? = null,
+    val recoveryInstructions: String? = null,
+    val recoveryUsername: String? = null,
 )
 
 data class AppUiState(
@@ -62,6 +68,8 @@ data class AppUiState(
     val authInfo: String? = null,
     val pendingActivationEmail: String? = null,
     val activationStatus: ActivationLinkStatus = ActivationLinkStatus.PENDING,
+    val recoveryInstructions: String? = null,
+    val recoveryUsername: String? = null,
 ) {
     val isGuest: Boolean
         get() = flowState is AppFlowState.Guest
@@ -105,6 +113,8 @@ class AppViewModel(
             transient.step == AuthScreenStep.SIGN_IN -> AppFlowState.SigningIn
             transient.step == AuthScreenStep.SIGN_UP -> AppFlowState.Registering
             transient.step == AuthScreenStep.FORGOT_PASSWORD -> AppFlowState.ForgotPassword
+            transient.step == AuthScreenStep.GOOGLE_REGISTRATION && transient.pendingGoogleIdentity != null ->
+                AppFlowState.GoogleRegistration(transient.pendingGoogleIdentity)
             transient.step == AuthScreenStep.ACTIVATION_PENDING -> AppFlowState.EmailVerificationPending(
                 email = transient.pendingActivationEmail.orEmpty(),
                 status = transient.activationStatus,
@@ -134,6 +144,8 @@ class AppViewModel(
             authInfo = transient.infoMessage,
             pendingActivationEmail = transient.pendingActivationEmail,
             activationStatus = transient.activationStatus,
+            recoveryInstructions = transient.recoveryInstructions,
+            recoveryUsername = transient.recoveryUsername,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -266,7 +278,16 @@ class AppViewModel(
             step = AuthScreenStep.FORGOT_PASSWORD,
             errorMessage = null,
             infoMessage = null,
+            recoveryInstructions = null,
+            recoveryUsername = null,
             isLoading = false,
+        )
+    }
+
+    fun clearRecoveryInstructions() {
+        transientState.value = transientState.value.copy(
+            recoveryInstructions = null,
+            recoveryUsername = null,
         )
     }
 
@@ -274,6 +295,7 @@ class AppViewModel(
         val current = transientState.value
         val nextStep = when (current.step) {
             AuthScreenStep.FORGOT_PASSWORD -> AuthScreenStep.SIGN_IN
+            AuthScreenStep.GOOGLE_REGISTRATION -> AuthScreenStep.SIGN_IN
             AuthScreenStep.ACTIVATION_PENDING -> AuthScreenStep.AUTH_ENTRY
             AuthScreenStep.SIGN_IN, AuthScreenStep.SIGN_UP -> {
                 if (current.returnToDashboardOnBack) AuthScreenStep.NONE else AuthScreenStep.AUTH_ENTRY
@@ -285,6 +307,9 @@ class AppViewModel(
             returnToDashboardOnBack = if (nextStep == AuthScreenStep.NONE) false else current.returnToDashboardOnBack,
             errorMessage = null,
             infoMessage = null,
+            recoveryInstructions = null,
+            recoveryUsername = null,
+            pendingGoogleIdentity = null,
             isLoading = false,
         )
     }
@@ -369,34 +394,86 @@ class AppViewModel(
                 errorMessage = null,
                 infoMessage = null,
             )
-            when (val result = authRepository.signInWithGoogle()) {
-                is AuthResult.Authenticated -> {
-                    // Google provides a verified identity; no redundant email activation needed.
+            when (val selection = authRepository.selectGoogleAccount()) {
+                is GoogleSelectionResult.Selected -> {
                     transientState.value = transientState.value.copy(
                         isLoading = false,
-                        verifiedProfile = result.profile,
-                        step = AuthScreenStep.NONE,
-                        returnToDashboardOnBack = false,
+                        pendingGoogleIdentity = selection.identity,
+                        step = AuthScreenStep.GOOGLE_REGISTRATION,
                         errorMessage = null,
                         infoMessage = null,
                     )
                 }
-                is AuthResult.BackendUnavailable -> {
+                GoogleSelectionResult.Cancelled -> {
                     transientState.value = transientState.value.copy(
                         isLoading = false,
-                        errorMessage = result.message,
+                        infoMessage = "Google account selection was cancelled.",
                     )
                 }
-                is AuthResult.Failure -> {
+                is GoogleSelectionResult.Unavailable -> {
                     transientState.value = transientState.value.copy(
                         isLoading = false,
-                        errorMessage = result.message,
+                        errorMessage = selection.message,
                     )
+                }
+                is GoogleSelectionResult.Error -> {
+                    transientState.value = transientState.value.copy(
+                        isLoading = false,
+                        errorMessage = selection.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun submitGoogleRegistration(
+        displayName: String,
+        username: String,
+        optionalPassword: String?,
+        confirmPassword: String?,
+    ) {
+        val identity = transientState.value.pendingGoogleIdentity ?: return
+        val nameErr = if (displayName.trim().length < 2) "Enter a display name (at least 2 characters)." else null
+        val userErr = AuthValidators.validateUsername(username)
+        val passErr = if (!optionalPassword.isNullOrEmpty()) {
+            AuthValidators.validateRegistrationPassword(optionalPassword)
+                ?: AuthValidators.validateConfirmPassword(optionalPassword, confirmPassword.orEmpty())
+        } else {
+            null
+        }
+        val err = nameErr ?: userErr ?: passErr
+        if (err != null) {
+            transientState.value = transientState.value.copy(errorMessage = err, infoMessage = null)
+            return
+        }
+
+        viewModelScope.launch {
+            transientState.value = transientState.value.copy(isLoading = true, errorMessage = null, infoMessage = null)
+            when (val result = authRepository.completeGoogleRegistration(
+                identity = identity,
+                displayName = displayName.trim(),
+                username = username.trim(),
+                optionalPassword = optionalPassword?.takeIf { it.isNotEmpty() },
+            )) {
+                is AuthResult.Authenticated -> {
+                    transientState.value = transientState.value.copy(
+                        isLoading = false,
+                        verifiedProfile = result.profile,
+                        pendingGoogleIdentity = null,
+                        step = AuthScreenStep.NONE,
+                        returnToDashboardOnBack = false,
+                    )
+                }
+                is AuthResult.BackendUnavailable -> {
+                    transientState.value = transientState.value.copy(isLoading = false, errorMessage = result.message)
+                }
+                is AuthResult.Failure -> {
+                    transientState.value = transientState.value.copy(isLoading = false, errorMessage = result.message)
                 }
                 else -> {
                     transientState.value = transientState.value.copy(
                         isLoading = false,
-                        errorMessage = "Google sign-in could not be completed.",
+                        errorMessage = "Could not complete Google-linked registration.",
                     )
                 }
             }
@@ -474,11 +551,12 @@ class AppViewModel(
         }
     }
 
-    fun submitPasswordReset(email: String) {
-        val emailError = AuthValidators.validateEmail(email)
-        if (emailError != null) {
+    fun submitPasswordReset(username: String) {
+        val clean = username.trim()
+        val userErr = AuthValidators.validateUsername(clean)
+        if (userErr != null) {
             transientState.value = transientState.value.copy(
-                errorMessage = emailError,
+                errorMessage = userErr,
                 infoMessage = null,
             )
             return
@@ -490,17 +568,26 @@ class AppViewModel(
                 errorMessage = null,
                 infoMessage = null,
             )
-            when (val result = authRepository.sendPasswordReset(email.trim())) {
+            when (val result = authRepository.sendPasswordReset(clean)) {
+                is AuthResult.PasswordResetInstructions -> {
+                    transientState.value = transientState.value.copy(
+                        isLoading = false,
+                        recoveryUsername = result.username,
+                        recoveryInstructions = result.instructions,
+                    )
+                }
                 is AuthResult.PasswordResetSent -> {
                     transientState.value = transientState.value.copy(
                         isLoading = false,
-                        infoMessage = "Password reset link sent to ${result.email}.",
+                        recoveryUsername = clean,
+                        recoveryInstructions = "Recovery instructions have been queued for the account associated with @$clean, if online recovery is enabled on your account.",
                     )
                 }
                 is AuthResult.BackendUnavailable -> {
                     transientState.value = transientState.value.copy(
                         isLoading = false,
-                        errorMessage = result.message,
+                        recoveryUsername = clean,
+                        recoveryInstructions = result.message,
                     )
                 }
                 is AuthResult.Failure -> {
@@ -512,7 +599,7 @@ class AppViewModel(
                 else -> {
                     transientState.value = transientState.value.copy(
                         isLoading = false,
-                        errorMessage = "Unable to send password reset link.",
+                        errorMessage = "Unable to load recovery instructions.",
                     )
                 }
             }

@@ -56,8 +56,19 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.R
+import com.example.assistant.AssistantContextSnapshot
+import com.example.assistant.AssistantScreen
+import com.example.assistant.AssistantUiState
+import com.example.assistant.AssistantViewModel
+import com.example.core.AppVersion
 import com.example.model.PlatformModules
 import com.example.model.ThemeMode
+import com.example.personalization.ThemeEditorScreen
+import com.example.personalization.ThemeUiState
+import com.example.personalization.ThemeViewModel
+import com.example.timer.model.SolvePenalty
+import com.example.timer.model.TimeFormatter
+import com.example.timer.model.TimePrecision
 import com.example.timer.ui.HistoryAndStatsScreen
 import com.example.timer.ui.TimerCustomizationScreen
 import com.example.timer.ui.TimerScreen
@@ -133,6 +144,8 @@ fun SwiftCubeAppShell(
     onOpenSignUp: () -> Unit = {},
     onSignOut: () -> Unit = {},
     timerViewModel: TimerViewModel? = null,
+    themeViewModel: ThemeViewModel? = null,
+    assistantViewModel: AssistantViewModel? = null,
     navController: NavHostController = rememberNavController(),
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -140,11 +153,15 @@ fun SwiftCubeAppShell(
     var timerFullscreen by remember { mutableStateOf(false) }
 
     val timerUiState: TimerUiState? = timerViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+    val themeUiState: ThemeUiState? = themeViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+    val assistantUiState: AssistantUiState? = assistantViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val hideChrome = (timerFullscreen && currentRoute == PlatformModules.ROUTE_TIMER) ||
         currentRoute == PlatformModules.ROUTE_TIMER_CUSTOMIZE ||
         currentRoute == PlatformModules.ROUTE_TIMER_HISTORY ||
         currentRoute == PlatformModules.ROUTE_TIMER_STATS ||
-        currentRoute == PlatformModules.ROUTE_TIMER_SETTINGS
+        currentRoute == PlatformModules.ROUTE_TIMER_SETTINGS ||
+        currentRoute == PlatformModules.ROUTE_THEME_EDITOR ||
+        currentRoute == PlatformModules.ROUTE_ASSISTANT
 
     fun navigateTopLevel(route: String) {
         navController.navigate(route) {
@@ -213,6 +230,10 @@ fun SwiftCubeAppShell(
                     uiState = uiState,
                     timerUiState = timerUiState,
                     timerViewModel = timerViewModel,
+                    themeUiState = themeUiState,
+                    themeViewModel = themeViewModel,
+                    assistantUiState = assistantUiState,
+                    assistantViewModel = assistantViewModel,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectPreferredEvent = onSelectPreferredEvent,
                     onSelectPreferredMethod = onSelectPreferredMethod,
@@ -281,6 +302,10 @@ fun SwiftCubeAppShell(
                     uiState = uiState,
                     timerUiState = timerUiState,
                     timerViewModel = timerViewModel,
+                    themeUiState = themeUiState,
+                    themeViewModel = themeViewModel,
+                    assistantUiState = assistantUiState,
+                    assistantViewModel = assistantViewModel,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectPreferredEvent = onSelectPreferredEvent,
                     onSelectPreferredMethod = onSelectPreferredMethod,
@@ -304,6 +329,10 @@ private fun SwiftCubeNavHost(
     uiState: AppUiState,
     timerUiState: TimerUiState?,
     timerViewModel: TimerViewModel?,
+    themeUiState: ThemeUiState?,
+    themeViewModel: ThemeViewModel?,
+    assistantUiState: AssistantUiState?,
+    assistantViewModel: AssistantViewModel?,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectPreferredEvent: (String) -> Unit,
     onSelectPreferredMethod: (String) -> Unit,
@@ -348,6 +377,8 @@ private fun SwiftCubeNavHost(
                     },
                     onOpenCustomize = { navController.navigate(PlatformModules.ROUTE_TIMER_CUSTOMIZE) },
                     onOpenSettings = { navController.navigate(PlatformModules.ROUTE_TIMER_SETTINGS) },
+                    onOpenThemeEditor = { navController.navigate(PlatformModules.ROUTE_THEME_EDITOR) },
+                    onOpenAssistant = { navController.navigate(PlatformModules.ROUTE_ASSISTANT) },
                     onFullscreenChanged = onFullscreenChanged,
                 )
             } else {
@@ -416,6 +447,71 @@ private fun SwiftCubeNavHost(
                     onClearExportedBackup = timerViewModel::clearExportedBackup,
                     onImportBackup = timerViewModel::importBackup,
                     onClearImportSummary = timerViewModel::clearImportSummary,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
+        composable(PlatformModules.ROUTE_THEME_EDITOR) {
+            if (themeViewModel != null && themeUiState != null) {
+                ThemeEditorScreen(
+                    uiState = themeUiState,
+                    onUpdateConfig = themeViewModel::updateConfig,
+                    onApplyPreset = themeViewModel::applyPreset,
+                    onSaveNewPreset = { name -> themeViewModel.saveNewPreset(name) },
+                    onRenamePreset = themeViewModel::renamePreset,
+                    onDuplicatePreset = themeViewModel::duplicatePreset,
+                    onDeletePreset = themeViewModel::deletePreset,
+                    onResetDefault = themeViewModel::resetToDefault,
+                    onExportPreset = themeViewModel::exportPresetJson,
+                    onExportCurrent = themeViewModel::exportCurrentAsJson,
+                    onClearExportedJson = themeViewModel::clearExportedJson,
+                    onImportJson = themeViewModel::importPresetJson,
+                    onPickBackgroundImage = themeViewModel::setBackgroundImage,
+                    onClearBackgroundImage = themeViewModel::clearBackgroundImage,
+                    onDismissBanner = themeViewModel::dismissBanner,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
+        composable(PlatformModules.ROUTE_ASSISTANT) {
+            if (assistantViewModel != null && assistantUiState != null) {
+                val precision = timerUiState?.settings?.precision ?: TimePrecision.CENTISECONDS
+                val snapshot = AssistantContextSnapshot(
+                    eventLabel = timerUiState?.activeEvent?.shortLabel ?: uiState.preferredEvent,
+                    sessionName = timerUiState?.activeSession?.name ?: "Main",
+                    currentScramble = timerUiState?.currentScramble.orEmpty(),
+                    totalSolves = timerUiState?.stats?.totalCount ?: 0,
+                    bestSingleFormatted = timerUiState?.stats?.bestSingleMs?.let { TimeFormatter.format(it, precision) },
+                    ao5Formatted = timerUiState?.stats?.currentAo5Ms?.let { TimeFormatter.format(it, precision) },
+                    ao12Formatted = timerUiState?.stats?.currentAo12Ms?.let { TimeFormatter.format(it, precision) },
+                    meanFormatted = timerUiState?.stats?.sessionMeanMs?.let { TimeFormatter.format(it, precision) },
+                    dnfCount = timerUiState?.solves?.count { it.penalty == SolvePenalty.DNF } ?: 0,
+                    plusTwoCount = timerUiState?.solves?.count { it.penalty == SolvePenalty.PLUS_TWO } ?: 0,
+                    displayVersion = AppVersion.displayVersion,
+                    preferredMethod = uiState.preferredMethod,
+                    authConfigured = uiState.isAuthBackendConfigured,
+                )
+                AssistantScreen(
+                    uiState = assistantUiState,
+                    contextSnapshot = snapshot,
+                    onSendMessage = assistantViewModel::sendMessage,
+                    onClearConversation = assistantViewModel::clearConversation,
+                    onNavigate = { route ->
+                        if (route in topLevelItems.map { it.route }) {
+                            navController.navigate(route) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        } else {
+                            navController.navigate(route)
+                        }
+                    },
+                    onUpdateAssistantPrefs = { transform ->
+                        themeViewModel?.updateConfig(transform)
+                    },
                     onBack = { navController.popBackStack() },
                 )
             }

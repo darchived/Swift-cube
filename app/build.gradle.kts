@@ -16,9 +16,9 @@ android {
     applicationId = "com.stardevs.swiftcube"
     minSdk = 24
     targetSdk = 37
-    versionCode = 3
-    versionName = "1.0-ap-0.1.1-testing"
-    buildConfigField("String", "DISPLAY_VERSION", "\"V1-AP-0.1.1 Testing\"")
+    versionCode = 4
+    versionName = "1.0-ap-0.2-testing"
+    buildConfigField("String", "DISPLAY_VERSION", "\"V1-AP-0.2 Testing\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

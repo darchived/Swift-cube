@@ -334,6 +334,23 @@ class TimerEngine(
         )
     }
 
+    fun resetToIdle() {
+        isPointerDown = false
+        returnToInspectionOnEarlyRelease = false
+        pendingInspectionPenalty = SolvePenalty.NONE
+        _snapshot.value = _snapshot.value.copy(
+            phase = TimerPhase.IDLE,
+            elapsedMs = 0L,
+            elapsedNanos = 0L,
+            holdProgress = 0f,
+            isHoldSatisfied = false,
+            inspectionPenalty = SolvePenalty.NONE,
+            inspectionWarningLevel = 0,
+            lastCompletedRawMs = null,
+            lastCompletedPenalty = SolvePenalty.NONE,
+        )
+    }
+
     fun updateLastCompletedPenalty(penalty: SolvePenalty) {
         val current = _snapshot.value
         _snapshot.value = current.copy(lastCompletedPenalty = penalty)

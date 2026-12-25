@@ -44,6 +44,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.timer.cube.ScramblePreviewMode
+import com.example.timer.cube.ScramblePreviewPanel
+import com.example.timer.model.CubeEvent
 import com.example.timer.model.ScramblePlacement
 import com.example.timer.model.SolvePenalty
 import com.example.timer.model.StatsPlacement
@@ -217,6 +220,9 @@ fun TimerVisualPreviewSurface(
     recentLabels: List<String>,
     modifier: Modifier = Modifier,
     isMiniPreview: Boolean = false,
+    activeEvent: CubeEvent = CubeEvent.THREE,
+    isTimingOrHolding: Boolean = false,
+    onPreviewModeChanged: ((ScramblePreviewMode) -> Unit)? = null,
 ) {
     val colors = resolveTimerColors(style)
     val scaleFactor = if (isMiniPreview) 0.56f else 1f
@@ -299,7 +305,7 @@ fun TimerVisualPreviewSurface(
             }
 
             val scrambleBlock: @Composable () -> Unit = {
-                if (scrambleText.isNotBlank()) {
+                if (style.showScrambleText && scrambleText.isNotBlank()) {
                     Surface(
                         color = colors.panel,
                         border = BorderStroke(style.borderWidthDp.dp, colors.border),
@@ -321,6 +327,18 @@ fun TimerVisualPreviewSurface(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp * scaleFactor),
                         )
                     }
+                }
+            }
+
+            val previewBlock: @Composable () -> Unit = {
+                if (style.showScramblePreview && !isMiniPreview && !isTimingOrHolding && !style.compactMode && scrambleText.isNotBlank()) {
+                    ScramblePreviewPanel(
+                        event = activeEvent,
+                        scramble = scrambleText,
+                        mode = ScramblePreviewMode.fromKey(style.scramblePreviewMode),
+                        height = 116.dp,
+                        onModeChanged = onPreviewModeChanged,
+                    )
                 }
             }
 
@@ -407,6 +425,7 @@ fun TimerVisualPreviewSurface(
                     ) {
                         sessionChip()
                         if (style.scramblePlacement != ScramblePlacement.ABOVE_TIMER) scrambleBlock()
+                        previewBlock()
                         statsStrip()
                     }
                 }
@@ -420,6 +439,7 @@ fun TimerVisualPreviewSurface(
                     if (style.scramblePlacement == ScramblePlacement.TOP) scrambleBlock()
                     digitsBlock(Modifier.weight(1f).fillMaxWidth())
                     if (style.scramblePlacement == ScramblePlacement.BOTTOM) scrambleBlock()
+                    previewBlock()
                     if (style.statsPlacement == StatsPlacement.BOTTOM) statsStrip()
                     if (style.showRecentHistoryStrip && !style.compactMode && recentLabels.isNotEmpty()) {
                         Row(

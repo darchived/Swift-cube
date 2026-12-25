@@ -152,6 +152,9 @@ data class TimerStyleConfig(
     val statsPlacement: StatsPlacement = StatsPlacement.BOTTOM,
     val showSessionInfo: Boolean = true,
     val showRecentHistoryStrip: Boolean = true,
+    val showScrambleText: Boolean = true,
+    val showScramblePreview: Boolean = true,
+    val scramblePreviewMode: String = "3d", // "2d" | "3d"
     val compactMode: Boolean = false,
     val landscapeSideBySide: Boolean = true,
 ) {
@@ -193,6 +196,9 @@ data class TimerStyleConfig(
         put("statsPlacement", statsPlacement.storageKey)
         put("showSessionInfo", showSessionInfo)
         put("showRecentHistoryStrip", showRecentHistoryStrip)
+        put("showScrambleText", showScrambleText)
+        put("showScramblePreview", showScramblePreview)
+        put("scramblePreviewMode", scramblePreviewMode)
         put("compactMode", compactMode)
         put("landscapeSideBySide", landscapeSideBySide)
     }
@@ -236,6 +242,9 @@ data class TimerStyleConfig(
             statsPlacement = StatsPlacement.fromKey(obj.optString("statsPlacement")),
             showSessionInfo = obj.optBoolean("showSessionInfo", true),
             showRecentHistoryStrip = obj.optBoolean("showRecentHistoryStrip", true),
+            showScrambleText = obj.optBoolean("showScrambleText", true),
+            showScramblePreview = obj.optBoolean("showScramblePreview", true),
+            scramblePreviewMode = if (obj.optString("scramblePreviewMode") == "2d") "2d" else "3d",
             compactMode = obj.optBoolean("compactMode", false),
             landscapeSideBySide = obj.optBoolean("landscapeSideBySide", true),
         )

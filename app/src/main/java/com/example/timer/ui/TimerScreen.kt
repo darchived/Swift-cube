@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
@@ -80,6 +82,8 @@ fun TimerScreen(
     onOpenSettings: () -> Unit,
     onFullscreenChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenThemeEditor: () -> Unit = {},
+    onOpenAssistant: () -> Unit = {},
 ) {
     val style = uiState.settings.style
     val colors = resolveTimerColors(style)
@@ -92,7 +96,9 @@ fun TimerScreen(
 
     var showEventDialog by remember { mutableStateOf(false) }
     var showSessionDialog by remember { mutableStateOf(false) }
+    var showMenuSheet by remember { mutableStateOf(false) }
     var confirmDeleteLast by remember { mutableStateOf(false) }
+    var confirmUndoLast by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.settings.fullscreenMode) {
         onFullscreenChanged(uiState.settings.fullscreenMode)
@@ -249,6 +255,17 @@ fun TimerScreen(
                             Icon(Icons.Outlined.Settings, contentDescription = "Timer settings", tint = colors.icon, modifier = Modifier.size(20.dp))
                         }
                     }
+                    IconButton(
+                        onClick = { showMenuSheet = true },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("timer_menu_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Menu,
+                            contentDescription = "Open timer menu",
+                            tint = colors.icon,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
             }
             HorizontalDivider(thickness = 1.dp, color = colors.border)
@@ -320,6 +337,11 @@ fun TimerScreen(
                 stats = uiState.stats,
                 recentLabels = recentLabels,
                 isMiniPreview = false,
+                activeEvent = uiState.activeEvent,
+                isTimingOrHolding = isTimingOrHolding,
+                onPreviewModeChanged = { newMode ->
+                    viewModel.updateStyle { it.copy(scramblePreviewMode = newMode.storageKey) }
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -328,21 +350,21 @@ fun TimerScreen(
         if (!isTimingOrHolding) {
             HorizontalDivider(thickness = 1.dp, color = colors.border)
             Surface(color = colors.controlBar, modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = SwiftCubeSpacing.Sm, vertical = SwiftCubeSpacing.Xs),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    // Scramble actions
+                val scrambleControls: @Composable () -> Unit = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             onClick = { viewModel.stepBackScramble() },
                             enabled = uiState.canStepBackScramble,
-                            modifier = Modifier.heightIn(min = 48.dp),
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("timer_prev_scramble_button"),
                         ) {
                             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Previous scramble", tint = colors.icon, modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(
+                            onClick = { viewModel.stepForwardScramble() },
+                            enabled = !uiState.scrambleLoading,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("timer_next_scramble_button"),
+                        ) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = "Next scramble", tint = colors.icon, modifier = Modifier.size(18.dp))
                         }
                         IconButton(
                             onClick = {
@@ -364,12 +386,13 @@ fun TimerScreen(
                             Icon(Icons.Outlined.Refresh, contentDescription = "New scramble", tint = colors.icon, modifier = Modifier.size(18.dp))
                         }
                     }
+                }
 
-                    // Quick penalty toggles for the last completed solve
-                    val lastSolve = uiState.solves.firstOrNull()
+                val lastSolve = uiState.solves.firstOrNull()
+                val penaltyAndUndoControls: @Composable () -> Unit = {
                     if (lastSolve != null) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             PenaltyQuickButton("OK", lastSolve.penalty == SolvePenalty.NONE, colors) {
@@ -380,6 +403,12 @@ fun TimerScreen(
                             }
                             PenaltyQuickButton("DNF", lastSolve.penalty == SolvePenalty.DNF, colors) {
                                 viewModel.setPenaltyForLastSolve(SolvePenalty.DNF)
+                            }
+                            IconButton(
+                                onClick = { confirmUndoLast = true },
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("timer_undo_button"),
+                            ) {
+                                Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = "Undo last solve", tint = colors.icon, modifier = Modifier.size(18.dp))
                             }
                             IconButton(
                                 onClick = { confirmDeleteLast = true },
@@ -393,8 +422,45 @@ fun TimerScreen(
                             text = if (uiState.settings.inspectionEnabled) "Tap to inspect · Hold to start" else "Hold to start",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.secondaryText,
-                            modifier = Modifier.padding(end = 8.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                         )
+                    }
+                }
+
+                androidx.compose.foundation.layout.BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = SwiftCubeSpacing.Sm, vertical = SwiftCubeSpacing.Xs),
+                ) {
+                    if (maxWidth < 460.dp && lastSolve != null) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                scrambleControls()
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                penaltyAndUndoControls()
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            scrambleControls()
+                            penaltyAndUndoControls()
+                        }
                     }
                 }
             }
@@ -446,6 +512,55 @@ fun TimerScreen(
             dismissButton = {
                 TextButton(onClick = { confirmDeleteLast = false }) { Text("Cancel") }
             },
+        )
+    }
+
+    if (confirmUndoLast) {
+        val target = uiState.solves.firstOrNull()
+        AlertDialog(
+            onDismissRequest = { confirmUndoLast = false },
+            title = { Text("Undo last solve?") },
+            text = {
+                Text(
+                    target?.let {
+                        "Remove ${TimeFormatter.format(it.rawTimeMs, uiState.settings.precision, it.penalty)} and reset the timer display?"
+                    } ?: "Remove the most recent solve?",
+                )
+            },
+            confirmButton = {
+                OutlinedButton(
+                    onClick = {
+                        viewModel.undoLastSolve()
+                        confirmUndoLast = false
+                    },
+                ) { Text("Undo") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmUndoLast = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (showMenuSheet) {
+        TimerMenuSheet(
+            uiState = uiState,
+            onDismiss = { showMenuSheet = false },
+            onNewScramble = { viewModel.generateNewScramble() },
+            onPrevScramble = { viewModel.stepBackScramble() },
+            onNextScramble = { viewModel.stepForwardScramble() },
+            onSelectScrambleIndex = { idx -> viewModel.selectScrambleAtIndex(idx) },
+            onOpenEventDialog = { showEventDialog = true },
+            onOpenSessionDialog = { showSessionDialog = true },
+            onOpenHistory = { onOpenHistory(0) },
+            onOpenStats = { onOpenHistory(1) },
+            onOpenTimerCustomize = onOpenCustomize,
+            onOpenGlobalThemeEditor = onOpenThemeEditor,
+            onOpenTimerSettings = onOpenSettings,
+            onOpenAssistant = onOpenAssistant,
+            onToggleFullscreen = {
+                viewModel.updateSettings { it.copy(fullscreenMode = !it.fullscreenMode) }
+            },
+            onUpdateStyle = { transform -> viewModel.updateStyle(transform) },
         )
     }
 }

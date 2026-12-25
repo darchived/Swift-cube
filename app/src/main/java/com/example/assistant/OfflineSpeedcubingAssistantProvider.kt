@@ -1,0 +1,235 @@
+package com.example.assistant
+
+import com.example.model.PlatformModules
+
+/**
+ * Honest, deterministic offline speedcubing help provider.
+ * Explicitly reports that no cloud AI model is connected and never fabricates solve statistics.
+ */
+class OfflineSpeedcubingAssistantProvider : AssistantProvider {
+    override val modeLabel: String = "Offline Help Mode · No cloud AI model connected"
+    override val isCloudConnected: Boolean = false
+
+    val suggestedTopics: List<String> = listOf(
+        "Break down my scramble",
+        "Analyze my stats",
+        "Explain cube notation",
+        "WCA inspection rules",
+        "Practice plan",
+        "App status & backup",
+    )
+
+    override suspend fun respond(
+        prompt: String,
+        context: AssistantContextSnapshot,
+    ): AssistantReply {
+        val q = prompt.trim().lowercase()
+        return when {
+            q.isBlank() -> AssistantReply(
+                text = "Ask me about cube notation, your current ${context.eventLabel} scramble, real session stats, WCA inspection rules, CFOP/Roux practice ideas, or SWIFT CUBE troubleshooting. Note: I am running in Offline Help Mode with no cloud AI model connected.",
+            )
+
+            q.contains("scramble") || q.contains("break down") || q.contains("breakdown") ->
+                scrambleBreakdownReply(context)
+
+            q.contains("stat") || q.contains("average") || q.contains("ao5") || q.contains("ao12") ||
+                q.contains("best") || q.contains("pb") || q.contains("my time") || q.contains("progress") ->
+                statsAnalysisReply(context)
+
+            q.contains("notation") || q.contains("move") || q.contains("prime") || q.contains("slice") || q.contains("wide") ->
+                notationReply()
+
+            q.contains("inspect") || q.contains("+2") || q.contains("dnf") || q.contains("penalty") || q.contains("wca") || q.contains("rule") ->
+                inspectionRulesReply()
+
+            q.contains("practice") || q.contains("plan") || q.contains("improve") || q.contains("faster") ||
+                q.contains("cfop") || q.contains("roux") || q.contains("beginner") ->
+                practicePlanReply(context)
+
+            q.contains("theme") || q.contains("color") || q.contains("font") || q.contains("background") || q.contains("custom") ->
+                AssistantReply(
+                    text = "You can customize both the Timer and the whole app:\n" +
+                        "• Timer Customization edits timer background, digits font, alignment, scramble position, and timer presets.\n" +
+                        "• Global Theme Editor edits app-wide colors, surfaces, borders, corner radius, typography, reduced motion, and assistant display settings.",
+                    actions = listOf(
+                        AssistantAction("Open Theme Editor", PlatformModules.ROUTE_THEME_EDITOR),
+                        AssistantAction("Timer Customization", PlatformModules.ROUTE_TIMER_CUSTOMIZE),
+                    ),
+                )
+
+            q.contains("backup") || q.contains("export") || q.contains("import") || q.contains("data") || q.contains("loss") ->
+                AssistantReply(
+                    text = "Your solves and sessions are saved locally on this device in Room. To back them up, open Timer Settings and export a JSON backup (swift_cube_backup_v1). Cloud sync is planned for Phase 7–8 and is not connected yet.",
+                    actions = listOf(
+                        AssistantAction("Open Timer Settings", PlatformModules.ROUTE_TIMER_SETTINGS),
+                    ),
+                )
+
+            q.contains("auth") || q.contains("sign in") || q.contains("login") || q.contains("google") ||
+                q.contains("password") || q.contains("account") || q.contains("cloud") ->
+                AssistantReply(
+                    text = if (context.authConfigured) {
+                        "Online authentication is configured in this build. You can manage your account from Settings."
+                    } else {
+                        "Online authentication, Google Sign-In, activation links, and password reset delivery are NOT connected yet in this build (${context.displayVersion}). All timing, scrambles, stats, and themes work locally on your device."
+                    },
+                    actions = listOf(
+                        AssistantAction("Open Settings", PlatformModules.ROUTE_SETTINGS),
+                    ),
+                )
+
+            q.contains("trouble") || q.contains("bug") || q.contains("error") || q.contains("version") || q.contains("status") ->
+                AssistantReply(
+                    text = "Build status (${context.displayVersion}):\n" +
+                        "• Scramble engine: Official TNoodle (13 WCA events).\n" +
+                        "• 2D/3D preview: Supported for 2×2 through 7×7, 3×3 OH, and 3×3 BLD. Non-cube events (Pyraminx, Skewb, Megaminx, Square-1, Clock) show an honest notice instead of a fake diagram.\n" +
+                        "• Local storage: Room DB for solves/sessions, DataStore for theme & settings.\n" +
+                        "• Cloud AI & backend: Not connected in Phase 2.\n" +
+                        "• Full interactive 3D cube playground: Planned for Phase 3.",
+                    actions = listOf(
+                        AssistantAction("View Roadmap", PlatformModules.ROUTE_ROADMAP),
+                        AssistantAction("Open Timer", PlatformModules.ROUTE_TIMER),
+                    ),
+                )
+
+            q.contains("timer") || q.contains("hold") || q.contains("undo") || q.contains("shortcut") || q.contains("keyboard") ->
+                AssistantReply(
+                    text = "Timer controls:\n" +
+                        "• Tap once to begin WCA inspection (if enabled).\n" +
+                        "• Hold until digits turn green, release to start.\n" +
+                        "• Tap anywhere (or press Space) to stop.\n" +
+                        "• Use the bottom bar to step Back/Next scramble, apply OK/+2/DNF, Undo, or Delete the last solve.\n" +
+                        "• Keyboard shortcuts: Space (timer), N (new scramble), 2 (+2), D (DNF), Esc (cancel).",
+                    actions = listOf(
+                        AssistantAction("Open Timer", PlatformModules.ROUTE_TIMER),
+                        AssistantAction("Timer Settings", PlatformModules.ROUTE_TIMER_SETTINGS),
+                    ),
+                )
+
+            else -> AssistantReply(
+                text = "I am running in Offline Help Mode (no cloud AI model connected), so I answer using built-in speedcubing guides and your real local app data. Try asking about:\n" +
+                    "• \"Break down my scramble\"\n" +
+                    "• \"Analyze my stats\"\n" +
+                    "• \"Explain cube notation\"\n" +
+                    "• \"WCA inspection rules\"\n" +
+                    "• \"Practice plan\"\n" +
+                    "• \"App status & backup\"",
+                actions = listOf(
+                    AssistantAction("Open Timer", PlatformModules.ROUTE_TIMER),
+                    AssistantAction("Open Statistics", PlatformModules.ROUTE_TIMER_STATS),
+                ),
+            )
+        }
+    }
+
+    private fun scrambleBreakdownReply(ctx: AssistantContextSnapshot): AssistantReply {
+        val raw = ctx.currentScramble.trim()
+        if (raw.isEmpty()) {
+            return AssistantReply(
+                text = "There is no active ${ctx.eventLabel} scramble loaded right now. Open the Timer screen to generate an official TNoodle scramble first.",
+                actions = listOf(AssistantAction("Open Timer", PlatformModules.ROUTE_TIMER)),
+            )
+        }
+        val tokens = raw.split(Regex("\\s+")).filter { it.isNotBlank() }
+        val preview = tokens.take(6).joinToString(" ") { explainShortToken(it) }
+        return AssistantReply(
+            text = "Current ${ctx.eventLabel} scramble (${tokens.size} moves):\n$raw\n\n" +
+                "First moves decoded:\n$preview\n\n" +
+                "Hold the puzzle with white on top (U) and green in front (F) before applying a standard WCA cube scramble. Use the 3-line Timer Menu to inspect the 2D net or 3D preview (for 2×2–7×7 cubes).",
+            actions = listOf(AssistantAction("Open Timer", PlatformModules.ROUTE_TIMER)),
+        )
+    }
+
+    private fun statsAnalysisReply(ctx: AssistantContextSnapshot): AssistantReply {
+        if (ctx.totalSolves == 0) {
+            return AssistantReply(
+                text = "No solves are recorded yet in ${ctx.eventLabel} · ${ctx.sessionName}. I won't make up sample averages — complete at least 1 solve for a best single, 5 for Ao5, and 12 for Ao12.",
+                actions = listOf(AssistantAction("Start Timing", PlatformModules.ROUTE_TIMER)),
+            )
+        }
+        val lines = buildList {
+            add("Real recorded stats for ${ctx.eventLabel} · ${ctx.sessionName}:")
+            add("• Total solves: ${ctx.totalSolves}")
+            add("• Best single: ${ctx.bestSingleFormatted ?: "—"}")
+            add("• Current Ao5: ${ctx.ao5Formatted ?: "Need ${5 - ctx.totalSolves} more"}")
+            add("• Current Ao12: ${ctx.ao12Formatted ?: "Need ${12 - ctx.totalSolves} more"}")
+            if (ctx.meanFormatted != null) add("• Session mean: ${ctx.meanFormatted}")
+            add("• Penalties: ${ctx.plusTwoCount} (+2), ${ctx.dnfCount} (DNF)")
+        }
+        val tip = when {
+            ctx.dnfCount > 0 && ctx.dnfCount * 5 >= ctx.totalSolves ->
+                "\n\nObservation: Over 20% of solves are DNF. Consider practicing slower inspection and clean stopping before pushing TPS."
+            ctx.totalSolves >= 5 && ctx.ao5Formatted != null ->
+                "\n\nObservation: You have a valid trimmed Ao5. Open Statistics to review your solve-time chart and consistency."
+            else -> ""
+        }
+        return AssistantReply(
+            text = lines.joinToString("\n") + tip,
+            actions = listOf(
+                AssistantAction("Open Statistics", PlatformModules.ROUTE_TIMER_STATS),
+                AssistantAction("Open History", PlatformModules.ROUTE_TIMER_HISTORY),
+            ),
+        )
+    }
+
+    private fun notationReply(): AssistantReply = AssistantReply(
+        text = "Standard WCA Cube Notation:\n" +
+            "• Faces: U (Up), D (Down), R (Right), L (Left), F (Front), B (Back).\n" +
+            "• Plain letter (R) = 90° clockwise looking at that face.\n" +
+            "• Prime (R') = 90° counter-clockwise.\n" +
+            "• Double (R2) = 180° turn.\n" +
+            "• Wide turns (Rw / r / 3Uw) = turn outer + inner layer(s) together.\n" +
+            "• Slices: M (follows L), E (follows D), S (follows F).\n" +
+            "• Whole-cube rotations: x (follows R), y (follows U), z (follows F).",
+        actions = listOf(AssistantAction("Open Timer", PlatformModules.ROUTE_TIMER)),
+    )
+
+    private fun inspectionRulesReply(): AssistantReply = AssistantReply(
+        text = "WCA Inspection Rules (summary):\n" +
+            "• Up to 15 seconds to inspect before starting the timer.\n" +
+            "• Audio alerts trigger at 8s and 12s (if enabled in Timer Settings).\n" +
+            "• Starting between 15.00s and 17.00s adds a +2 penalty automatically.\n" +
+            "• Exceeding 17.00s results in a DNF.\n" +
+            "• You can disable or adjust inspection duration in Timer Settings.",
+        actions = listOf(AssistantAction("Open Timer Settings", PlatformModules.ROUTE_TIMER_SETTINGS)),
+    )
+
+    private fun practicePlanReply(ctx: AssistantContextSnapshot): AssistantReply {
+        val header = if (ctx.totalSolves > 0) {
+            "Focused ${ctx.preferredMethod} practice plan (based on ${ctx.totalSolves} recorded solves in ${ctx.eventLabel}):"
+        } else {
+            "Starter ${ctx.preferredMethod} practice plan (record solves in the Timer to track real progress):"
+        }
+        val body = when (ctx.preferredMethod.uppercase()) {
+            "ROUX" -> "1. First Block planning during 15s inspection (5 untimed solves).\n" +
+                "2. Second Block pair tracking without pausing (10 solves).\n" +
+                "3. 2-look CMLL recognition drills.\n" +
+                "4. LSE (EOLR / M-slice flow) repetition."
+            "BEGINNER" -> "1. Cross planning in inspection (white on bottom).\n" +
+                "2. First two layers steadily without rushing.\n" +
+                "3. Smooth last-layer algorithm recognition.\n" +
+                "4. Complete 5–12 timed solves to establish your baseline Ao5/Ao12."
+            else -> "1. Cross planning: solve the cross blind during inspection (5 solves).\n" +
+                "2. Slow F2L lookahead: turn at 60–70% speed with zero pauses.\n" +
+                "3. 2-look OLL/PLL recognition drill (check accuracy before speed).\n" +
+                "4. Finish with one timed Ao12 and review penalties."
+        }
+        return AssistantReply(
+            text = "$header\n$body",
+            actions = listOf(
+                AssistantAction("Open Timer", PlatformModules.ROUTE_TIMER),
+                AssistantAction("Open Statistics", PlatformModules.ROUTE_TIMER_STATS),
+            ),
+        )
+    }
+
+    private fun explainShortToken(token: String): String {
+        val base = token.replace("'", "").replace("2", "")
+        val turn = when {
+            token.endsWith("2") -> "180°"
+            token.endsWith("'") -> "counter-clockwise 90°"
+            else -> "clockwise 90°"
+        }
+        return "$token ($base $turn)"
+    }
+}

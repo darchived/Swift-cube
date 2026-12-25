@@ -229,6 +229,20 @@ fun SettingsScreen(
             // Navigation links
             HairlinePanel {
                 SettingsActionRow(
+                    title = "Global Theme Editor",
+                    trailing = "App-wide",
+                    onClick = { onNavigate(PlatformModules.ROUTE_THEME_EDITOR) },
+                    testTag = "settings_open_theme_editor",
+                    showDivider = true,
+                )
+                SettingsActionRow(
+                    title = "SWIFT AI Assistant",
+                    trailing = "Offline help",
+                    onClick = { onNavigate(PlatformModules.ROUTE_ASSISTANT) },
+                    testTag = "settings_open_assistant",
+                    showDivider = true,
+                )
+                SettingsActionRow(
                     title = "Timer settings",
                     trailing = "Active",
                     onClick = { onNavigate(PlatformModules.ROUTE_TIMER_SETTINGS) },
@@ -244,7 +258,7 @@ fun SettingsScreen(
                 )
                 SettingsActionRow(
                     title = stringResource(R.string.action_replay_onboarding),
-                    trailing = "3 steps",
+                    trailing = "8 steps",
                     onClick = onReplayOnboarding,
                     testTag = "settings_replay_onboarding",
                     showDivider = true,
