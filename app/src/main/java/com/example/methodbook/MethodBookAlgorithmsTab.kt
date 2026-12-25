@@ -69,11 +69,14 @@ internal fun MethodBookAlgorithmsTab(
             alg.name.contains(uiState.algorithmSearch, ignoreCase = true) ||
             alg.notation.contains(uiState.algorithmSearch, ignoreCase = true) ||
             alg.purpose.contains(uiState.algorithmSearch, ignoreCase = true) ||
+            alg.shapeGroup.contains(uiState.algorithmSearch, ignoreCase = true) ||
             alg.stageTag.contains(uiState.algorithmSearch, ignoreCase = true)
         val matchesMethod = uiState.algorithmMethodFilter == null || alg.methodId == uiState.algorithmMethodFilter
+        val matchesSubTrack = uiState.algorithmSubTrackFilter == null || alg.subTrack == uiState.algorithmSubTrackFilter
         val matchesStage = uiState.algorithmStageFilter == null || alg.stageTag == uiState.algorithmStageFilter
+        val matchesTwoLook = !uiState.algorithmTwoLookOnly || alg.isTwoLook
         val matchesFav = !uiState.algorithmFavoritesOnly || alg.id in uiState.progress.favoriteAlgorithmIds
-        matchesQuery && matchesMethod && matchesStage && matchesFav
+        matchesQuery && matchesMethod && matchesSubTrack && matchesStage && matchesTwoLook && matchesFav
     }
 
     Column(
@@ -86,7 +89,7 @@ internal fun MethodBookAlgorithmsTab(
         OutlinedTextField(
             value = uiState.algorithmSearch,
             onValueChange = viewModel::updateAlgorithmSearch,
-            label = { Text("Search algorithms, triggers, notation") },
+            label = { Text("Search OLL 1–57, PLL, triggers, shape groups") },
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
             singleLine = true,
             modifier = Modifier
@@ -94,7 +97,7 @@ internal fun MethodBookAlgorithmsTab(
                 .testTag("alg_search_input"),
         )
 
-        // Filter row: Favorites + Methods
+        // Filter row: Favorites + 2-Look + Methods
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -108,14 +111,20 @@ internal fun MethodBookAlgorithmsTab(
                 onClick = viewModel::toggleAlgorithmFavoritesFilter,
             )
             FilterChipButton(
+                label = "2-Look Core",
+                selected = uiState.algorithmTwoLookOnly,
+                tag = "alg_filter_twolook",
+                onClick = viewModel::toggleAlgorithmTwoLookOnly,
+            )
+            FilterChipButton(
                 label = "All Methods",
                 selected = uiState.algorithmMethodFilter == null,
                 tag = "alg_filter_method_all",
                 onClick = { viewModel.setAlgorithmMethodFilter(null) },
             )
-            MethodBookCatalog.methods.forEach { method ->
+            MethodBookCatalog.orderedMethods.forEach { method ->
                 FilterChipButton(
-                    label = method.title,
+                    label = "${method.orderIndex}. ${method.title}",
                     selected = uiState.algorithmMethodFilter == method,
                     tag = "alg_filter_method_${method.id}",
                     onClick = { viewModel.setAlgorithmMethodFilter(method) },
@@ -231,8 +240,17 @@ internal fun MethodBookAlgorithmsTab(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            val metaBadges = buildList {
+                                add(alg.methodId.title)
+                                add(alg.stageTag)
+                                if (alg.shapeGroup.isNotBlank()) add(alg.shapeGroup)
+                                if (alg.isTwoLook) add("2-Look")
+                                if (alg.probabilityLabel != null) add("Prob ${alg.probabilityLabel}")
+                                add(alg.difficulty)
+                                add("${alg.cubeSize}×${alg.cubeSize}")
+                            }.joinToString(" · ")
                             Text(
-                                text = "${alg.methodId.title} · ${alg.stageTag} · ${alg.difficulty} · ${alg.cubeSize}×${alg.cubeSize}",
+                                text = metaBadges,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -260,6 +278,12 @@ internal fun AlgorithmDetailWorkspace(
     val isFav = alg.id in uiState.progress.favoriteAlgorithmIds
     val isPracticed = alg.id in uiState.progress.practicedAlgorithmIds
 
+    val nextAlgGuideMove = if (uiState.activeAlgorithmPracticeMode) {
+        uiState.algMoves.getOrNull(uiState.algPracticeIndex)
+    } else {
+        uiState.algMoves.getOrNull(uiState.algStepIndex)
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -286,7 +310,7 @@ internal fun AlgorithmDetailWorkspace(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${alg.methodId.title} · ${alg.stageTag}${if (isPracticed) " · Practiced" else ""}",
+                    text = "${alg.methodId.title} · ${alg.stageTag}${alg.probabilityLabel?.let { " · $it" } ?: ""}${if (isPracticed) " · Practiced" else ""}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -324,6 +348,8 @@ internal fun AlgorithmDetailWorkspace(
                             interactionMode = CubeInteractionMode.ORBIT,
                             activeAnimation = uiState.activeAnimation,
                             highlightedFace = uiState.highlightedFace,
+                            showFaceLabels = uiState.showFaceLabels,
+                            guideMove = nextAlgGuideMove,
                         )
                     }
                     Box(
@@ -359,6 +385,8 @@ internal fun AlgorithmDetailWorkspace(
                             interactionMode = CubeInteractionMode.ORBIT,
                             activeAnimation = uiState.activeAnimation,
                             highlightedFace = uiState.highlightedFace,
+                            showFaceLabels = uiState.showFaceLabels,
+                            guideMove = nextAlgGuideMove,
                         )
                     }
                     Column(

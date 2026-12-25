@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FastForward
 import androidx.compose.material.icons.outlined.FastRewind
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -43,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -277,6 +279,43 @@ internal fun StageAWatchContent(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
+                }
+            }
+        }
+
+        if (lesson.supplementaryVideoUrl != null) {
+            val uriHandler = LocalUriHandler.current
+            HairlinePanel {
+                Column(
+                    modifier = Modifier.padding(SwiftCubeSpacing.Base),
+                    verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xs),
+                ) {
+                    Text(
+                        text = "OPTIONAL SUPPLEMENTARY VIDEO RESOURCE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = lesson.supplementaryVideoTitle ?: "External video walkthrough",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Supplementary external reference only — complete Stages B, C, and D below to prove independent mastery.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(
+                        onClick = { runCatching { uriHandler.openUri(lesson.supplementaryVideoUrl) } },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                            .testTag("lesson_external_video_btn"),
+                    ) {
+                        Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(8.dp))
+                        Text("Open External Video Reference")
+                    }
                 }
             }
         }

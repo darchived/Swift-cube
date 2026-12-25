@@ -34,6 +34,12 @@ data class MethodBookUiState(
     val isLoaded: Boolean = false,
     val selectedTab: MethodBookTab = MethodBookTab.METHODS,
     val selectedMethod: LearningMethodId = LearningMethodId.BEGINNER_LBL,
+    val selectedSubTrack: MethodSubTrack = MethodSubTrack.BEGINNER_CORE,
+    val selectedCfopStage: CfopNormalStage? = null,
+    val ollCourseDepth: LastLayerCourseDepth = LastLayerCourseDepth.TWO_LOOK,
+    val pllCourseDepth: LastLayerCourseDepth = LastLayerCourseDepth.TWO_LOOK,
+    val showNotationGuide: Boolean = false,
+    val showFaceLabels: Boolean = true,
     val progress: MethodBookProgressState = MethodBookProgressState(),
     val todayDateKey: String = LocalDate.now().toString(),
     val dailyChallenge: MixedChallengeSpec = MethodBookCatalog.dailyChallengeForDate(),
@@ -78,7 +84,9 @@ data class MethodBookUiState(
     // Algorithm Library filters & active algorithm drill modal
     val algorithmSearch: String = "",
     val algorithmMethodFilter: LearningMethodId? = null,
+    val algorithmSubTrackFilter: MethodSubTrack? = null,
     val algorithmStageFilter: String? = null,
+    val algorithmTwoLookOnly: Boolean = false,
     val algorithmFavoritesOnly: Boolean = false,
     val activeAlgorithm: AlgorithmEntry? = null,
     val activeAlgorithmPracticeMode: Boolean = false,
@@ -160,11 +168,15 @@ class MethodBookViewModel(
     init {
         viewModelScope.launch {
             val loaded = repository.progressState.first()
-            val syncedAchievements = MethodBookCatalog.computeUnlockedAchievements(loaded)
-            val repaired = if (syncedAchievements != loaded.unlockedAchievementIds) {
-                loaded.copy(unlockedAchievementIds = syncedAchievements)
+            val migrated = MethodBookCatalog.migrateLegacyProgressState(loaded)
+            val syncedAchievements = MethodBookCatalog.computeUnlockedAchievements(migrated)
+            val repaired = if (syncedAchievements != migrated.unlockedAchievementIds) {
+                migrated.copy(unlockedAchievementIds = syncedAchievements)
             } else {
-                loaded
+                migrated
+            }
+            if (repaired != loaded) {
+                repository.saveProgressState(repaired)
             }
             val date = todayProvider()
             _uiState.update {
@@ -184,7 +196,67 @@ class MethodBookViewModel(
     }
 
     fun selectMethod(methodId: LearningMethodId) {
-        _uiState.update { it.copy(selectedMethod = methodId) }
+        _uiState.update { cur ->
+            val nextSub = if (cur.selectedSubTrack in methodId.subTracks) {
+                cur.selectedSubTrack
+            } else {
+                methodId.subTracks.first()
+            }
+            cur.copy(
+                selectedMethod = methodId,
+                selectedSubTrack = nextSub,
+                selectedCfopStage = if (methodId == LearningMethodId.CFOP) cur.selectedCfopStage else null,
+            )
+        }
+    }
+
+    fun selectSubTrack(subTrack: MethodSubTrack) {
+        val parentMethod = MethodBookCatalog.orderedMethods.firstOrNull { subTrack in it.subTracks }
+        _uiState.update { cur ->
+            cur.copy(
+                selectedMethod = parentMethod ?: cur.selectedMethod,
+                selectedSubTrack = subTrack,
+                selectedCfopStage = if (subTrack == MethodSubTrack.NORMAL_CFOP) cur.selectedCfopStage else null,
+            )
+        }
+    }
+
+    fun selectCfopStage(stage: CfopNormalStage?) {
+        _uiState.update { it.copy(selectedCfopStage = stage) }
+    }
+
+    fun setOllCourseDepth(depth: LastLayerCourseDepth) {
+        _uiState.update { it.copy(ollCourseDepth = depth) }
+    }
+
+    fun setPllCourseDepth(depth: LastLayerCourseDepth) {
+        _uiState.update { it.copy(pllCourseDepth = depth) }
+    }
+
+    fun setNotationGuideVisible(visible: Boolean) {
+        _uiState.update { it.copy(showNotationGuide = visible) }
+    }
+
+    fun toggleFaceLabels() {
+        _uiState.update { it.copy(showFaceLabels = !it.showFaceLabels) }
+    }
+
+    fun openFilteredAlgorithms(
+        methodId: LearningMethodId?,
+        stageTag: String?,
+        twoLookOnly: Boolean = false,
+    ) {
+        stopAllPlayback()
+        _uiState.update {
+            it.copy(
+                selectedTab = MethodBookTab.ALGORITHMS,
+                algorithmMethodFilter = methodId,
+                algorithmSubTrackFilter = null,
+                algorithmStageFilter = stageTag,
+                algorithmTwoLookOnly = twoLookOnly,
+                algorithmFavoritesOnly = false,
+            )
+        }
     }
 
     fun dismissBanner() {
@@ -240,6 +312,7 @@ class MethodBookViewModel(
         _uiState.update { state ->
             state.copy(
                 selectedMethod = lesson.methodId,
+                selectedSubTrack = lesson.subTrack,
                 activeLesson = lesson,
                 activeStage = startStage,
                 demoMoves = moves,
@@ -375,7 +448,7 @@ class MethodBookViewModel(
         }
     }
 
-    private suspend fun stepDemoNextInternal(animate: Boolean) {
+    private fun stepDemoNextInternal(animate: Boolean) {
         val state = _uiState.value
         val lesson = state.activeLesson ?: return
         if (state.demoStepIndex >= state.demoMoves.size) {
@@ -384,17 +457,23 @@ class MethodBookViewModel(
         }
         val move = state.demoMoves[state.demoStepIndex]
         val base = state.demoCubeState
-        if (animate) {
-            runTurnAnimation(base, move, state.demoSpeedMs)
-        }
         val nextIdx = state.demoStepIndex + 1
         val nextState = base.applyParsedMoveImmutable(move)
         val nextMove = state.demoMoves.getOrNull(nextIdx)
+        val anim = if (animate) {
+            ActiveTurnAnimation(
+                id = nextAnimId++,
+                baseState = base,
+                move = move,
+                durationMs = (state.demoSpeedMs * 0.72f).toLong().coerceIn(140L, 600L),
+            )
+        } else null
         _uiState.update {
             it.copy(
                 demoCubeState = nextState,
                 demoStepIndex = nextIdx,
                 highlightedFace = faceForMove(nextMove),
+                activeAnimation = anim,
             )
         }
         if (nextIdx >= state.demoMoves.size) {
@@ -526,11 +605,10 @@ class MethodBookViewModel(
         val matches = move.canonicalToken == expected.canonicalToken ||
             (move.axis == expected.axis && move.startLayer == expected.startLayer && move.layerCount == expected.layerCount && move.turns == expected.turns)
 
-        if (animateTurns) {
-            viewModelScope.launch { runTurnAnimation(state.guidedCubeState, move, 220) }
-        }
-
         val nextCube = state.guidedCubeState.applyParsedMoveImmutable(move)
+        val anim = if (animateTurns) {
+            ActiveTurnAnimation(id = nextAnimId++, baseState = state.guidedCubeState, move = move, durationMs = 200L)
+        } else null
         if (matches) {
             val nextIdx = state.guidedMoveIndex + 1
             val finished = nextIdx >= state.demoMoves.size
@@ -551,6 +629,7 @@ class MethodBookViewModel(
                     guidedWrongMovePendingUndo = null,
                     guidedCompletedThisRun = finished,
                     guidedFeedback = feedback,
+                    activeAnimation = anim,
                 )
             }
 
@@ -640,13 +719,12 @@ class MethodBookViewModel(
         val variant = state.activeChallengeVariant ?: return
         if (state.challengeCompletedThisRun) return
 
-        if (animateTurns) {
-            viewModelScope.launch { runTurnAnimation(state.challengeCubeState, move, 200) }
-        }
-
         val nextCube = state.challengeCubeState.applyParsedMoveImmutable(move)
         val nextCount = state.challengeMoveCount + 1
         val eval = CubeGoalEvaluator.evaluate(nextCube, variant.objective)
+        val anim = if (animateTurns) {
+            ActiveTurnAnimation(id = nextAnimId++, baseState = state.challengeCubeState, move = move, durationMs = 190L)
+        } else null
 
         _uiState.update {
             it.copy(
@@ -655,6 +733,7 @@ class MethodBookViewModel(
                 challengeMoveCount = nextCount,
                 challengeEvaluation = eval,
                 challengeCompletedThisRun = eval.isSatisfied,
+                activeAnimation = anim,
             )
         }
 
@@ -749,11 +828,19 @@ class MethodBookViewModel(
     }
 
     fun setAlgorithmMethodFilter(methodId: LearningMethodId?) {
-        _uiState.update { it.copy(algorithmMethodFilter = methodId) }
+        _uiState.update { it.copy(algorithmMethodFilter = methodId, algorithmSubTrackFilter = null) }
+    }
+
+    fun setAlgorithmSubTrackFilter(subTrack: MethodSubTrack?) {
+        _uiState.update { it.copy(algorithmSubTrackFilter = subTrack) }
     }
 
     fun setAlgorithmStageFilter(stageTag: String?) {
         _uiState.update { it.copy(algorithmStageFilter = stageTag) }
+    }
+
+    fun toggleAlgorithmTwoLookOnly() {
+        _uiState.update { it.copy(algorithmTwoLookOnly = !it.algorithmTwoLookOnly) }
     }
 
     fun toggleAlgorithmFavoritesFilter() {
@@ -855,13 +942,16 @@ class MethodBookViewModel(
                     break
                 }
                 val move = cur.algMoves[cur.algStepIndex]
-                if (animateTurns) runTurnAnimation(cur.algCubeState, move, 450)
                 val nextIdx = cur.algStepIndex + 1
+                val anim = if (animateTurns) {
+                    ActiveTurnAnimation(id = nextAnimId++, baseState = cur.algCubeState, move = move, durationMs = 340L)
+                } else null
                 _uiState.update {
                     it.copy(
                         algCubeState = cur.algCubeState.applyParsedMoveImmutable(move),
                         algStepIndex = nextIdx,
                         highlightedFace = faceForMove(cur.algMoves.getOrNull(nextIdx)),
+                        activeAnimation = anim,
                     )
                 }
                 delay(450L)
@@ -1111,26 +1201,15 @@ class MethodBookViewModel(
         }
     }
 
-    private suspend fun runTurnAnimation(base: CubeState, move: ParsedCubeMove, totalMs: Int) {
-        val animId = nextAnimId++
-        val steps = 5
-        val frameMs = (totalMs / steps).coerceIn(14, 70).toLong()
-        for (i in 1..steps) {
-            val t = i.toFloat() / steps.toFloat()
-            val eased = t * (2f - t)
-            _uiState.update {
-                it.copy(
-                    activeAnimation = ActiveTurnAnimation(
-                        id = animId,
-                        baseState = base,
-                        move = move,
-                        progress = eased,
-                    ),
-                )
-            }
-            delay(frameMs)
-        }
-        _uiState.update { it.copy(activeAnimation = null) }
+    private fun runTurnAnimation(base: CubeState, move: ParsedCubeMove, totalMs: Int) {
+        if (!animateTurns || totalMs <= 40) return
+        val anim = ActiveTurnAnimation(
+            id = nextAnimId++,
+            baseState = base,
+            move = move,
+            durationMs = totalMs.toLong(),
+        )
+        _uiState.update { it.copy(activeAnimation = anim) }
     }
 
     private fun stopDemoPlayback() {

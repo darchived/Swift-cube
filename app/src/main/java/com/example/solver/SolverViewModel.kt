@@ -521,11 +521,14 @@ class SolverViewModel(
                 val before = stateAtStep(orig, moves, idx)
                 val after = before.applyParsedMoveImmutable(move)
                 idx += 1
-                _uiState.update { it.copy(currentStepIndex = idx) }
                 val stepMs = _uiState.value.playbackSpeedMs.toLong()
-                playAnimatedFrameAwait(before, move, after, minOf(stepMs - 60L, 380L).coerceAtLeast(80L))
+                val animDur = minOf(stepMs - 60L, 380L).coerceAtLeast(80L)
+                val anim = if (animateTurns) {
+                    ActiveTurnAnimation(id = nextAnimId++, baseState = before, move = move, durationMs = animDur)
+                } else null
+                _uiState.update { it.copy(currentStepIndex = idx, playbackState = after, activeAnimation = anim) }
                 if (idx < moves.size) {
-                    delay((stepMs * 0.4f).toLong().coerceAtLeast(60L))
+                    delay(stepMs.coerceAtLeast(120L))
                 }
             }
             _uiState.update { it.copy(isPlaying = false) }
@@ -711,46 +714,10 @@ class SolverViewModel(
 
     private fun runTurnAnimation(before: CubeState, move: ParsedCubeMove, target: CubeState) {
         animationJob?.cancel()
-        if (!animateTurns) {
-            _uiState.update { it.copy(playbackState = target, activeAnimation = null) }
-            return
-        }
-        val animId = nextAnimId++
-        animationJob = viewModelScope.launch {
-            playAnimatedFrameAwait(before, move, target, 240L, animId)
-        }
-    }
-
-    private suspend fun playAnimatedFrameAwait(
-        before: CubeState,
-        move: ParsedCubeMove,
-        target: CubeState,
-        durationMs: Long,
-        animId: Long = nextAnimId++,
-    ) {
-        if (!animateTurns || durationMs <= 40L) {
-            _uiState.update { it.copy(playbackState = target, activeAnimation = null) }
-            return
-        }
-        val steps = (durationMs / 16L).toInt().coerceIn(4, 20)
-        val frameDelay = (durationMs / steps).coerceAtLeast(10L)
-        for (s in 1 until steps) {
-            val linear = s.toFloat() / steps.toFloat()
-            val inv = 1f - linear
-            val eased = 1f - inv * inv * inv
-            _uiState.update {
-                it.copy(
-                    activeAnimation = ActiveTurnAnimation(
-                        id = animId,
-                        baseState = before,
-                        move = move,
-                        progress = eased,
-                    ),
-                )
-            }
-            delay(frameDelay)
-        }
-        _uiState.update { it.copy(playbackState = target, activeAnimation = null) }
+        val anim = if (animateTurns) {
+            ActiveTurnAnimation(id = nextAnimId++, baseState = before, move = move, durationMs = 220L)
+        } else null
+        _uiState.update { it.copy(playbackState = target, activeAnimation = anim) }
     }
 
     private fun stopPlayback() {

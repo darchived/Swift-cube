@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.CompassCalibration
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.RestartAlt
@@ -352,6 +353,17 @@ internal fun LessonCubeViewport(
             }
             Row {
                 IconButton(
+                    onClick = viewModel::toggleFaceLabels,
+                    modifier = Modifier.testTag("lesson_toggle_face_labels"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CompassCalibration,
+                        contentDescription = if (uiState.showFaceLabels) "Hide 3D face labels" else "Show 3D face labels",
+                        tint = if (uiState.showFaceLabels) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                IconButton(
                     onClick = viewModel::toggle2DNet,
                     modifier = Modifier.testTag("lesson_toggle_2d"),
                 ) {
@@ -374,6 +386,15 @@ internal fun LessonCubeViewport(
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        val lessonGuideMove = when (uiState.activeStage) {
+            LessonStage.STAGE_A_WATCH -> if (uiState.beforeAfterMode == BeforeAfterMode.PLAYBACK) {
+                uiState.demoMoves.getOrNull(uiState.demoStepIndex)
+            } else null
+            LessonStage.STAGE_B_GUIDED -> if (!uiState.guidedCompletedThisRun && uiState.guidedWrongMovePendingUndo == null) {
+                uiState.demoMoves.getOrNull(uiState.guidedMoveIndex)
+            } else null
+            else -> null
+        }
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (uiState.show2DNet) {
                 StyledCubeDiagram2D(
@@ -390,6 +411,8 @@ internal fun LessonCubeViewport(
                     interactionMode = cubeMode,
                     activeAnimation = uiState.activeAnimation,
                     highlightedFace = uiState.highlightedFace,
+                    showFaceLabels = uiState.showFaceLabels,
+                    guideMove = lessonGuideMove,
                     onGestureMove = if (interactiveTurnAllowed) { move ->
                         when (uiState.activeStage) {
                             LessonStage.STAGE_B_GUIDED -> viewModel.performGuidedParsedMove(move)

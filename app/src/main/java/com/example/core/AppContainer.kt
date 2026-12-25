@@ -19,6 +19,8 @@ import com.example.timer.data.SolveRepository
 import com.example.timer.data.SwiftCubeDatabase
 import com.example.timer.data.TimerPreferencesRepository
 import com.example.timer.scramble.ScrambleService
+import com.example.training.DataStoreTrainingPreferencesRepository
+import com.example.training.TrainingPreferencesRepository
 
 /**
  * Lightweight manual dependency container for SWIFT CUBE.
@@ -34,6 +36,7 @@ interface AppContainer {
     val playgroundPreferencesRepository: PlaygroundPreferencesRepository
     val solverPreferencesRepository: SolverPreferencesRepository
     val methodBookPreferencesRepository: MethodBookPreferencesRepository
+    val trainingPreferencesRepository: TrainingPreferencesRepository
     val solveRepository: SolveRepository
     val scrambleService: ScrambleService
     val backupManager: BackupManager
@@ -72,6 +75,10 @@ class DefaultAppContainer(context: Context) : AppContainer {
 
     override val methodBookPreferencesRepository: MethodBookPreferencesRepository by lazy {
         DataStoreMethodBookPreferencesRepository.create(appContext)
+    }
+
+    override val trainingPreferencesRepository: TrainingPreferencesRepository by lazy {
+        DataStoreTrainingPreferencesRepository.create(appContext)
     }
 
     private val database: SwiftCubeDatabase by lazy {

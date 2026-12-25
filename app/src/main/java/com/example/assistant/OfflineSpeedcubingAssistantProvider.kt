@@ -13,12 +13,12 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
     override val isCloudConnected: Boolean = false
 
     val suggestedTopics: List<String> = listOf(
+        "Training plan & weak areas",
         "Coach me on Method Book",
-        "What should I review?",
+        "Cross & F2L efficiency tips",
         "Explain solver steps",
         "Why is my cube invalid?",
         "Break down my scramble",
-        "Check my 3D cube state",
         "Analyze my stats",
         "Explain triggers & conjugates",
         "App status & backup",
@@ -38,11 +38,16 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
                 q.contains("impossible") || q.contains("validat") || q.contains("can't solve") || q.contains("cannot solve") ->
                 solverValidationReply(context)
 
-            context.methodBookInChallenge && (
-                q.contains("answer") || q.contains("give me") || q.contains("tell me the moves") ||
-                    q.contains("cheat") || q.contains("solve challenge") || q.contains("solution")
+            (context.methodBookInChallenge || context.trainingInChallenge) && (
+                q.contains("answer") || q.contains("give me") || q.contains("tell me") ||
+                    q.contains("cheat") || q.contains("solve challenge") || q.contains("solve this") ||
+                    q.contains("solution") || q.contains("algorithm") || q.contains("moves")
                 ) ->
                 challengeAntiSpoilerCoachReply(context)
+
+            q.contains("train") || q.contains("weak") || q.contains("consistency") || q.contains("fingertrick") ||
+                q.contains("execution") || q.contains("drill") ->
+                trainingCoachReply(context, q)
 
             q.contains("method book") || q.contains("coach") || q.contains("lesson") || q.contains("review") ||
                 q.contains("mastery") || q.contains("trigger") || q.contains("conjugate") || q.contains("sune") ||
@@ -120,14 +125,15 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
                 AssistantReply(
                     text = "Build status (${context.displayVersion}):\n" +
                         "• Scramble engine: Official TNoodle (13 WCA events).\n" +
-                        "• Interactive 3D Playground: Active for 2×2 through 7×7 cubes with Orbit/Turn separation, scramble playback, algorithm workspace, move history, and cube appearance customization.\n" +
-                        "• Cube Solver (Phase 4): Active for 2×2 (optimal BFS <= 11 HTM) and 3×3 (Kociemba Two-Phase), with strict mathematical validation, mandatory move-verification, manual sticker editor, CameraX guided 6-face scanner, step-by-step playback, and saved history. 4×4+ solving stays reserved for a future update.\n" +
-                        "• Interactive Method Book (Phase 5): Active with 4-stage learning (Watch & Understand, Guided Practice, Independent Challenge, Understanding Check), verified Algorithm Library, Daily Challenges, Skill Achievements, and evidence-gated Mastery tracking (${context.methodBookMasteredCount}/${context.methodBookTotalLessons.coerceAtLeast(1)} mastered).\n" +
-                        "• Local storage: Room DB for solves/sessions, DataStore for theme, playground, solver, method book & assistant history.\n" +
-                        "• Online AI & cloud backend: Postponed until Phase 7 (not connected yet).",
+                        "• Interactive 3D Playground & Rendering (Phase 3 + Phase 6): Active for 2×2 through 7×7 cubes with precomputed static geometry, zero-allocation frame buffers, draw-phase camera updates, Orbit/Turn separation, scramble playback, algorithm workspace, move history, and cube appearance customization.\n" +
+                        "• Cube Solver (Phase 4): Active for 2×2 (optimal BFS <= 11 HTM) and 3×3 (Kociemba Two-Phase), with strict mathematical validation, mandatory move-verification, manual sticker editor, CameraX guided 6-face scanner, step-by-step playback, and saved history.\n" +
+                        "• Interactive Method Book (Phase 5): Active with 4-stage learning, verified Algorithm Library, Daily Challenges, Skill Achievements, and evidence-gated Mastery tracking (${context.methodBookMasteredCount}/${context.methodBookTotalLessons.coerceAtLeast(1)} mastered).\n" +
+                        "• Training & Performance Lab (Phase 6): Active with Training Dashboard, optimal Cross Trainer (<= 8 HTM BFS), F2L/OLL/PLL Recognition & Practice Trainers, Algorithm Execution Timing Lab, Inspection & Planning Trainer (isolated from Timer DB), personalized adaptive training plans, and Statistics & Progress tracking (${context.trainingTotalSessions} drills logged, today ${context.trainingTodaySessions}/${context.trainingDailyGoal}).\n" +
+                        "• Local storage: Room DB for Timer solves/sessions, DataStore for theme, playground, solver, method book, training & assistant history.\n" +
+                        "• Online AI & cloud backend: Deferred until Phase 7 (not connected yet).",
                     actions = listOf(
+                        AssistantAction("Open Training Lab", PlatformModules.ROUTE_TRAINING),
                         AssistantAction("Open Method Book", PlatformModules.ROUTE_METHOD_BOOK),
-                        AssistantAction("Open Cube Solver", PlatformModules.ROUTE_SOLVER),
                         AssistantAction("Open 3D Playground", PlatformModules.ROUTE_PLAYGROUND),
                     ),
                 )
@@ -390,17 +396,28 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
     )
 
     private fun challengeAntiSpoilerCoachReply(ctx: AssistantContextSnapshot): AssistantReply {
-        val lessonName = ctx.methodBookCurrentLessonTitle ?: "this Independent Challenge"
-        val variantLabel = ctx.methodBookChallengeObjective ?: "the active variant"
+        val isTrainingChallenge = ctx.trainingInChallenge && !ctx.methodBookInChallenge
+        val challengeName = if (isTrainingChallenge) {
+            ctx.trainingActiveTab ?: "this Independent Training Drill"
+        } else {
+            ctx.methodBookCurrentLessonTitle ?: "this Independent Challenge"
+        }
+        val detailLabel = if (isTrainingChallenge) {
+            "Independent Drill"
+        } else {
+            ctx.methodBookChallengeObjective ?: "the active variant"
+        }
+        val returnRoute = if (isTrainingChallenge) PlatformModules.ROUTE_TRAINING else PlatformModules.ROUTE_METHOD_BOOK
+        val returnLabel = if (isTrainingChallenge) "Return to Training Lab" else "Return to Challenge"
         return AssistantReply(
             text = "Independent Challenge Coaching (Zero Spoiler Policy):\n" +
-                "I will NOT reveal the exact move sequence for $lessonName ($variantLabel), because mastery comes from spotting the pattern yourself.\n\n" +
+                "I will NOT reveal the exact move sequence for $challengeName ($detailLabel), because mastery comes from spotting the pattern yourself.\n\n" +
                 "Ask yourself these guiding questions instead:\n" +
                 "1. Which fixed centers define the target positions for your pieces?\n" +
                 "2. Does the top layer need an alignment (AUF) turn before opening the working column?\n" +
                 "3. Whenever you open a solved lower layer (like R or F), which inverse turn closes it safely afterward?",
             actions = listOf(
-                AssistantAction("Return to Challenge", PlatformModules.ROUTE_METHOD_BOOK),
+                AssistantAction(returnLabel, returnRoute),
             ),
         )
     }
@@ -452,6 +469,44 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
             actions = listOf(
                 AssistantAction("Open Method Book", PlatformModules.ROUTE_METHOD_BOOK),
                 AssistantAction("Open 3D Playground", PlatformModules.ROUTE_PLAYGROUND),
+            ),
+        )
+    }
+
+    private fun trainingCoachReply(ctx: AssistantContextSnapshot, query: String): AssistantReply {
+        val summaryLine = if (ctx.trainingTotalSessions > 0) {
+            buildString {
+                append("Training Lab summary (Offline Help Mode): ${ctx.trainingTodaySessions} drills today, ${ctx.trainingTotalSessions} total")
+                ctx.trainingOverallAccuracyPct?.let { append(", $it% accuracy") }
+                ctx.trainingCrossAvgMoves?.let {
+                    append(String.format(java.util.Locale.US, ", Cross avg %.1f HTM", it))
+                }
+                append(".")
+            }
+        } else {
+            "No Training Lab drills are recorded yet—I never fabricate metrics. Start with Cross or F2L in Training Lab to measure real baseline accuracy."
+        }
+        val weakLine = ctx.trainingWeakAreaTop?.let { "\nPriority focus area from your real history: $it." }.orEmpty()
+        val tipBlock = when {
+            query.contains("fingertrick") || query.contains("execution") ->
+                "Execution & Ergonomic Practice:\n" +
+                    "• Keep wrists neutral during <R, U> triggers—flick U/U' with index fingers and avoid full-hand regrips mid-trigger.\n" +
+                    "• Run 3–5 consecutive timed rounds in Execution Trainer and watch time spread narrow before chasing raw speed."
+            query.contains("cross") ->
+                "Cross Efficiency Focus:\n" +
+                    "• Solve with White on Down, matching relative side order (Green -> Red -> Blue -> Orange clockwise) before the final D alignment.\n" +
+                    "• Aim within +1–2 moves of Cross Trainer's exact optimal reference."
+            else ->
+                "Structured Training Loop:\n" +
+                    "• Cross Trainer: Plan all 4 bottom edges before turning (target <= 8 HTM).\n" +
+                    "• F2L & OLL/PLL Recognition: Use Recognition Quiz mode so pattern spotting becomes instant.\n" +
+                    "• Inspection Lab: Rehearse 15s countdowns safely (isolated from Timer Room solves)."
+        }
+        return AssistantReply(
+            text = "$summaryLine$weakLine\n\n$tipBlock",
+            actions = listOf(
+                AssistantAction("Open Training Lab", PlatformModules.ROUTE_TRAINING),
+                AssistantAction("Open Method Book", PlatformModules.ROUTE_METHOD_BOOK),
             ),
         )
     }

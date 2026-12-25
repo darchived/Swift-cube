@@ -1,5 +1,48 @@
 # Changelog — SWIFT CUBE
 
+## V1-AP-0.6 Testing (`versionCode = 8`, `versionName = "1.0-ap-0.6-testing"`) — Critical Content Repair & CI/CD Resolution
+
+### Fixed & Audited
+- **Curriculum & Algorithm Content Repair (`com.example.cubingdata`, `com.example.methodbook`, `com.example.training`)**:
+  - Audited and mathematically proved all 57 OLL algorithms with an exact 216/216 random-state probability orbit sum (`VerifiedOllCatalog`).
+  - Audited and mathematically proved all 21 PLL algorithms with an exact 72/72 random-state probability orbit sum (`VerifiedPllCatalog`).
+  - Audited all 17 Speedcubing Triggers in `VerifiedTriggersCatalog`: honest declaration of T Trigger (`R' F R2 U' R'`) with `preservesF2l = false`.
+  - Corrected Beginner Layer-by-Layer curriculum: Daisy demo setup mathematically aligned with `z2` orientation and `F2 R2 B2 L2` petal placement.
+  - Aligned CFOP Advanced Cross (`adv_cfop_01_cross`) and Last-Layer Optimization (`adv_cfop_08_ll_opt`) setup/execution sequences.
+  - Aligned Roux LSE, ZZ F2L/EO, and Petrus 2-gen setup and execution sequences in `RouxZzOtherCurriculum`.
+  - Enforced `>= 3` progressive hints (inspection clue, execution guidance, reference algorithm) across every single `ChallengeVariant` in all curricula.
+  - Added 3D Notation & Direction Guide dialog with camera-synced face labels and rotation guide arcs (`NotationGuideSheet`).
+- **CI/CD Workflow (`.github/workflows/android.yml`)**:
+  - Replaced non-existent action version tags with stable official tags (`actions/checkout@v4`, `actions/setup-java@v4`, `gradle/actions/setup-gradle@v4`, `actions/upload-artifact@v4`, `actions/download-artifact@v4`).
+  - Removed failing release-signing hard exit gate: workflow conditionally detects `signing_status` and stages/uploads a verified debug-signed testing APK (`SWIFT-CUBE-V1-AP-0.6-Testing-build-${RUN_NUM}-debug.apk`) with an informative step summary when release secrets are missing.
+  - Maintained ephemeral debug keystore generation on clean runner checkouts so `:app:assembleDebug` succeeds reliably.
+- **Verification**:
+  - Added comprehensive `ContentValidationTest.kt`. All 71 unit and Robolectric tests pass (`./gradlew :app:testDebugUnitTest`).
+  - Added `CONTENT_VALIDATION.md` and `ALGORITHM_SOURCES.md`.
+
+## V1-AP-0.6 Testing (`versionCode = 8`, `versionName = "1.0-ap-0.6-testing"`) — Phase 6: Training & Performance Lab
+
+### Added
+- **3D Cube Rendering & Interaction Optimization (`Cube3DRenderEngine`, `InteractiveCube3D`, `Cube3DRenderBenchmark`)**:
+  - Precomputed static mesh templates (`CubeMeshTemplate`) and appearance palettes (`CubeAppearanceCache`) for `2×2`–`7×7` cubes.
+  - Pooled zero-allocation `CubeRenderFrameBuffer` eliminating per-frame `List`, `Vec3`, `Offset`, and `Path` allocations during turns, playback, orbit, and zoom.
+  - Local vsync `Animatable` turn animation + draw-phase orbit/zoom gesture handling (no 16ms ViewModel `StateFlow` tick loops across Playground, Method Book, Solver, or Training).
+  - Reproducible `Cube3DRenderBenchmark` suite comparing legacy per-frame allocations vs `CubeRenderFrameBuffer` across `2×2`–`7×7`.
+- **Training & Performance Lab (`com.example.training`)**:
+  - **Training Dashboard (`TrainingDashboardTab`)**: Today's sessions, customizable daily/weekly/Cross/inspection goals, real Room Timer PBs (`Best Single`, `Ao5`, `Ao12`, `Mean`, `Consistency`), weak-area diagnostics, adaptive recommendations, and training history.
+  - **Cross Trainer (`CrossSolverEngine`, `CrossTrainerTab`)**: Precomputed 331,776-state BFS solver finding optimal HTM (`<= 8` moves) Cross solutions for any `3×3` scramble, Starter/Standard/TNoodle modes, Inspect → Plan → Execute flow, multi-solution validation, and 3-tier hints.
+  - **F2L, OLL & PLL Trainers (`TrainingCatalog`, `F2lAndLastLayerTabs`)**: 8 F2L + 16 OLL/PLL verified cases with Watch & Learn 3D playback, Recognition Quiz, Practice, and Independent Challenge modes plus favorites and per-case stats.
+  - **Algorithm Execution & Inspection Trainers (`ExecutionAndInspectionTabs`)**: Timed multi-round Execution Lab (built-in drills + user-saved Playground algorithms) measuring TPS & consistency spread, plus configurable 15s/10s/8s Inspection & Planning Trainer isolated from the Room Timer DB.
+  - **Analytics, Adaptive Plans & Persistence (`TrainingStatsAndPlanEngine`, `TrainingPreferencesRepository`, `TrainingAnalyticsTab`)**: DataStore persistence (`swift_cube_training`), adaptive difficulty tiers, and Canvas trend visualization with honest empty states.
+- **Offline SWIFT Training Coach**: Added live Phase 6 Training context to `AssistantContextSnapshot` and `OfflineSpeedcubingAssistantProvider` with zero-spoiler enforcement during active drills.
+- **Tests**: Updated `SwiftCubeFoundationTest` for `versionCode = 8` (`V1-AP-0.6 Testing`) and `training` active status; added `SwiftCubePhase6Test` covering `CrossSolverEngine` optimality, `TrainingCatalog` math validity, Room DB isolation, `TrainingStatsAndPlanEngine`, `TrainingViewModel` + DataStore persistence, `Cube3DRenderBenchmark`, assistant anti-spoilers, and `TrainingScreen` Compose UI.
+
+### Changed
+- **Version bumped** monotonically from `versionCode = 7` (`1.0-ap-0.5-testing` / `V1-AP-0.5 Testing`) to `versionCode = 8` (`1.0-ap-0.6-testing` / `V1-AP-0.6 Testing`) in `app/build.gradle.kts`, `AppVersion.kt`, and `.github/workflows/android.yml`.
+- Marked `training` active (`ROUTE_TRAINING`) across `AppDestination`, `HomeScreen`, `LearnHubScreen`, `SettingsScreen`, and `strings.xml`.
+
+---
+
 ## V1-AP-0.5 Testing (`versionCode = 7`, `versionName = "1.0-ap-0.5-testing"`) — Phase 5: Interactive Method Book
 
 ### Added

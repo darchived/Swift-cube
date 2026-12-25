@@ -121,18 +121,18 @@ class SwiftCubeFoundationTest {
         assertEquals("com.stardevs.swiftcube", AppVersion.applicationId)
 
         val expectedVersionCode = System.getenv("CI_VERSION_CODE")?.toIntOrNull()
-            ?.takeIf { it in 7..2_100_000_000 } ?: 7
+            ?.takeIf { it in 8..2_100_000_000 } ?: 8
         val expectedVersionName = System.getenv("CI_VERSION_NAME")?.takeIf { it.isNotBlank() }
-            ?: "1.0-ap-0.5-testing"
+            ?: "1.0-ap-0.6-testing"
         val expectedDisplayVersion = System.getenv("CI_DISPLAY_VERSION")?.takeIf { it.isNotBlank() }
-            ?.replace("\"", "") ?: "V1-AP-0.5 Testing"
+            ?.replace("\"", "") ?: "V1-AP-0.6 Testing"
 
         assertEquals(expectedVersionCode, AppVersion.versionCode)
         assertEquals(expectedVersionName, AppVersion.versionName)
         assertEquals(expectedDisplayVersion, AppVersion.displayVersion)
-        assertTrue(AppVersion.versionCode >= 7)
-        assertTrue(AppVersion.versionName.startsWith("1.0-ap-0.5-testing"))
-        assertTrue(AppVersion.displayVersion.startsWith("V1-AP-0.5 Testing"))
+        assertTrue(AppVersion.versionCode >= 8)
+        assertTrue(AppVersion.versionName.startsWith("1.0-ap-0.6-testing"))
+        assertTrue(AppVersion.displayVersion.startsWith("V1-AP-0.6 Testing"))
     }
 
     @Test
@@ -167,6 +167,7 @@ class SwiftCubeFoundationTest {
         assertTrue(PlatformModules.findById("playground_3d")!!.isImplemented)
         assertTrue(PlatformModules.findById("solver")!!.isImplemented)
         assertTrue(PlatformModules.findById("method_book")!!.isImplemented)
+        assertTrue(PlatformModules.findById("training")!!.isImplemented)
     }
 
     @Test

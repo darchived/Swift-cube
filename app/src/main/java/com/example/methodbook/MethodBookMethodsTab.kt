@@ -21,12 +21,15 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.CompassCalibration
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,30 +49,39 @@ internal fun MethodBookMethodsTab(
     modifier: Modifier = Modifier,
 ) {
     val activeMethod = uiState.selectedMethod
-    val methodLessons = MethodBookCatalog.lessonsForMethod(activeMethod)
-    val masteredCount = methodLessons.count { lesson ->
+    val activeSubTrack = if (uiState.selectedSubTrack in activeMethod.subTracks) {
+        uiState.selectedSubTrack
+    } else {
+        activeMethod.subTracks.first()
+    }
+    val allMethodLessons = MethodBookCatalog.lessonsForMethod(activeMethod)
+    val subTrackLessons = MethodBookCatalog.lessonsForSubTrack(
+        subTrack = activeSubTrack,
+        cfopStageFilter = if (activeSubTrack == MethodSubTrack.NORMAL_CFOP) uiState.selectedCfopStage else null,
+    )
+    val masteredCount = allMethodLessons.count { lesson ->
         uiState.progress.lessonProgress[lesson.id]?.computeMasteryStatus() == MasteryStatus.MASTERED
     }
     val needsReviewLessons = MethodBookCatalog.lessons.filter { lesson ->
         uiState.progress.lessonProgress[lesson.id]?.computeMasteryStatus() == MasteryStatus.NEEDS_REVIEW
     }
-    val sections = methodLessons.groupBy { it.sectionTitle }
+    val sections = subTrackLessons.groupBy { it.sectionTitle }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Md),
-        verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Lg),
+        verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
     ) {
-        // Horizontal Method Selector
+        // 1. Ordered Top-Level Method Selector (1. Beginner -> 2. CFOP -> 3. Roux -> 4. ZZ -> 5. Other)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
         ) {
-            MethodBookCatalog.methods.forEach { method ->
+            MethodBookCatalog.orderedMethods.forEach { method ->
                 val selected = method == activeMethod
                 Surface(
                     onClick = { viewModel.selectMethod(method) },
@@ -85,7 +97,7 @@ internal fun MethodBookMethodsTab(
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
                         Text(
-                            text = method.title,
+                            text = "${method.orderIndex}. ${method.title}",
                             style = MaterialTheme.typography.labelLarge,
                             color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -93,6 +105,67 @@ internal fun MethodBookMethodsTab(
                     }
                 }
             }
+        }
+
+        // Sub-Track Selector inside Chosen Method
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+        ) {
+            activeMethod.subTracks.forEach { track ->
+                val selected = track == activeSubTrack
+                Surface(
+                    onClick = { viewModel.selectSubTrack(track) },
+                    shape = MaterialTheme.shapes.small,
+                    color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                        .testTag("subtrack_chip_${track.id}"),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    ) {
+                        Text(
+                            text = track.title,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = track.badge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Interactive 3D Notation & Face Orientation Guide quick access
+        OutlinedButton(
+            onClick = { viewModel.setNotationGuideVisible(true) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                .testTag("open_notation_guide_btn"),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.CompassCalibration,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.size(8.dp))
+            Text("3D Notation & Direction Guide (U/D/F/B/R/L, M/E/S, Groups)")
         }
 
         // Needs Review Banner (when real evidence triggers review)
@@ -136,30 +209,22 @@ internal fun MethodBookMethodsTab(
             }
         }
 
-        // Method Overview Card
+        // Method & Track Overview Card
         HairlinePanel {
             Column(
                 modifier = Modifier.padding(SwiftCubeSpacing.Base),
                 verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = activeMethod.title,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = activeMethod.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                Text(
+                    text = "${activeMethod.title} · ${activeSubTrack.title}",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = activeSubTrack.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
@@ -199,18 +264,18 @@ internal fun MethodBookMethodsTab(
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                val fraction = if (methodLessons.isNotEmpty()) masteredCount.toFloat() / methodLessons.size.toFloat() else 0f
+                val fraction = if (allMethodLessons.isNotEmpty()) masteredCount.toFloat() / allMethodLessons.size.toFloat() else 0f
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "Method Mastery",
+                        text = "${activeMethod.title} Mastery",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = "$masteredCount / ${methodLessons.size} mastered",
+                        text = "$masteredCount / ${allMethodLessons.size} mastered",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -222,18 +287,143 @@ internal fun MethodBookMethodsTab(
             }
         }
 
+        // Normal CFOP Stage Filter + 2-Look (Default) vs 1-Look Last Layer Switcher
+        if (activeSubTrack == MethodSubTrack.NORMAL_CFOP) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xs),
+            ) {
+                CfopStageChip(
+                    label = "All Stages",
+                    selected = uiState.selectedCfopStage == null,
+                    tag = "cfop_stage_chip_all",
+                    onClick = { viewModel.selectCfopStage(null) },
+                )
+                CfopNormalStage.entries.forEach { stage ->
+                    CfopStageChip(
+                        label = stage.label,
+                        selected = uiState.selectedCfopStage == stage,
+                        tag = "cfop_stage_chip_${stage.name.lowercase()}",
+                        onClick = { viewModel.selectCfopStage(stage) },
+                    )
+                }
+            }
+
+            if (uiState.selectedCfopStage == CfopNormalStage.OLL ||
+                uiState.selectedCfopStage == CfopNormalStage.PLL
+            ) {
+                val isOll = uiState.selectedCfopStage == CfopNormalStage.OLL
+                val activeDepth = if (isOll) uiState.ollCourseDepth else uiState.pllCourseDepth
+                val twoLookCount = if (isOll) 10 else 6
+                val fullCount = if (isOll) 57 else 21
+                val stageTag = if (isOll) "OLL" else "PLL"
+
+                HairlinePanel {
+                    Column(
+                        modifier = Modifier.padding(SwiftCubeSpacing.Base),
+                        verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                    ) {
+                        Text(
+                            text = if (isOll) {
+                                "OLL COURSE PATHWAY (2-LOOK DEFAULT vs FULL 57)"
+                            } else {
+                                "PLL COURSE PATHWAY (2-LOOK DEFAULT vs FULL 21)"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                        ) {
+                            LastLayerCourseDepth.entries.forEach { depth ->
+                                val selected = activeDepth == depth
+                                val shortLabel = if (depth == LastLayerCourseDepth.TWO_LOOK) {
+                                    "2-Look Default ($twoLookCount algs)"
+                                } else {
+                                    "1-Look Full ($fullCount algs)"
+                                }
+                                Surface(
+                                    onClick = {
+                                        if (isOll) viewModel.setOllCourseDepth(depth) else viewModel.setPllCourseDepth(depth)
+                                    },
+                                    shape = MaterialTheme.shapes.small,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                                        .testTag("cfop_ll_depth_${depth.name.lowercase()}"),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                                        Text(
+                                            text = shortLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Text(
+                            text = if (activeDepth == LastLayerCourseDepth.TWO_LOOK) {
+                                if (isOll) {
+                                    "Recommended first: orient top edges first (3 cases: dot, line, L), then orient corners with 7 OCLL cases (Sune, Antisune, H, Pi, U, T, L)."
+                                } else {
+                                    "Recommended first: permute corners (2 cases: Aa/T/Jb & Y/E), then permute edges (4 EPLL cases: Ua, Ub, H, Z)."
+                                }
+                            } else {
+                                "Full 1-Look speedsolving: recognize all $fullCount verified $stageTag patterns directly in one step with probability weights."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(
+                            onClick = {
+                                viewModel.openFilteredAlgorithms(
+                                    methodId = LearningMethodId.CFOP,
+                                    stageTag = stageTag,
+                                    twoLookOnly = activeDepth == LastLayerCourseDepth.TWO_LOOK,
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                                .testTag("cfop_open_ll_algs_btn"),
+                        ) {
+                            Text(
+                                if (activeDepth == LastLayerCourseDepth.TWO_LOOK) {
+                                    "Open 2-Look $stageTag Algorithms ($twoLookCount)"
+                                } else {
+                                    "Browse All $fullCount Verified $stageTag Algorithms"
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Sections & Lessons
         sections.forEach { (sectionTitle, sectionLessons) ->
             Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
                 SectionHeader(
                     title = sectionTitle,
-                    trailing = "${sectionLessons.size} lesson${if (sectionLessons.size == 1) "" else "s"}",
+                    trailing = "${sectionLessons.size} ${if (activeSubTrack == MethodSubTrack.ADVANCED_CFOP) "module" else "lesson"}${if (sectionLessons.size == 1) "" else "s"}",
                 )
                 HairlinePanel {
                     sectionLessons.forEachIndexed { idx, lesson ->
                         val rec = uiState.progress.lessonProgress[lesson.id]
                         val status = rec?.computeMasteryStatus() ?: MasteryStatus.NOT_STARTED
                         val isSaved = lesson.id in uiState.progress.savedLessonIds
+                        val displayTitle = if (lesson.moduleNumber != null) {
+                            "Module ${lesson.moduleNumber}: ${lesson.title}"
+                        } else {
+                            lesson.title
+                        }
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier
@@ -262,7 +452,7 @@ internal fun MethodBookMethodsTab(
                                             )
                                         }
                                         Text(
-                                            text = lesson.title,
+                                            text = displayTitle,
                                             style = MaterialTheme.typography.titleMedium,
                                             color = MaterialTheme.colorScheme.onSurface,
                                         )
@@ -272,6 +462,13 @@ internal fun MethodBookMethodsTab(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
+                                    if (lesson.prerequisiteSummary.isNotBlank()) {
+                                        Text(
+                                            text = "Req: ${lesson.prerequisiteSummary}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -314,5 +511,32 @@ internal fun MethodBookMethodsTab(
             }
         }
         Spacer(Modifier.height(SwiftCubeSpacing.Lg))
+    }
+}
+
+@Composable
+private fun CfopStageChip(
+    label: String,
+    selected: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.small,
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+            .testTag(tag),
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+        }
     }
 }

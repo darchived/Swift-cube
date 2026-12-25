@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.ModelTraining
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timer
@@ -269,6 +270,14 @@ fun HomeScreen(
                         trailing = "4-stage coach",
                         onClick = { onNavigate(PlatformModules.ROUTE_METHOD_BOOK) },
                         testTag = "home_row_method_book",
+                        showDivider = true,
+                    )
+                    HomeCompactRow(
+                        icon = Icons.Outlined.ModelTraining,
+                        title = "Training Lab",
+                        trailing = "Cross · F2L · LL",
+                        onClick = { onNavigate(PlatformModules.ROUTE_TRAINING) },
+                        testTag = "home_row_training",
                         showDivider = true,
                     )
                     HomeCompactRow(

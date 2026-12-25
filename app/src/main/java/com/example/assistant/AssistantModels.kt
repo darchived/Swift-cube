@@ -145,6 +145,15 @@ data class AssistantContextSnapshot(
     val methodBookNeedsReviewTitle: String? = null,
     val methodBookInChallenge: Boolean = false,
     val methodBookChallengeObjective: String? = null,
+    // Phase 6 live Training Lab context (strictly real runtime state)
+    val trainingTodaySessions: Int = 0,
+    val trainingDailyGoal: Int = 5,
+    val trainingTotalSessions: Int = 0,
+    val trainingOverallAccuracyPct: Int? = null,
+    val trainingCrossAvgMoves: Float? = null,
+    val trainingWeakAreaTop: String? = null,
+    val trainingActiveTab: String? = null,
+    val trainingInChallenge: Boolean = false,
 )
 
 data class AssistantReply(

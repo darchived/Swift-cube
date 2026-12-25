@@ -257,6 +257,13 @@ fun SettingsScreen(
                     showDivider = true,
                 )
                 SettingsActionRow(
+                    title = "Training Lab",
+                    trailing = "Active",
+                    onClick = { onNavigate(PlatformModules.ROUTE_TRAINING) },
+                    testTag = "settings_open_training",
+                    showDivider = true,
+                )
+                SettingsActionRow(
                     title = "SWIFT AI Assistant",
                     trailing = "Offline help",
                     onClick = { onNavigate(PlatformModules.ROUTE_ASSISTANT) },

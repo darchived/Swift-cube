@@ -57,6 +57,7 @@ object PlatformModules {
     const val ROUTE_PLAYGROUND_APPEARANCE = "playground/appearance"
     const val ROUTE_SOLVER = "solver"
     const val ROUTE_METHOD_BOOK = "method_book"
+    const val ROUTE_TRAINING = "training"
     const val ROUTE_MODULE_PREFIX = "module/"
 
     fun moduleRoute(moduleId: String): String = "$ROUTE_MODULE_PREFIX$moduleId"
@@ -160,16 +161,17 @@ object PlatformModules {
         ModuleSpec(
             id = "training",
             title = "Training",
-            shortDescription = "OLL, PLL, F2L, Cross, recognition, and weak-case drills.",
-            targetPhase = "Phase 6",
-            isImplemented = false,
+            shortDescription = "Cross, F2L, OLL/PLL, execution rhythm, inspection lab, and adaptive training plans.",
+            targetPhase = "Phase 6 · Active",
+            isImplemented = true,
             group = ModuleGroup.LEARN,
             icon = Icons.Outlined.ModelTraining,
-            route = moduleRoute("training"),
+            route = ROUTE_TRAINING,
             plannedCapabilities = listOf(
-                "OLL, PLL, F2L, and Cross targeted trainers",
-                "Case recognition drills and custom algorithm sets",
-                "Accuracy and weak-case tracking over real attempts",
+                "Cross trainer with TNoodle scrambles, optimal move targets, and 3D hints",
+                "F2L, OLL & PLL recognition quizzes, 3D demos, and independent solve challenges",
+                "Timed algorithm execution rounds & isolated 15s inspection planning lab",
+                "Personalized offline training plan, consistency analytics & SWIFT Training Coach",
             ),
         ),
         ModuleSpec(

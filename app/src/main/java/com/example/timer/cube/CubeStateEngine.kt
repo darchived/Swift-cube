@@ -92,7 +92,7 @@ data class ParsedCubeMove(
     fun animationAngleDegrees(): Float {
         val baseDeg = when (turns) {
             1 -> 90f
-            2 -> 180f
+            2 -> if (raw.contains("'")) -180f else 180f
             3 -> -90f
             else -> 90f
         }
@@ -244,9 +244,12 @@ class CubeState private constructor(
 
     fun applyScramble(notation: String): CubeState {
         val next = copy()
-        notation.trim().split(Regex("\\s+"))
-            .filter { it.isNotBlank() }
-            .forEach { token -> next.applyMove(token) }
+        when (val parsed = parseMoveSequence(notation, size)) {
+            is MoveParseResult.Valid -> parsed.moves.forEach { next.applyParsedMove(it) }
+            is MoveParseResult.Invalid -> {
+                expandMoveTokensOrFallback(notation).forEach { token -> next.applyMove(token) }
+            }
+        }
         return next
     }
 
@@ -467,7 +470,7 @@ class CubeState private constructor(
 
     companion object {
         const val SERIALIZATION_FORMAT = "swift_cube_state_v1"
-        private val MOVE_REGEX = Regex("^(\\d*)([UDLRFBudlrfbMESxyz])(w)?(['2]?)$")
+        private val MOVE_REGEX = Regex("^(\\d*)([UDLRFBudlrfbMESxyz])(w)?(2'|'2|'|2)?$")
 
         fun solved(size: Int): CubeState {
             val n = size.coerceIn(2, 7)
@@ -532,10 +535,13 @@ class CubeState private constructor(
         fun parseMoveSequence(notation: String, size: Int): MoveParseResult {
             val trimmed = notation.trim()
             if (trimmed.isEmpty()) return MoveParseResult.Valid(emptyList())
-            val tokens = trimmed.split(Regex("\\s+")).filter { it.isNotBlank() }
+            val expanded = expandParenthesizedGroups(trimmed)
+                ?: return MoveParseResult.Invalid(
+                    listOf(MoveParseError(0, trimmed, "Unbalanced or invalid parentheses / repeat count in notation.")),
+                )
             val valid = mutableListOf<ParsedCubeMove>()
             val errors = mutableListOf<MoveParseError>()
-            tokens.forEachIndexed { idx, token ->
+            expanded.forEachIndexed { idx, token ->
                 val error = validateMoveToken(token, size)
                 if (error != null) {
                     errors.add(MoveParseError(idx, token, error))
@@ -552,6 +558,59 @@ class CubeState private constructor(
             }
         }
 
+        private fun expandParenthesizedGroups(input: String): List<String>? {
+            val out = mutableListOf<String>()
+            var i = 0
+            val len = input.length
+            while (i < len) {
+                while (i < len && input[i].isWhitespace()) i++
+                if (i >= len) break
+                if (input[i] == ')') return null
+                if (input[i] == '(') {
+                    var depth = 1
+                    val startInner = i + 1
+                    var j = startInner
+                    while (j < len && depth > 0) {
+                        if (input[j] == '(') depth++
+                        else if (input[j] == ')') depth--
+                        j++
+                    }
+                    if (depth != 0) return null
+                    val innerStr = input.substring(startInner, j - 1).trim()
+                    if (innerStr.isEmpty()) return null
+                    val innerExpanded = expandParenthesizedGroups(innerStr) ?: return null
+                    var k = j
+                    val digits = StringBuilder()
+                    while (k < len && input[k].isDigit()) {
+                        digits.append(input[k])
+                        k++
+                    }
+                    val repeat = if (digits.isEmpty()) 1 else {
+                        val parsedCount = digits.toString().toIntOrNull() ?: return null
+                        if (parsedCount < 1 || parsedCount > 32) return null
+                        parsedCount
+                    }
+                    // Reject stray non-whitespace immediately glued after )k unless start of next group/move? Require delimiter or end
+                    if (k < len && !input[k].isWhitespace() && input[k] != '(' && input[k] != ')') {
+                        return null
+                    }
+                    repeat(repeat) { out.addAll(innerExpanded) }
+                    i = k
+                } else {
+                    val startTok = i
+                    while (i < len && !input[i].isWhitespace() && input[i] != '(' && input[i] != ')') {
+                        i++
+                    }
+                    out.add(input.substring(startTok, i))
+                }
+            }
+            return out
+        }
+
+        private fun expandMoveTokensOrFallback(notation: String): List<String> =
+            expandParenthesizedGroups(notation.trim())
+                ?: notation.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+
         fun invertNotation(notation: String, size: Int): String? {
             return when (val parsed = parseMoveSequence(notation, size)) {
                 is MoveParseResult.Valid -> parsed.moves.asReversed().joinToString(" ") { it.inverse().raw }
@@ -563,7 +622,7 @@ class CubeState private constructor(
 
         private fun validateMoveToken(raw: String, size: Int): String? {
             val match = MOVE_REGEX.matchEntire(raw.trim())
-                ?: return "Unrecognized cube notation. Use U, D, R, L, F, B, wide (Rw/3Uw), slice (M/E/S), or rotation (x/y/z) with optional ' or 2."
+                ?: return "Unrecognized cube notation. Use U, D, R, L, F, B, wide (Rw/3Uw), slice (M/E/S), rotation (x/y/z), optional '/2/2', or repeated groups like (R U R' U')2."
             val prefixStr = match.groupValues[1]
             val faceChar = match.groupValues[2][0]
             val hasWideSuffix = match.groupValues[3] == "w"
@@ -601,7 +660,7 @@ class CubeState private constructor(
 
             val turns = when (suffix) {
                 "'" -> 3
-                "2" -> 2
+                "2", "2'", "'2" -> 2
                 else -> 1
             }
 

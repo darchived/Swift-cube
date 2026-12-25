@@ -89,6 +89,10 @@ import com.example.timer.ui.TimerScreen
 import com.example.timer.ui.TimerSettingsScreen
 import com.example.timer.ui.TimerUiState
 import com.example.timer.ui.TimerViewModel
+import com.example.training.DrillInteractionMode
+import com.example.training.TrainingScreen
+import com.example.training.TrainingUiState
+import com.example.training.TrainingViewModel
 import com.example.ui.AppUiState
 import com.example.ui.components.SwiftCubeBrandMark
 import com.example.ui.screens.HomeScreen
@@ -163,6 +167,7 @@ fun SwiftCubeAppShell(
     playgroundViewModel: PlaygroundViewModel? = null,
     solverViewModel: SolverViewModel? = null,
     methodBookViewModel: MethodBookViewModel? = null,
+    trainingViewModel: TrainingViewModel? = null,
     navController: NavHostController = rememberNavController(),
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -175,6 +180,7 @@ fun SwiftCubeAppShell(
     val playgroundUiState: PlaygroundUiState? = playgroundViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val solverUiState: SolverUiState? = solverViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val methodBookUiState: MethodBookUiState? = methodBookViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+    val trainingUiState: TrainingUiState? = trainingViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val hideChrome = (timerFullscreen && currentRoute == PlatformModules.ROUTE_TIMER) ||
         currentRoute == PlatformModules.ROUTE_TIMER_CUSTOMIZE ||
         currentRoute == PlatformModules.ROUTE_TIMER_HISTORY ||
@@ -185,7 +191,8 @@ fun SwiftCubeAppShell(
         currentRoute == PlatformModules.ROUTE_PLAYGROUND ||
         currentRoute == PlatformModules.ROUTE_PLAYGROUND_APPEARANCE ||
         currentRoute == PlatformModules.ROUTE_SOLVER ||
-        currentRoute == PlatformModules.ROUTE_METHOD_BOOK
+        currentRoute == PlatformModules.ROUTE_METHOD_BOOK ||
+        currentRoute == PlatformModules.ROUTE_TRAINING
 
     fun navigateTopLevel(route: String) {
         navController.navigate(route) {
@@ -264,6 +271,8 @@ fun SwiftCubeAppShell(
                     solverViewModel = solverViewModel,
                     methodBookUiState = methodBookUiState,
                     methodBookViewModel = methodBookViewModel,
+                    trainingUiState = trainingUiState,
+                    trainingViewModel = trainingViewModel,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectPreferredEvent = onSelectPreferredEvent,
                     onSelectPreferredMethod = onSelectPreferredMethod,
@@ -342,6 +351,8 @@ fun SwiftCubeAppShell(
                     solverViewModel = solverViewModel,
                     methodBookUiState = methodBookUiState,
                     methodBookViewModel = methodBookViewModel,
+                    trainingUiState = trainingUiState,
+                    trainingViewModel = trainingViewModel,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectPreferredEvent = onSelectPreferredEvent,
                     onSelectPreferredMethod = onSelectPreferredMethod,
@@ -375,6 +386,8 @@ private fun SwiftCubeNavHost(
     solverViewModel: SolverViewModel?,
     methodBookUiState: MethodBookUiState?,
     methodBookViewModel: MethodBookViewModel?,
+    trainingUiState: TrainingUiState?,
+    trainingViewModel: TrainingViewModel?,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectPreferredEvent: (String) -> Unit,
     onSelectPreferredMethod: (String) -> Unit,
@@ -562,6 +575,17 @@ private fun SwiftCubeNavHost(
                     methodBookInChallenge = methodBookUiState?.activeLesson != null &&
                         methodBookUiState.activeStage == LessonStage.STAGE_C_CHALLENGE,
                     methodBookChallengeObjective = methodBookUiState?.activeChallengeVariant?.title,
+                    trainingTodaySessions = trainingUiState?.analytics?.todaySessions ?: 0,
+                    trainingDailyGoal = trainingUiState?.progress?.goals?.dailySessionTarget ?: 5,
+                    trainingTotalSessions = trainingUiState?.analytics?.totalSessions ?: 0,
+                    trainingOverallAccuracyPct = trainingUiState?.analytics?.overallAccuracyPct,
+                    trainingCrossAvgMoves = trainingUiState?.analytics?.avgCrossMoves,
+                    trainingWeakAreaTop = trainingUiState?.analytics?.weakAreas?.firstOrNull()?.area,
+                    trainingActiveTab = trainingUiState?.activeTab?.label,
+                    trainingInChallenge = trainingUiState?.let { tr ->
+                        (tr.activeTab == com.example.training.TrainingTab.F2L && tr.f2l.mode == DrillInteractionMode.CHALLENGE) ||
+                            (tr.activeTab == com.example.training.TrainingTab.OLL_PLL && tr.lastLayer.mode == DrillInteractionMode.CHALLENGE)
+                    } ?: false,
                 )
                 AssistantScreen(
                     uiState = assistantUiState,
@@ -663,6 +687,25 @@ private fun SwiftCubeNavHost(
                 val methodModule = PlatformModules.findById("method_book") ?: PlatformModules.all.first()
                 ModuleStatusScreen(
                     module = methodModule,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
+        composable(PlatformModules.ROUTE_TRAINING) {
+            if (trainingViewModel != null && trainingUiState != null) {
+                TrainingScreen(
+                    uiState = trainingUiState,
+                    viewModel = trainingViewModel,
+                    appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
+                    timerPrecision = timerUiState?.settings?.precision ?: TimePrecision.CENTISECONDS,
+                    onOpenMethodBook = { navController.navigate(PlatformModules.ROUTE_METHOD_BOOK) },
+                    onOpenAssistant = { navController.navigate(PlatformModules.ROUTE_ASSISTANT) },
+                    onBack = { navController.popBackStack() },
+                )
+            } else {
+                val trainingModule = PlatformModules.findById("training") ?: PlatformModules.all.first()
+                ModuleStatusScreen(
+                    module = trainingModule,
                     onBack = { navController.popBackStack() },
                 )
             }

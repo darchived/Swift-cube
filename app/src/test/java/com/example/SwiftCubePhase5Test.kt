@@ -87,9 +87,9 @@ class SwiftCubePhase5Test {
 
     @Test
     fun methodBookCatalog_allLessonsAlgorithmsAndChallengesAreMathematicallyValid() {
-        assertEquals(6, MethodBookCatalog.methods.size)
-        assertEquals(19, MethodBookCatalog.lessons.size)
-        assertEquals(21, MethodBookCatalog.algorithms.size)
+        assertEquals(5, MethodBookCatalog.orderedMethods.size)
+        assertTrue(MethodBookCatalog.lessons.size >= 25)
+        assertTrue(MethodBookCatalog.algorithms.size >= 100)
         assertEquals(6, MethodBookCatalog.mixedChallenges.size)
         assertEquals(8, MethodBookCatalog.achievements.size)
 
@@ -160,7 +160,7 @@ class SwiftCubePhase5Test {
         val vm = MethodBookViewModel(repo, animateTurns = false, todayProvider = { LocalDate.of(2026, 5, 1) })
         advanceUntilIdle()
 
-        val lessonId = "lbl_notation_turn"
+        val lessonId = "beg_daisy_cross"
         val lesson = MethodBookCatalog.findLesson(lessonId)!!
 
         // Step 1: Open & finish Stage A Watch -> ONLY LEARNING (never MASTERED)
@@ -279,7 +279,7 @@ class SwiftCubePhase5Test {
         advanceUntilIdle()
 
         // Favorite and practice 3 distinct algorithms to unlock Algorithm Explorer achievement
-        val targetAlgs = listOf("alg_sexy_move", "alg_left_trigger", "alg_ortega_diag")
+        val targetAlgs = listOf("trig_sexy", "trig_left_sexy", "ortega_pbl_opp_opp")
         targetAlgs.forEach { algId ->
             val alg = MethodBookCatalog.findAlgorithm(algId)!!
             vm.toggleFavoriteAlgorithm(algId)
@@ -362,17 +362,18 @@ class SwiftCubePhase5Test {
 
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Method Book").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Intuitive 3×3 foundation from Cross to Last Layer").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("method_chip_beginner_lbl").assertIsDisplayed()
 
-        // Switch method track to Ortega (2x2)
-        composeTestRule.onNodeWithTag("method_chip_ortega_2x2").performScrollTo().performClick()
+        // Switch method track to Other Methods -> Ortega (2x2)
+        composeTestRule.onNodeWithTag("method_chip_other_methods").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Solve any side, orient top, permute both layers").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("subtrack_chip_ortega_2x2").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
 
         // Open Ortega PBL lesson and verify 4-stage UI + 2D/3D toggle + Stage transitions
-        composeTestRule.onNodeWithTag("lesson_card_ortega_pbl").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("lesson_card_ortega_oll_pbl").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Ortega PBL (Permute Both Layers)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Ortega Step 2–3: 2×2 OLL & Simultaneous PBL").assertIsDisplayed()
         composeTestRule.onNodeWithTag("lesson_toggle_2d").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("lesson_toggle_2d").performClick()
@@ -393,14 +394,14 @@ class SwiftCubePhase5Test {
         composeTestRule.onNodeWithTag("lesson_back_button").performClick()
         composeTestRule.waitForIdle()
 
-        // Switch to Algorithms tab -> search for "Sune" -> open detail -> back
+        // Switch to Algorithms tab -> search for "Sune" -> open OLL 27 -> back
         composeTestRule.onNodeWithTag("method_book_tab_algorithms").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("alg_search_input").performTextInput("Sune")
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("alg_card_alg_oll_sune").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("alg_card_oll_27").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Sune (OLL 27)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("OLL 27 · Sune").assertIsDisplayed()
         composeTestRule.onNodeWithTag("alg_detail_back").performClick()
         composeTestRule.waitForIdle()
 

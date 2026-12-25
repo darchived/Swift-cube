@@ -23,6 +23,7 @@ import com.example.personalization.ThemeViewModel
 import com.example.playground.PlaygroundViewModel
 import com.example.solver.SolverViewModel
 import com.example.timer.ui.TimerViewModel
+import com.example.training.TrainingViewModel
 import com.example.ui.AppViewModel
 import com.example.ui.navigation.SwiftCubeRootRouter
 import com.example.ui.theme.SwiftCubeTheme
@@ -73,6 +74,16 @@ class MainActivity : ComponentActivity() {
                     repository = container.methodBookPreferencesRepository,
                 ),
             )
+            val trainingViewModel: TrainingViewModel = viewModel(
+                factory = TrainingViewModel.Factory(
+                    trainingRepository = container.trainingPreferencesRepository,
+                    solveRepository = container.solveRepository,
+                    methodBookRepository = container.methodBookPreferencesRepository,
+                    preferencesRepository = container.preferencesRepository,
+                    playgroundRepository = container.playgroundPreferencesRepository,
+                    scrambleService = container.scrambleService,
+                ),
+            )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val themeState by themeViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -97,6 +108,7 @@ class MainActivity : ComponentActivity() {
                         playgroundViewModel = playgroundViewModel,
                         solverViewModel = solverViewModel,
                         methodBookViewModel = methodBookViewModel,
+                        trainingViewModel = trainingViewModel,
                     )
                 }
             }

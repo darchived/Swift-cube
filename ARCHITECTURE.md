@@ -5,7 +5,7 @@
 - **Language**: Kotlin (`2.4.21`)
 - **UI**: Jetpack Compose (`Compose BOM 2026.06.01`) + Material 3
 - **Navigation**: `androidx.navigation:navigation-compose` (`2.8.9`) + state-driven `SwiftCubeRootRouter`
-- **Preferences**: `androidx.datastore:datastore-preferences` (`1.1.7`) — separate stores for core prefs, timer settings, global app theme (`swift_cube_app_theme`), assistant history (`swift_cube_assistant`), 3D playground (`swift_cube_playground`), solver (`swift_cube_solver`), and Method Book progress (`swift_cube_method_book`)
+- **Preferences**: `androidx.datastore:datastore-preferences` (`1.1.7`) — separate stores for core prefs, timer settings, global app theme (`swift_cube_app_theme`), assistant history (`swift_cube_assistant`), 3D playground (`swift_cube_playground`), solver (`swift_cube_solver`), Method Book progress (`swift_cube_method_book`), and Training Lab (`swift_cube_training`)
 - **Local database**: `androidx.room:room-runtime` & `room-ktx` (`2.7.0`) via KSP (`2.3.14`)
 - **Scramble & 3×3 Solve engine**: `org.worldcubeassociation.tnoodle:lib-scrambles` (`0.19.2`, GPL-3.0, includes `cs.min2phase.Search`) with `TnoodleSecureRandomProvider`
 - **Camera**: `androidx.camera:camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view` (`1.5.0`)
@@ -16,9 +16,9 @@
 
 - `applicationId`: `com.stardevs.swiftcube`
 - `namespace`: `com.example` (kept unchanged so generated `R`/`BuildConfig` and paths remain stable)
-- `versionCode`: `7` (monotonic progression from Phase 4 `6`; supports optional `CI_VERSION_CODE` override bounded `< 2_100_000_000`)
-- `versionName`: `"1.0-ap-0.5-testing"` (supports optional `CI_VERSION_NAME` override)
-- `BuildConfig.DISPLAY_VERSION`: `"V1-AP-0.5 Testing"` (supports optional `CI_DISPLAY_VERSION` override)
+- `versionCode`: `8` (monotonic progression from Phase 5 `7`; supports optional `CI_VERSION_CODE` override bounded `< 2_100_000_000`)
+- `versionName`: `"1.0-ap-0.6-testing"` (supports optional `CI_VERSION_NAME` override)
+- `BuildConfig.DISPLAY_VERSION`: `"V1-AP-0.6 Testing"` (supports optional `CI_DISPLAY_VERSION` override)
 
 ## First-Launch & Auth Flow Architecture
 
@@ -88,10 +88,12 @@ app/src/main/java/com/example/
 │   ├── MethodBookAlgorithmsTab.kt   # Algorithm search, method/stage/favorites filters, detail 3D demo & move practice
 │   └── MethodBookChallengesStatsTab.kt # Optional Daily Challenge, personal stats, Mixed Challenges, Achievements, History
 ├── playground/
+│   ├── Cube3DRenderEngine.kt        # Precomputed CubeMeshTemplate, CubeAppearanceCache & pooled CubeRenderFrameBuffer
+│   ├── Cube3DRenderBenchmark.kt     # Before-vs-after CPU pipeline benchmark across 2×2–7×7
 │   ├── PlaygroundModels.kt          # Appearance config, 5 built-in presets, JSON import/export, SavedAlgorithm
 │   ├── MoveHistoryController.kt     # Single-source-of-truth undo/redo/jump/branch timeline
 │   ├── PlaygroundPreferencesRepository.kt # DataStore persistence + Photo Picker private image copy
-│   ├── InteractiveCube3D.kt         # Animated slice-turn 3D Canvas cube, highlightedFace, Orbit/Turn + 2D net
+│   ├── InteractiveCube3D.kt         # Vsync Animatable slice-turn 3D Canvas cube, draw-phase orbit/zoom + 2D net
 │   ├── PlaygroundViewModel.kt       # Engine, scramble playback, algorithms, history & presets state
 │   ├── PlaygroundScreen.kt          # Adaptive Playground screen + Send-to-Solver shortcut
 │   ├── PlaygroundWorkspaceTabs.kt   # Moves, Scramble, Algorithms & History workspace tabs
@@ -108,8 +110,23 @@ app/src/main/java/com/example/
 │   ├── CameraScannerTab.kt          # Runtime CAMERA request, CameraX Preview + ImageAnalysis sampling & '?' correction
 │   ├── SolverPlaybackAndHistoryTabs.kt # Step playback, Beginner/Concise tips, clickable move chips, Saved history
 │   └── SolverScreen.kt              # Adaptive Solver workspace (wide split / phone stacked) + 3D/2D face highlighting
+├── training/
+│   ├── TrainingModels.kt            # Tabs, difficulties, goals, TrainingSessionRecord, CasePracticeStat, analytics models
+│   ├── CrossSolverEngine.kt         # Precomputed 331,776-state BFS exact optimal 3×3 Cross solver (<= 8 HTM)
+│   ├── TrainingCatalog.kt           # Verified F2L, OLL, PLL cases & built-in execution drills
+│   ├── TrainingPreferencesRepository.kt # Isolated DataStore persistence (swift_cube_training)
+│   ├── TrainingStatsAndPlanEngine.kt # Honest analytics (Timer Room + Training + Method Book) & adaptive plan engine
+│   ├── TrainingUiState.kt           # Unified immutable state across Dashboard, Cross, F2L, OLL/PLL, Execution, Inspection, Stats
+│   ├── TrainingViewModel.kt         # Interactive drill engines, inspection countdown, move checks, isolation from Timer DB
+│   ├── TrainingSharedComponents.kt  # Adaptive split/stacked viewport, move pad, progressive hints
+│   ├── TrainingScreen.kt            # Training & Performance Lab shell + BackHandler
+│   ├── TrainingDashboardTab.kt      # Today's summary, goals editor, real Timer PBs, weak areas, recommendations, history
+│   ├── CrossTrainerTab.kt           # Difficulty/TNoodle Cross scrambles, optimal move comparison, Inspect->Plan->Execute
+│   ├── F2lAndLastLayerTabs.kt       # F2L & OLL/PLL Recognition Quiz, Watch & Learn, Practice, Challenge modes
+│   ├── ExecutionAndInspectionTabs.kt # Multi-round Algorithm Execution Lab & configurable Inspection/Planning Trainer
+│   └── TrainingAnalyticsTab.kt      # Breakdown, adaptive tier card & Canvas accuracy trend chart
 ├── model/
-│   ├── AppDestination.kt            # 15-module registry + timer/theme/assistant/playground/solver/method_book routes
+│   ├── AppDestination.kt            # 15-module registry + timer/theme/assistant/playground/solver/method_book/training routes
 │   ├── CubingDefaults.kt            # Event/method preference options
 │   └── ThemeMode.kt                 # LIGHT, DARK, SYSTEM enum
 ├── personalization/

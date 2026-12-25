@@ -438,11 +438,14 @@ class PlaygroundViewModel(
                 val before = history.snapshot().currentState
                 val snap = history.applyMove(move)
                 idx += 1
-                _uiState.update { it.copy(scrambleStepIndex = idx) }
                 val stepMs = _uiState.value.playbackSpeedMs.toLong()
-                playAnimatedFrameAwait(before, move, snap, minOf(stepMs, _uiState.value.appearance.animationSpeedMs.toLong()))
+                val animMs = minOf(stepMs - 30L, _uiState.value.appearance.animationSpeedMs.toLong()).coerceAtLeast(80L)
+                val anim = if (animateTurns && _uiState.value.appearance.animationSpeedMs > 60) {
+                    ActiveTurnAnimation(id = nextAnimId++, baseState = before, move = move, durationMs = animMs)
+                } else null
+                _uiState.update { it.withSnapshot(snap).copy(scrambleStepIndex = idx, activeAnimation = anim) }
                 if (idx < moves.size) {
-                    delay((stepMs - 60L).coerceAtLeast(35L))
+                    delay(stepMs.coerceAtLeast(90L))
                 }
             }
             _uiState.update { it.copy(isPlayingScramble = false) }
@@ -532,10 +535,13 @@ class PlaygroundViewModel(
                 val before = history.snapshot().currentState
                 val snap = history.applyMove(move)
                 idx += 1
-                _uiState.update { it.copy(algorithmStepIndex = idx) }
                 val stepMs = _uiState.value.playbackSpeedMs.toLong()
-                playAnimatedFrameAwait(before, move, snap, minOf(stepMs, _uiState.value.appearance.animationSpeedMs.toLong()))
-                if (idx < moves.size) delay((stepMs - 60L).coerceAtLeast(35L))
+                val animMs = minOf(stepMs - 30L, _uiState.value.appearance.animationSpeedMs.toLong()).coerceAtLeast(80L)
+                val anim = if (animateTurns && _uiState.value.appearance.animationSpeedMs > 60) {
+                    ActiveTurnAnimation(id = nextAnimId++, baseState = before, move = move, durationMs = animMs)
+                } else null
+                _uiState.update { it.withSnapshot(snap).copy(algorithmStepIndex = idx, activeAnimation = anim) }
+                if (idx < moves.size) delay(stepMs.coerceAtLeast(90L))
             }
             _uiState.update { it.copy(isPlayingAlgorithm = false) }
         }
@@ -842,15 +848,19 @@ class PlaygroundViewModel(
 
     private fun runTurnAnimation(before: CubeState, move: ParsedCubeMove, targetSnap: MoveHistorySnapshot) {
         animationJob?.cancel()
-        if (!animateTurns || _uiState.value.appearance.animationSpeedMs <= 60) {
-            _uiState.update { it.withSnapshot(targetSnap).copy(activeAnimation = null) }
-            return
-        }
-        val animId = nextAnimId++
         val durationMs = _uiState.value.appearance.animationSpeedMs.toLong()
-        animationJob = viewModelScope.launch {
-            playAnimatedFrameAwait(before, move, targetSnap, durationMs, animId)
+        val anim = if (animateTurns && durationMs > 60L) {
+            ActiveTurnAnimation(
+                id = nextAnimId++,
+                baseState = before,
+                move = move,
+                progress = 0f,
+                durationMs = durationMs,
+            )
+        } else {
+            null
         }
+        _uiState.update { it.withSnapshot(targetSnap).copy(activeAnimation = anim) }
     }
 
     private suspend fun playAnimatedFrameAwait(
@@ -860,30 +870,19 @@ class PlaygroundViewModel(
         durationMs: Long,
         animId: Long = nextAnimId++,
     ) {
-        if (!animateTurns || durationMs <= 40L) {
-            _uiState.update { it.withSnapshot(targetSnap).copy(activeAnimation = null) }
-            return
+        val anim = if (animateTurns && durationMs > 40L) {
+            ActiveTurnAnimation(
+                id = animId,
+                baseState = before,
+                move = move,
+                progress = 0f,
+                durationMs = durationMs,
+            )
+        } else {
+            null
         }
-        val steps = (durationMs / 16L).toInt().coerceIn(4, 24)
-        val frameDelay = (durationMs / steps).coerceAtLeast(10L)
-        for (s in 1 until steps) {
-            val linear = s.toFloat() / steps.toFloat()
-            // Cubic ease-out for crisp mechanical feel.
-            val inv = 1f - linear
-            val eased = 1f - inv * inv * inv
-            _uiState.update {
-                it.copy(
-                    activeAnimation = ActiveTurnAnimation(
-                        id = animId,
-                        baseState = before,
-                        move = move,
-                        progress = eased,
-                    ),
-                )
-            }
-            delay(frameDelay)
-        }
-        _uiState.update { it.withSnapshot(targetSnap).copy(activeAnimation = null) }
+        _uiState.update { it.withSnapshot(targetSnap).copy(activeAnimation = anim) }
+        if (anim != null) delay(durationMs)
     }
 
     private fun stopPlayback() {

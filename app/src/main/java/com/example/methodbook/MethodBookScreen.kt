@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CompassCalibration
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -124,6 +125,17 @@ fun MethodBookScreen(
                 )
             }
             IconButton(
+                onClick = { viewModel.setNotationGuideVisible(true) },
+                modifier = Modifier.testTag("method_book_open_notation_guide"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.CompassCalibration,
+                    contentDescription = "Open 3D Notation & Direction Guide",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            IconButton(
                 onClick = onOpenAssistant,
                 modifier = Modifier.testTag("method_book_open_assistant"),
             ) {
@@ -208,5 +220,12 @@ fun MethodBookScreen(
                 MethodBookTab.CHALLENGES -> MethodBookChallengesStatsTab(uiState = uiState, viewModel = viewModel)
             }
         }
+    }
+
+    if (uiState.showNotationGuide) {
+        NotationGuideDialog(
+            appearance = appearance,
+            onDismiss = { viewModel.setNotationGuideVisible(false) },
+        )
     }
 }
