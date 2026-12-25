@@ -574,8 +574,11 @@ internal class CubeRenderFrameBuffer(
         animMove: ParsedCubeMove?,
         animProgress: Float,
         recordHits: Boolean,
+        stickerVisibleMask: BooleanArray? = null,
     ) {
         val n = cubeState.size
+        val perFace = n * n
+        val maskedBlackColor = Color(CubeFocusMask.MASKED_BLACK_COLOR_ARGB)
         val radYaw = Math.toRadians(yawDeg.toDouble()).toFloat()
         val radPitch = Math.toRadians(pitchDeg.toDouble()).toFloat()
         val cosY = cos(radYaw)
@@ -641,6 +644,7 @@ internal class CubeRenderFrameBuffer(
                 // Precompute lighting + hit basis ONCE per visible stationary face!
                 val bright = appearanceCache.faceBrightness(cnx1, cny2, camZ)
                 val litBody = appearanceCache.litColorPacked(appearanceCache.bodyColor, bright)
+                val litMaskedBlack = appearanceCache.litColorPacked(maskedBlackColor, bright)
                 for (ci in stickerPalette.indices) {
                     tempFaceLitColors[ci] = appearanceCache.litColorPacked(stickerPalette[ci], bright)
                 }
@@ -696,7 +700,13 @@ internal class CubeRenderFrameBuffer(
                     quadRow[slot] = r
                     quadCol[slot] = c
                     litColorPacked[slot] = if (sticker) {
-                        tempFaceLitColors[cubeState.getSticker(face, r, c).ordinal]
+                        val visible = stickerVisibleMask == null ||
+                            stickerVisibleMask[fIdx * perFace + r * n + c]
+                        if (visible) {
+                            tempFaceLitColors[cubeState.getSticker(face, r, c).ordinal]
+                        } else {
+                            litMaskedBlack
+                        }
                     } else {
                         litBody
                     }
@@ -722,7 +732,13 @@ internal class CubeRenderFrameBuffer(
                 val r = mRow[q]
                 val c = mCol[q]
                 val rawColor = if (sticker) {
-                    stickerPalette[cubeState.getSticker(face, r, c).ordinal]
+                    val visible = stickerVisibleMask == null ||
+                        stickerVisibleMask[fIdx * perFace + r * n + c]
+                    if (visible) {
+                        stickerPalette[cubeState.getSticker(face, r, c).ordinal]
+                    } else {
+                        maskedBlackColor
+                    }
                 } else {
                     appearanceCache.bodyColor
                 }

@@ -5,6 +5,11 @@ import com.example.assistant.AssistantHistoryRepository
 import com.example.assistant.DataStoreAssistantHistoryRepository
 import com.example.auth.AuthRepository
 import com.example.auth.UnconfiguredAuthRepository
+import com.example.cameratimer.CameraSolveRepository
+import com.example.cameratimer.DataStoreCameraSolveRepository
+import com.example.externaltimer.DataStoreExternalTimerRepository
+import com.example.externaltimer.ExternalTimerManager
+import com.example.externaltimer.ExternalTimerRepository
 import com.example.methodbook.DataStoreMethodBookPreferencesRepository
 import com.example.methodbook.MethodBookPreferencesRepository
 import com.example.personalization.AppThemePreferencesRepository
@@ -37,6 +42,9 @@ interface AppContainer {
     val solverPreferencesRepository: SolverPreferencesRepository
     val methodBookPreferencesRepository: MethodBookPreferencesRepository
     val trainingPreferencesRepository: TrainingPreferencesRepository
+    val cameraSolveRepository: CameraSolveRepository
+    val externalTimerRepository: ExternalTimerRepository
+    val externalTimerManager: ExternalTimerManager
     val solveRepository: SolveRepository
     val scrambleService: ScrambleService
     val backupManager: BackupManager
@@ -79,6 +87,18 @@ class DefaultAppContainer(context: Context) : AppContainer {
 
     override val trainingPreferencesRepository: TrainingPreferencesRepository by lazy {
         DataStoreTrainingPreferencesRepository.create(appContext)
+    }
+
+    override val cameraSolveRepository: CameraSolveRepository by lazy {
+        DataStoreCameraSolveRepository.create(appContext)
+    }
+
+    override val externalTimerRepository: ExternalTimerRepository by lazy {
+        DataStoreExternalTimerRepository.create(appContext)
+    }
+
+    override val externalTimerManager: ExternalTimerManager by lazy {
+        ExternalTimerManager(appContext)
     }
 
     private val database: SwiftCubeDatabase by lazy {

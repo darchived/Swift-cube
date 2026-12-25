@@ -150,11 +150,25 @@ object BuiltInTimerPresets {
             showSessionInfo = false,
             showRecentHistoryStrip = false,
             compactMode = true,
-        ),
+        ).withLayoutPreset(TimerLayoutPreset.COMPACT),
+    )
+
+    val detailedDashboard = TimerPreset(
+        id = "builtin_detailed_dashboard",
+        name = "Detailed Dashboard",
+        isBuiltIn = true,
+        style = TimerStyleConfig(
+            useThemeColors = true,
+            timerFontId = TimerFontId.JETBRAINS_MONO,
+            timerFontSizeSp = 64f,
+            timerFontWeight = 500,
+            scrambleFontSizeSp = 15f,
+        ).withLayoutPreset(TimerLayoutPreset.DETAILED_DASHBOARD),
     )
 
     val all: List<TimerPreset> = listOf(
         swiftMono,
+        detailedDashboard,
         oledBlack,
         paperLight,
         slateGradient,

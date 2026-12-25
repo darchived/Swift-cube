@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
@@ -65,9 +67,11 @@ import androidx.compose.ui.unit.dp
 import com.example.timer.model.ScramblePlacement
 import com.example.timer.model.StatsPlacement
 import com.example.timer.model.TimerBackgroundType
+import com.example.timer.model.TimerDashboardPanel
 import com.example.timer.model.TimerDensity
 import com.example.timer.model.TimerFontId
 import com.example.timer.model.TimerImageScaleMode
+import com.example.timer.model.TimerLayoutPreset
 import com.example.timer.model.TimerPreset
 import com.example.timer.model.TimerSnapshot
 import com.example.timer.model.TimerStyleConfig
@@ -434,7 +438,20 @@ private fun InterfaceCustomizationTab(
         onUpdateStyle { it.copy(useThemeColors = false, borderColorHex = hex) }
     }
     SliderRow("Border width", style.borderWidthDp, 0f..2.5f, String.format("%.1f dp", style.borderWidthDp)) { v ->
-        onUpdateStyle { it.copy(borderWidthDp = v) }
+        onUpdateStyle { it.copy(borderWidthDp = v, layoutPreset = TimerLayoutPreset.CUSTOM) }
+    }
+    SliderRow("Panel corner radius", style.panelCornerRadiusDp, 0f..20f, "${style.panelCornerRadiusDp.toInt()} dp") { v ->
+        onUpdateStyle { it.copy(panelCornerRadiusDp = v, layoutPreset = TimerLayoutPreset.CUSTOM) }
+    }
+    SliderRow("Panel spacing", style.panelSpacingDp, 4f..20f, "${style.panelSpacingDp.toInt()} dp") { v ->
+        onUpdateStyle { it.copy(panelSpacingDp = v, layoutPreset = TimerLayoutPreset.CUSTOM) }
+    }
+    SwitchRow(
+        title = "Outlined top toolbar",
+        subtitle = "Draws a hairline border around the top timer toolbar.",
+        checked = style.toolbarOutlined,
+    ) { checked ->
+        onUpdateStyle { it.copy(toolbarOutlined = checked, layoutPreset = TimerLayoutPreset.CUSTOM) }
     }
     ColorSwatchRow("Control bar background", style.controlBarBackgroundHex) { hex ->
         onUpdateStyle { it.copy(useThemeColors = false, controlBarBackgroundHex = hex) }
@@ -452,31 +469,137 @@ private fun LayoutCustomizationTab(
     style: TimerStyleConfig,
     onUpdateStyle: ((TimerStyleConfig) -> TimerStyleConfig) -> Unit,
 ) {
+    OptionRow("Layout preset") {
+        TimerLayoutPreset.entries.forEach { preset ->
+            SmallChoiceChip(preset.label, style.layoutPreset == preset) {
+                onUpdateStyle { it.withLayoutPreset(preset) }
+            }
+        }
+    }
     OptionRow("Scramble placement") {
         ScramblePlacement.entries.forEach { p ->
             SmallChoiceChip(p.label, style.scramblePlacement == p) {
-                onUpdateStyle { it.copy(scramblePlacement = p) }
+                onUpdateStyle { it.copy(scramblePlacement = p, layoutPreset = TimerLayoutPreset.CUSTOM) }
             }
         }
     }
     OptionRow("Stats strip placement") {
         StatsPlacement.entries.forEach { p ->
             SmallChoiceChip(p.label, style.statsPlacement == p) {
-                onUpdateStyle { it.copy(statsPlacement = p) }
+                onUpdateStyle { it.copy(statsPlacement = p, layoutPreset = TimerLayoutPreset.CUSTOM) }
             }
         }
     }
     SwitchRow("Show event & session badge", "Displays current event and session above the timer.", style.showSessionInfo) {
-        onUpdateStyle { s -> s.copy(showSessionInfo = it) }
+        onUpdateStyle { s -> s.copy(showSessionInfo = it, layoutPreset = TimerLayoutPreset.CUSTOM) }
+    }
+    SwitchRow("Show 2D / 3D scramble preview", "Displays interactive cube scramble preview outside the timer touch pad.", style.showScramblePreview) {
+        onUpdateStyle { s -> s.copy(showScramblePreview = it, layoutPreset = TimerLayoutPreset.CUSTOM) }
     }
     SwitchRow("Show recent solve strip", "Shows latest solves below the timer when not compact.", style.showRecentHistoryStrip) {
-        onUpdateStyle { s -> s.copy(showRecentHistoryStrip = it) }
+        onUpdateStyle { s -> s.copy(showRecentHistoryStrip = it, layoutPreset = TimerLayoutPreset.CUSTOM) }
+    }
+    SwitchRow("Show session goal panel", "Tracks solves completed and target time progress from real session solves.", style.showGoalsPanel) {
+        onUpdateStyle { s -> s.copy(showGoalsPanel = it, layoutPreset = TimerLayoutPreset.CUSTOM) }
+    }
+    SwitchRow("Show mini solve trend chart", "Plots real solve times chronologically.", style.showMiniChartPanel) {
+        onUpdateStyle { s -> s.copy(showMiniChartPanel = it, layoutPreset = TimerLayoutPreset.CUSTOM) }
+    }
+    SwitchRow("Show distribution bars", "Plots real solve-time bucket counts for this session.", style.showDistributionPanel) {
+        onUpdateStyle { s -> s.copy(showDistributionPanel = it, layoutPreset = TimerLayoutPreset.CUSTOM) }
+    }
+    if (style.showGoalsPanel) {
+        SliderRow(
+            label = "Goal solve count",
+            value = style.sessionGoalTargetCount.toFloat(),
+            range = 5f..100f,
+            valueLabel = "${style.sessionGoalTargetCount} solves",
+        ) { v ->
+            onUpdateStyle { it.copy(sessionGoalTargetCount = v.toInt().coerceIn(1, 500)) }
+        }
+        SliderRow(
+            label = "Target time",
+            value = (style.sessionGoalTargetMs / 1_000f).coerceIn(5f, 120f),
+            range = 5f..120f,
+            valueLabel = "${(style.sessionGoalTargetMs / 1_000L)}s",
+        ) { v ->
+            onUpdateStyle { it.copy(sessionGoalTargetMs = (v.toLong() * 1_000L).coerceIn(1_000L, 600_000L)) }
+        }
     }
     SwitchRow("Compact mode", "Hides extra strips for minimal distraction.", style.compactMode) {
-        onUpdateStyle { s -> s.copy(compactMode = it) }
+        onUpdateStyle { s -> s.copy(compactMode = it, layoutPreset = TimerLayoutPreset.CUSTOM) }
     }
     SwitchRow("Landscape split layout", "Places timer digits beside scramble and stats on wide screens.", style.landscapeSideBySide) {
         onUpdateStyle { s -> s.copy(landscapeSideBySide = it) }
+    }
+
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    SectionHeader("Panel arrangement", trailing = "Reorder / hide")
+    val order = remember(style.panelOrder) {
+        val missing = TimerDashboardPanel.defaultOrder.filter { it !in style.panelOrder }
+        style.panelOrder + missing
+    }
+    HairlinePanel {
+        order.forEachIndexed { idx, panel ->
+            val locked = panel == TimerDashboardPanel.TIMER
+            val visible = panel !in style.hiddenPanels
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .padding(horizontal = SwiftCubeSpacing.Sm, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = panel.label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (visible) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f).padding(start = SwiftCubeSpacing.Xs),
+                )
+                IconButton(
+                    onClick = {
+                        if (idx > 0) {
+                            val next = order.toMutableList().apply {
+                                val item = removeAt(idx)
+                                add(idx - 1, item)
+                            }
+                            onUpdateStyle { it.copy(panelOrder = next, layoutPreset = TimerLayoutPreset.CUSTOM) }
+                        }
+                    },
+                    enabled = idx > 0,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("panel_up_${panel.storageKey}"),
+                ) {
+                    Icon(Icons.Outlined.ArrowUpward, contentDescription = "Move ${panel.label} up", modifier = Modifier.size(18.dp))
+                }
+                IconButton(
+                    onClick = {
+                        if (idx < order.lastIndex) {
+                            val next = order.toMutableList().apply {
+                                val item = removeAt(idx)
+                                add(idx + 1, item)
+                            }
+                            onUpdateStyle { it.copy(panelOrder = next, layoutPreset = TimerLayoutPreset.CUSTOM) }
+                        }
+                    },
+                    enabled = idx < order.lastIndex,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("panel_down_${panel.storageKey}"),
+                ) {
+                    Icon(Icons.Outlined.ArrowDownward, contentDescription = "Move ${panel.label} down", modifier = Modifier.size(18.dp))
+                }
+                Switch(
+                    checked = visible,
+                    enabled = !locked,
+                    onCheckedChange = { checked ->
+                        if (!locked) {
+                            val nextHidden = if (checked) style.hiddenPanels - panel else style.hiddenPanels + panel
+                            onUpdateStyle { it.copy(hiddenPanels = nextHidden, layoutPreset = TimerLayoutPreset.CUSTOM) }
+                        }
+                    },
+                    modifier = Modifier.testTag("panel_vis_${panel.storageKey}"),
+                )
+            }
+            if (idx < order.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
     }
 }
 

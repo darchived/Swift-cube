@@ -1,12 +1,53 @@
 # SWIFT CUBE — Project Status
 
-**Current version:** `SWIFT CUBE V1-AP-0.6 Testing` (Phase 6 — Training & Performance Lab)  
-**Gradle values:** `versionCode = 8` · `versionName = "1.0-ap-0.6-testing"` (monotonic bump from Phase 5 `versionCode = 7`)  
+**Current version:** `SWIFT CUBE V1-AP-0.6.2 Testing` (Phase 6 Master Implementation: Customizable Outlined Timer Dashboard, Inspection Touch-Isolation Fix, External Timer BLE/HID & Method Book Scrambled-Start Fixes)  
+**Gradle values:** `versionCode = 10` · `versionName = "1.0-ap-0.6.2-testing"` (monotonic bump from `versionCode = 9`)  
 **Package ID (`applicationId`):** `com.stardevs.swiftcube` (Kotlin `namespace` remains `com.example`)  
 **Platform:** Native Android (Kotlin + Jetpack Compose + Material 3)  
-**Current phase:** Phase 6 — Training & Performance Lab (completed; awaiting owner review; Phase 7 Cloud/AI NOT started)
+**Current phase:** Phase 6 Master Implementation complete (Phase 7 Cloud/AI and Phase 8 Onboarding NOT started)
 
-## Critical Content Repair & CI/CD Resolution (Completed)
+## Completed in `V1-AP-0.6.2 Testing` (`versionCode = 10`)
+
+- **Timer Inspection Touch-Isolation Bug Fix (`TimerDisplayCanvas.kt`, `TimerScreen.kt`)**:
+  - Removed the outer `pointerInput(Unit)` wrapper around `TimerVisualPreviewSurface` that previously used `awaitFirstDown(requireUnconsumed = false)` and triggered 15s inspection when tapping unrelated controls.
+  - Strictly isolated inspection/timing gestures to `timer_touch_surface` wrapping only the timer digits pad (`requireUnconsumed = true`), with modal-open guards cancelling accidental holds and blocking press/key events. Verified via Compose UI tests in `Phase6MasterFeaturesTest`.
+- **Customizable Monochrome Outlined Timer Dashboard (`TimerSettings.kt`, `TimerPreset.kt`, `TimerDisplayCanvas.kt`, `TimerCustomizationScreen.kt`)**:
+  - Added layout presets (`CLASSIC`, `DETAILED_DASHBOARD`, `COMPACT`, `CUSTOM`), `TimerDashboardPanel` visibility toggles & reordering (`TIMER` locked visible), `panelCornerRadiusDp`, `panelSpacingDp`, `toolbarOutlined`, and real Room-backed Goals, Canvas Trend sparkline, and Distribution histogram panels.
+  - Added backward-compatible JSON serialization/deserialization persisted in DataStore.
+  - Responsive portrait, landscape, and tablet (`>= 560.dp`, `>= 840.dp`) layouts. (No PC/desktop build exists.)
+- **External Physical Timer Support (`com.example.externaltimer`)**:
+  - Added least-privilege BLE declarations in `AndroidManifest.xml` (`bluetooth_le` optional, `BLUETOOTH_SCAN` `neverForLocation`, `BLUETOOTH_CONNECT`, legacy `maxSdkVersion="30"`).
+  - Implemented `GanTimerPacketParser` (framed `0xFE` & compact state packets, `[min:u8, sec:u8, ms:u16le]`, malformed/truncated rejection), real `BluetoothLeScanner`/`BluetoothGatt` client (`ExternalTimerManager`), DataStore persistence (`swift_cube_external_timer`), `ExternalInputDebouncer`, Bluetooth/USB HID `KeyEvent` routing, live button test pad, safe disconnect handling preserving active solves & touchscreen fallback, and `ExternalTimerScreen` (`timer/external`).
+  - Honest compatibility disclosures: `GAN Smart Timer`/`Halo` & `StackmatLink` (BLE GATT implemented, physical hardware testing pending), `QiYi Smart Timer` (`LIMITED_UNVERIFIED`), direct TRRS Stackmat audio (`REQUIRES_ADAPTER`).
+- **Method Book Scrambled Starts & Step Navigation (`BeginnerCurriculum.kt`, `CfopCurriculum.kt`, `LessonTeachingGuide.kt`, `MethodBookLessonStagesUi.kt`)**:
+  - Fixed `beg_daisy_cross` & `beg_daisy_v1` to start scrambled (`z2 F2 R2 B2 L2 F' R B' L`) with matching 4-move lifting sequence (`L' B R' F`).
+  - Fixed `adv_cfop_01_cross` mismatch to `z2 D' L F2 R D` → `D' R' F2 L' D` matching 5 `demoSteps` and reaching `BOTTOM_CROSS_SOLVED`.
+  - Added `Skip to Demo` on Stage 1 (`UNDERSTAND`) and `Previous` on Stage 2 (`OBSERVE`); Stage 3 (`DEMONSTRATE`) retains Replay/Prev/Play/Next/Speed/Move Chips.
+- **Open-Source Research Updates (`/CAMERA_SOLVE_ARCHITECTURE.md`)**:
+  - Evaluated `qtzx06/nntimer` (no public repo found) and `Parth-fintech/Gesture-Recognition-for-Rubik-s-Cube` (MIT, Python desktop reference only) alongside `SohamJ2005/rubiks-cube-move-recognition`, `Yoshi-tech/ChromaCube`, and `google-ai-edge/mediapipe`, plus BLE timer protocol notes.
+- **Tests, 3D CPU Benchmark & Debug APK**:
+  - Bumped `app/build.gradle.kts`, `SwiftCubeFoundationTest.kt`, and `.github/workflows/android.yml` to `versionCode = 10` / `1.0-ap-0.6.2-testing` / `V1-AP-0.6.2 Testing`.
+  - `85/85` unit & Robolectric tests passing (`Phase6MasterFeaturesTest` 5/5; `SwiftCubePhase6Test` had 1 transient JIT flake on `Camera Orbit Drag (3×3)` in the batch run and passed 9/9 cleanly on rerun).
+  - Host-JVM `Cube3DRenderBenchmark` speedups (10 scenarios): Single Turn 3×3 (`0.048` → `0.015 ms/f`, **3.17x**), Consecutive 20× 3×3 (`0.056` → `0.037`, **1.51x**), Long Alg 5×5 (`0.162` → `0.045`, **3.59x**), Orbit Drag 3×3 (`0.039` → `0.012`, **3.39x**), Pinch Zoom 3×3 (`0.039` → `0.009`, **4.21x**), 2×2 (`0.019` → `0.010`, **1.86x**), 3×3 (`0.040` → `0.018`, **2.16x**), 4×4 (`0.076` → `0.027`, **2.76x**), 5×5 (`0.210` → `0.053`, **3.98x**), 6×6 (`0.238` → `0.073`, **3.25x**).
+  - Debug APK: `public/build-outputs/SWIFT-CUBE-V1-AP-0.6.2-Testing-debug.apk` (**25M**, SHA-256 `68235f1af6a4b54462a96a8b1e158dfea447aaf2d81cf9b1634f5b90f7fc3870`, debug-signed only).
+
+## Completed in `V1-AP-0.6.1 Testing` (`versionCode = 9`)
+
+- **Live Camera Solve Tracking & Analysis (`com.example.cameratimer`)**:
+  - Optional rear-camera solve mode (`ROUTE_TIMER_CAMERA`) accessible from the Timer top bar and Timer Menu sheet; manual timer untouched.
+  - **100% clean live `PreviewView`**: zero hand skeletons, dots, numbers, lines, debug rectangles, or confidence overlays over the camera preview.
+  - Zero-allocation `YUV_420_888` frame analyzer (`CubeFrameAnalyzer`, throttled ~12–15 Hz), offline `NativeOpticalHandMotionTracker` (optional MediaPipe `hand_landmarker.task` honestly checked via `MediaPipeAssetStatus`), 4-frame `TemporalStickerSmoother`, deterministic `PhysicalCubeMoveRecognizer` (face turns, rotations, holding, repositioning, hand motion, occlusion, shake, lighting, out-of-frame, `NeedsCorrection` recovery with Confirm/Correct/Skip), and `LiveSolveAnalyzer` backed strictly by `CubeGoalEvaluator` & `CrossSolverEngine`.
+  - Post-solve report sheet (`CameraPostSolveReportSheet`) saved metadata-only to DataStore (`swift_cube_camera_solves`) and Room (`SolveRepository`) — **zero raw video persisted**.
+  - Opt-in Privacy Notice dialog and Developer Diagnostics modal sheet.
+  - Open-source 3-repo evaluation, architecture, and APK signing conflict root-cause documented in `/CAMERA_SOLVE_ARCHITECTURE.md`.
+- **Phase 5 Complete Method Book 6-Stage Rebuild & Piece Focus Mode (`com.example.methodbook`, `com.example.playground`)**:
+  - Upgraded lesson progression to `1 Understand` → `2 Observe` → `3 Demonstrate` → `4 Guided` → `5 Challenge` → `6 Check` while keeping `LessonStage` DataStore keys 100% backward-compatible.
+  - Added **"Other cube pieces: Normal / Black"** selector backed by piece-identity `CubeFocusMask` inside both the real 3D renderer (`Cube3DRenderEngine`, `InteractiveCube3D`) and 2D net diagram.
+  - Replaced all 82 generic Hint 1 / Hint 2 placeholders with objective-specific, zero-spoiler guidance via `LessonTeachingGuide.effectiveProgressiveHints(variant)`.
+- **Version Bump & CI Signing Conflict Warning**:
+  - Bumped `app/build.gradle.kts` and `.github/workflows/android.yml` to `versionCode = 9` / `1.0-ap-0.6.1-testing` / `V1-AP-0.6.1 Testing`, and added an explicit `APK Update Signing Warning` in CI summaries when generating an ephemeral `debug.keystore`.
+
+## Critical Content Repair & CI/CD Resolution (Completed Earlier)
 
 - **Comprehensive Cubing Registry (`com.example.cubingdata`)**:
   - Full 57 OLLs (`VerifiedOllCatalog`) with verified 216/216 random-state probability orbit sum.
@@ -21,8 +62,8 @@
 - **CI/CD Pipeline Resolution (`.github/workflows/android.yml`)**:
   - Standardized all GitHub Actions to stable official `@v4` releases.
   - Added runner ephemeral debug keystore generation for clean checkouts.
-  - Replaced release-signing hard-fail gate with graceful inspection: when release secrets are absent, packages and uploads a verified debug testing APK (`SWIFT-CUBE-V1-AP-0.6-Testing-build-${RUN_NUM}-debug.apk`) with an informative step summary.
-- **Verification**: All 71 unit and Robolectric tests pass (`./gradlew :app:testDebugUnitTest`). Detailed audits documented in `/CONTENT_VALIDATION.md` and `/ALGORITHM_SOURCES.md`.
+  - Replaced release-signing hard-fail gate with graceful inspection: when release secrets are absent, packages and uploads a verified debug testing APK with an informative step summary.
+- **Verification**: All unit and Robolectric tests verified via `./gradlew :app:testDebugUnitTest` (including `CameraSolveTrackingTest` and expanded `ContentValidationTest`). Detailed audits documented in `/CONTENT_VALIDATION.md`, `/ALGORITHM_SOURCES.md`, and `/CAMERA_SOLVE_ARCHITECTURE.md`.
 
 ## Completed in Phase 6 (`V1-AP-0.6 Testing`, `versionCode = 8`)
 
@@ -69,7 +110,7 @@
 
 ## Known Limitations
 
-- **Version code monotonic rule**: `versionCode = 8` (`versionName = "1.0-ap-0.6-testing"`, `DISPLAY_VERSION = "V1-AP-0.6 Testing"`) because Phase 5 finished on `versionCode = 7`.
+- **Version code monotonic rule**: `versionCode = 10` (`versionName = "1.0-ap-0.6.2-testing"`, `DISPLAY_VERSION = "V1-AP-0.6.2 Testing"`), bumped monotonically from `versionCode = 9`.
 - **3D Benchmark scope**: `Cube3DRenderBenchmark` measures host-JVM CPU geometry/lighting/projection/sort pipeline preparation rather than physical device GPU rasterization.
 - **Foundation scope honesty**: Method Book Roux, ZZ, and Petrus tracks remain core-foundation tracks rather than complete full-case lookup tables.
 - **No `.git` / remote in container**: `NO_GIT` inside the build container prevents running remote GitHub Actions or creating GitHub Releases directly from here.

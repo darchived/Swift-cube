@@ -4,8 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +30,7 @@ import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -85,6 +84,10 @@ fun TimerScreen(
     onOpenThemeEditor: () -> Unit = {},
     onOpenAssistant: () -> Unit = {},
     onOpenPlayground: () -> Unit = {},
+    onOpenCameraTimer: (() -> Unit)? = null,
+    onOpenExternalTimer: (() -> Unit)? = null,
+    externalTimerStatusLabel: String? = null,
+    onExternalKeyEvent: ((android.view.KeyEvent) -> Boolean)? = null,
 ) {
     val style = uiState.settings.style
     val colors = resolveTimerColors(style)
@@ -100,6 +103,13 @@ fun TimerScreen(
     var showMenuSheet by remember { mutableStateOf(false) }
     var confirmDeleteLast by remember { mutableStateOf(false) }
     var confirmUndoLast by remember { mutableStateOf(false) }
+    val isModalOpen = showEventDialog || showSessionDialog || showMenuSheet || confirmDeleteLast || confirmUndoLast
+
+    LaunchedEffect(isModalOpen) {
+        if (isModalOpen && phase == TimerPhase.READY) {
+            viewModel.onTimerPressUp(cancelled = true)
+        }
+    }
 
     LaunchedEffect(uiState.settings.fullscreenMode) {
         onFullscreenChanged(uiState.settings.fullscreenMode)
@@ -141,6 +151,10 @@ fun TimerScreen(
             .focusRequester(focusRequester)
             .focusable()
             .onPreviewKeyEvent { keyEvent ->
+                if (isModalOpen) return@onPreviewKeyEvent false
+                if (onExternalKeyEvent != null && onExternalKeyEvent(keyEvent.nativeKeyEvent)) {
+                    return@onPreviewKeyEvent true
+                }
                 if (!uiState.settings.keyboardShortcutsEnabled) return@onPreviewKeyEvent false
                 when (keyEvent.key) {
                     Key.Spacebar -> {
@@ -186,6 +200,11 @@ fun TimerScreen(
         if (!isTimingOrHolding) {
             Surface(
                 color = colors.controlBar,
+                border = if (style.toolbarOutlined && style.borderWidthDp > 0.05f) {
+                    BorderStroke(style.borderWidthDp.dp, colors.border)
+                } else {
+                    null
+                },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -243,6 +262,19 @@ fun TimerScreen(
                         )
                     }
                     if (!uiState.settings.fullscreenMode) {
+                        if (onOpenCameraTimer != null) {
+                            IconButton(
+                                onClick = onOpenCameraTimer,
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("timer_camera_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Videocam,
+                                    contentDescription = "Open live camera solve mode",
+                                    tint = colors.icon,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
                         IconButton(onClick = { onOpenHistory(0) }, modifier = Modifier.heightIn(min = 48.dp).testTag("timer_history_button")) {
                             Icon(Icons.Outlined.History, contentDescription = "Solve history", tint = colors.icon, modifier = Modifier.size(20.dp))
                         }
@@ -304,29 +336,11 @@ fun TimerScreen(
             }
         }
 
-        // Main touch surface with raw down/up/cancel precision
+        // Main display surface — touch detection is isolated strictly to timer_touch_surface inside TimerVisualPreviewSurface
         Box(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
-                .testTag("timer_touch_surface")
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
-                        viewModel.onTimerPressDown()
-                        var cancelled = false
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            if (event.changes.all { !it.pressed }) {
-                                break
-                            }
-                            if (event.changes.any { it.isConsumed }) {
-                                cancelled = true
-                            }
-                        }
-                        viewModel.onTimerPressUp(cancelled = cancelled)
-                    }
-                },
+                .fillMaxWidth(),
         ) {
             TimerVisualPreviewSurface(
                 style = style,
@@ -340,8 +354,22 @@ fun TimerScreen(
                 isMiniPreview = false,
                 activeEvent = uiState.activeEvent,
                 isTimingOrHolding = isTimingOrHolding,
+                inspectionEnabled = uiState.settings.inspectionEnabled,
+                externalTimerStatusLabel = externalTimerStatusLabel,
                 onPreviewModeChanged = { newMode ->
                     viewModel.updateStyle { it.copy(scramblePreviewMode = newMode.storageKey) }
+                },
+                onTimerPressDown = {
+                    if (!isModalOpen) {
+                        viewModel.onTimerPressDown()
+                    }
+                },
+                onTimerPressUp = { cancelled ->
+                    if (!isModalOpen) {
+                        viewModel.onTimerPressUp(cancelled = cancelled)
+                    } else {
+                        viewModel.onTimerPressUp(cancelled = true)
+                    }
                 },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -559,6 +587,9 @@ fun TimerScreen(
             onOpenTimerSettings = onOpenSettings,
             onOpenAssistant = onOpenAssistant,
             onOpenPlayground = onOpenPlayground,
+            onOpenCameraTimer = onOpenCameraTimer,
+            onOpenExternalTimer = onOpenExternalTimer,
+            externalTimerStatusLabel = externalTimerStatusLabel,
             onToggleFullscreen = {
                 viewModel.updateSettings { it.copy(fullscreenMode = !it.fullscreenMode) }
             },

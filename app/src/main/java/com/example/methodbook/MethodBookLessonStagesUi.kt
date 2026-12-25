@@ -42,12 +42,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.playground.CubeFocusKind
+import com.example.playground.UnrelatedPiecesMode
 import com.example.ui.components.HairlinePanel
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.SwiftCubeSpacing
@@ -59,6 +62,209 @@ internal fun StageAWatchContent(
     uiState: MethodBookUiState,
     viewModel: MethodBookViewModel,
 ) {
+    val understand = remember(lesson.id) { LessonTeachingGuide.buildUnderstandCard(lesson) }
+    val observe = remember(lesson.id) { LessonTeachingGuide.buildObserveReport(lesson) }
+    val focusKind = remember(lesson.id) { LessonTeachingGuide.focusKindFor(lesson) }
+
+    when (uiState.teachingSubStage) {
+        TeachingSubStage.UNDERSTAND -> {
+            Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md)) {
+                HairlinePanel {
+                    Column(
+                        modifier = Modifier.padding(SwiftCubeSpacing.Base),
+                        verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                    ) {
+                        Text(
+                            text = "STAGE 1 OF 6 · UNDERSTAND",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        UnderstandRow("What it is", understand.whatItIs)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        UnderstandRow("Why it matters", understand.whyItMatters)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        UnderstandRow("Goal", understand.goal)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        UnderstandRow("Key pieces", understand.keyPieces)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        UnderstandRow("How to spot them", understand.howToSpotThem)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        UnderstandRow("Completed look", understand.completedLook)
+                    }
+                }
+                if (focusKind != CubeFocusKind.NONE) {
+                    HairlinePanel {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(SwiftCubeSpacing.Base),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = "FOCUS VIEW TIP",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = if (uiState.unrelatedPiecesMode == UnrelatedPiecesMode.BLACK) {
+                                        "Unrelated stickers are dimmed black so target pieces stand out."
+                                    } else {
+                                        "Try setting 'Other cube pieces' to Black to spotlight this step."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = viewModel::toggleUnrelatedPiecesMode,
+                                modifier = Modifier
+                                    .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                                    .testTag("lesson_understand_focus_toggle"),
+                            ) {
+                                Text(if (uiState.unrelatedPiecesMode == UnrelatedPiecesMode.BLACK) "Normal" else "Black")
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                ) {
+                    TextButton(
+                        onClick = { viewModel.selectTeachingSubStage(TeachingSubStage.DEMONSTRATE) },
+                        modifier = Modifier
+                            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                            .testTag("lesson_skip_to_demo"),
+                    ) {
+                        Text("Skip to Demo")
+                    }
+                    Button(
+                        onClick = { viewModel.selectTeachingSubStage(TeachingSubStage.OBSERVE) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                            .testTag("lesson_to_observe"),
+                    ) {
+                        Text("Next: Observe Cube")
+                    }
+                }
+            }
+        }
+        TeachingSubStage.OBSERVE -> {
+            Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md)) {
+                HairlinePanel {
+                    Column(
+                        modifier = Modifier.padding(SwiftCubeSpacing.Base),
+                        verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "STAGE 2 OF 6 · OBSERVE STARTING CUBE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = if (observe.isStartingStateValid) "VALID STATE" else "INVALID",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (observe.isStartingStateValid) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        Text(
+                            text = observe.pedagogicalNote,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Setup: ${observe.startingNotation}",
+                            style = MonoMetricStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Text(
+                            text = "What must change (${observe.statusLineAtStart}):",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        observe.checksAtStart.forEach { (label, ok) ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                            ) {
+                                Icon(
+                                    imageVector = if (ok) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                                    contentDescription = null,
+                                    tint = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        UnderstandRow("Target look", observe.targetDescription)
+                        UnderstandRow("Watch closely", observe.piecesToWatch)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                ) {
+                    BeforeAfterMode.entries.filter { it != BeforeAfterMode.PLAYBACK }.forEach { mode ->
+                        val selected = uiState.beforeAfterMode == mode
+                        Surface(
+                            onClick = { viewModel.setBeforeAfterMode(mode) },
+                            shape = MaterialTheme.shapes.small,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                                .testTag("lesson_observe_${mode.name.lowercase()}"),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = if (mode == BeforeAfterMode.BEFORE) "Starting State" else "Goal Preview",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                ) {
+                    OutlinedButton(
+                        onClick = { viewModel.selectTeachingSubStage(TeachingSubStage.UNDERSTAND) },
+                        modifier = Modifier
+                            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                            .testTag("lesson_back_to_understand"),
+                    ) {
+                        Text("Previous")
+                    }
+                    Button(
+                        onClick = { viewModel.selectTeachingSubStage(TeachingSubStage.DEMONSTRATE) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                            .testTag("lesson_to_demo"),
+                    ) {
+                        Text("Next: Step-by-Step Demo")
+                    }
+                }
+            }
+        }
+        TeachingSubStage.DEMONSTRATE -> {
     Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md)) {
         // Concept overview
         HairlinePanel {
@@ -67,7 +273,7 @@ internal fun StageAWatchContent(
                 verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
             ) {
                 Text(
-                    text = "CORE CONCEPT",
+                    text = "STAGE 3 OF 6 · DEMONSTRATE STEP BY STEP",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -252,32 +458,27 @@ internal fun StageAWatchContent(
             }
         }
 
-        // Why this move works (selected step deep breakdown)
+        // Structured step breakdown: Situation -> Goal -> Move -> What Changed -> Verify -> Next
         uiState.activeDemoStep?.let { step ->
+            val currentIdx = uiState.demoStepIndex.coerceAtMost(lesson.demoSteps.lastIndex)
+            val nextMove = lesson.demoSteps.getOrNull(currentIdx + 1)?.moveToken
             HairlinePanel {
                 Column(
                     modifier = Modifier.padding(SwiftCubeSpacing.Base),
                     verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
                 ) {
                     Text(
-                        text = "STEP ${uiState.demoStepIndex.coerceAtMost(lesson.demoSteps.lastIndex) + 1} · MOVE ${step.moveToken}",
+                        text = "STEP ${currentIdx + 1} OF ${lesson.demoSteps.size} · MOVE ${step.moveToken}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text(
-                        text = step.purposeNote,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "What moves: ${step.piecesChangedNote}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "Watch for: ${step.observePrompt}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
+                    UnderstandRow("Situation & Goal", step.purposeNote)
+                    UnderstandRow("Move", "${step.moveToken} — watch the highlighted face turn on the 3D cube.")
+                    UnderstandRow("What changed", step.piecesChangedNote)
+                    UnderstandRow("Verify", step.observePrompt)
+                    UnderstandRow(
+                        "Next step",
+                        if (nextMove != null) "Proceed to step ${currentIdx + 2}: $nextMove" else "Demo complete — continue to Guided Practice (Stage 4).",
                     )
                 }
             }
@@ -327,8 +528,26 @@ internal fun StageAWatchContent(
                 .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
                 .testTag("lesson_proceed_stage_b"),
         ) {
-            Text("Continue to Guided Practice (Stage B)")
+            Text("Continue to Guided Practice (Stage 4)")
         }
+    }
+        }
+    }
+}
+
+@Composable
+private fun UnderstandRow(label: String, body: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = label.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 
@@ -402,7 +621,7 @@ internal fun StageBGuidedContent(
                         Text(if (uiState.guidedHintVisible) "Hide Hint" else "Optional Hint")
                     }
                     OutlinedButton(
-                        onClick = { viewModel.selectLessonStage(LessonStage.STAGE_A_WATCH) },
+                        onClick = { viewModel.selectTeachingSubStage(TeachingSubStage.DEMONSTRATE) },
                         modifier = Modifier
                             .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
                             .testTag("lesson_guided_replay_demo"),
@@ -459,7 +678,7 @@ internal fun StageBGuidedContent(
                     .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
                     .testTag("lesson_proceed_stage_c"),
             ) {
-                Text("Proceed to Independent Challenge (Stage C)")
+                Text("Proceed to Independent Challenge (Stage 5)")
             }
         }
     }
@@ -624,7 +843,8 @@ internal fun StageCChallengeContent(
                             .padding(SwiftCubeSpacing.Md),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        variant.progressiveHints.take(uiState.challengeHintTier).forEachIndexed { i, hint ->
+                        val hints = LessonTeachingGuide.effectiveProgressiveHints(variant)
+                        hints.take(uiState.challengeHintTier).forEachIndexed { i, hint ->
                             Text(
                                 text = "Hint ${i + 1}: $hint",
                                 style = MaterialTheme.typography.bodySmall,
@@ -696,7 +916,7 @@ internal fun StageCChallengeContent(
                             .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
                             .testTag("lesson_proceed_stage_d"),
                     ) {
-                        Text("Proceed to Understanding Check (Stage D)")
+                        Text("Proceed to Understanding Check (Stage 6)")
                     }
                 }
             }

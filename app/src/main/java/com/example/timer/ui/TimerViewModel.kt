@@ -219,6 +219,36 @@ class TimerViewModel(
         timerEngine.onLifecyclePause()
     }
 
+    fun handleExternalSignal(signal: com.example.externaltimer.ExternalTimerSignal) {
+        when (signal) {
+            com.example.externaltimer.ExternalTimerSignal.PressDown -> onTimerPressDown()
+            com.example.externaltimer.ExternalTimerSignal.PressUp -> onTimerPressUp()
+            com.example.externaltimer.ExternalTimerSignal.ToggleInspect -> {
+                if (timerEngine.snapshot.value.phase == TimerPhase.IDLE && _uiState.value.settings.inspectionEnabled) {
+                    onTimerPressDown()
+                    onTimerPressUp()
+                } else if (timerEngine.snapshot.value.phase == TimerPhase.INSPECTION) {
+                    cancelActiveTimer()
+                }
+            }
+            com.example.externaltimer.ExternalTimerSignal.ResetOrCancel -> cancelActiveTimer()
+            is com.example.externaltimer.ExternalTimerSignal.RemoteStart -> timerEngine.startRemoteRun()
+            is com.example.externaltimer.ExternalTimerSignal.RemoteStop -> {
+                val completed = timerEngine.stopRemoteRun(signal.reportedTimeMs)
+                if (completed != null) {
+                    if (_uiState.value.settings.soundEffectsEnabled) {
+                        playBeep(ToneGenerator.TONE_PROP_ACK, 120)
+                    }
+                    saveCompletedSolve(completed.rawTimeMs, completed.penalty, completed.scramble, completed.eventId)
+                }
+            }
+            is com.example.externaltimer.ExternalTimerSignal.RemoteDisconnected -> {
+                // Never cancel or wipe an active solve on hardware disconnect — touchscreen remains active!
+                showBanner(signal.message)
+            }
+        }
+    }
+
     private fun saveCompletedSolve(
         rawTimeMs: Long,
         penalty: SolvePenalty,

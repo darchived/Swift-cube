@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.example.assistant.AssistantViewModel
 import com.example.auth.AppFlowState
+import com.example.cameratimer.CameraTimerViewModel
+import com.example.externaltimer.ExternalTimerViewModel
 import com.example.methodbook.MethodBookViewModel
 import com.example.personalization.ThemeViewModel
 import com.example.playground.PlaygroundViewModel
@@ -41,6 +43,8 @@ fun SwiftCubeRootRouter(
     solverViewModel: SolverViewModel? = null,
     methodBookViewModel: MethodBookViewModel? = null,
     trainingViewModel: TrainingViewModel? = null,
+    cameraTimerViewModel: CameraTimerViewModel? = null,
+    externalTimerViewModel: ExternalTimerViewModel? = null,
 ) {
     when (val flow = uiState.flowState) {
         AppFlowState.Loading -> {
@@ -162,6 +166,8 @@ fun SwiftCubeRootRouter(
                 solverViewModel = solverViewModel,
                 methodBookViewModel = methodBookViewModel,
                 trainingViewModel = trainingViewModel,
+                cameraTimerViewModel = cameraTimerViewModel,
+                externalTimerViewModel = externalTimerViewModel,
                 onSelectThemeMode = viewModel::setThemeMode,
                 onSelectPreferredEvent = viewModel::setPreferredEvent,
                 onSelectPreferredMethod = viewModel::setPreferredMethod,

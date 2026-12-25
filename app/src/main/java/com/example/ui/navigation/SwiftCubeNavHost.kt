@@ -60,7 +60,13 @@ import com.example.assistant.AssistantContextSnapshot
 import com.example.assistant.AssistantScreen
 import com.example.assistant.AssistantUiState
 import com.example.assistant.AssistantViewModel
+import com.example.cameratimer.CameraTimerScreen
+import com.example.cameratimer.CameraTimerUiState
+import com.example.cameratimer.CameraTimerViewModel
 import com.example.core.AppVersion
+import com.example.externaltimer.ExternalTimerScreen
+import com.example.externaltimer.ExternalTimerUiState
+import com.example.externaltimer.ExternalTimerViewModel
 import com.example.methodbook.LessonStage
 import com.example.methodbook.MasteryStatus
 import com.example.methodbook.MethodBookCatalog
@@ -168,6 +174,8 @@ fun SwiftCubeAppShell(
     solverViewModel: SolverViewModel? = null,
     methodBookViewModel: MethodBookViewModel? = null,
     trainingViewModel: TrainingViewModel? = null,
+    cameraTimerViewModel: CameraTimerViewModel? = null,
+    externalTimerViewModel: ExternalTimerViewModel? = null,
     navController: NavHostController = rememberNavController(),
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -181,11 +189,15 @@ fun SwiftCubeAppShell(
     val solverUiState: SolverUiState? = solverViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val methodBookUiState: MethodBookUiState? = methodBookViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val trainingUiState: TrainingUiState? = trainingViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+    val cameraTimerUiState: CameraTimerUiState? = cameraTimerViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+    val externalTimerUiState: ExternalTimerUiState? = externalTimerViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val hideChrome = (timerFullscreen && currentRoute == PlatformModules.ROUTE_TIMER) ||
         currentRoute == PlatformModules.ROUTE_TIMER_CUSTOMIZE ||
         currentRoute == PlatformModules.ROUTE_TIMER_HISTORY ||
         currentRoute == PlatformModules.ROUTE_TIMER_STATS ||
         currentRoute == PlatformModules.ROUTE_TIMER_SETTINGS ||
+        currentRoute == PlatformModules.ROUTE_TIMER_CAMERA ||
+        currentRoute == PlatformModules.ROUTE_TIMER_EXTERNAL ||
         currentRoute == PlatformModules.ROUTE_THEME_EDITOR ||
         currentRoute == PlatformModules.ROUTE_ASSISTANT ||
         currentRoute == PlatformModules.ROUTE_PLAYGROUND ||
@@ -273,6 +285,10 @@ fun SwiftCubeAppShell(
                     methodBookViewModel = methodBookViewModel,
                     trainingUiState = trainingUiState,
                     trainingViewModel = trainingViewModel,
+                    cameraTimerUiState = cameraTimerUiState,
+                    cameraTimerViewModel = cameraTimerViewModel,
+                    externalTimerUiState = externalTimerUiState,
+                    externalTimerViewModel = externalTimerViewModel,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectPreferredEvent = onSelectPreferredEvent,
                     onSelectPreferredMethod = onSelectPreferredMethod,
@@ -353,6 +369,10 @@ fun SwiftCubeAppShell(
                     methodBookViewModel = methodBookViewModel,
                     trainingUiState = trainingUiState,
                     trainingViewModel = trainingViewModel,
+                    cameraTimerUiState = cameraTimerUiState,
+                    cameraTimerViewModel = cameraTimerViewModel,
+                    externalTimerUiState = externalTimerUiState,
+                    externalTimerViewModel = externalTimerViewModel,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectPreferredEvent = onSelectPreferredEvent,
                     onSelectPreferredMethod = onSelectPreferredMethod,
@@ -388,6 +408,10 @@ private fun SwiftCubeNavHost(
     methodBookViewModel: MethodBookViewModel?,
     trainingUiState: TrainingUiState?,
     trainingViewModel: TrainingViewModel?,
+    cameraTimerUiState: CameraTimerUiState?,
+    cameraTimerViewModel: CameraTimerViewModel?,
+    externalTimerUiState: ExternalTimerUiState?,
+    externalTimerViewModel: ExternalTimerViewModel?,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectPreferredEvent: (String) -> Unit,
     onSelectPreferredMethod: (String) -> Unit,
@@ -435,6 +459,16 @@ private fun SwiftCubeNavHost(
                     onOpenThemeEditor = { navController.navigate(PlatformModules.ROUTE_THEME_EDITOR) },
                     onOpenAssistant = { navController.navigate(PlatformModules.ROUTE_ASSISTANT) },
                     onOpenPlayground = { navController.navigate(PlatformModules.ROUTE_PLAYGROUND) },
+                    onOpenCameraTimer = if (cameraTimerViewModel != null) {
+                        { navController.navigate(PlatformModules.ROUTE_TIMER_CAMERA) }
+                    } else null,
+                    onOpenExternalTimer = if (externalTimerViewModel != null) {
+                        { navController.navigate(PlatformModules.ROUTE_TIMER_EXTERNAL) }
+                    } else null,
+                    externalTimerStatusLabel = externalTimerUiState?.shortBadge,
+                    onExternalKeyEvent = if (externalTimerViewModel != null) {
+                        { event -> externalTimerViewModel.handleHidKeyEvent(event) }
+                    } else null,
                     onFullscreenChanged = onFullscreenChanged,
                 )
             } else {
@@ -503,6 +537,31 @@ private fun SwiftCubeNavHost(
                     onClearExportedBackup = timerViewModel::clearExportedBackup,
                     onImportBackup = timerViewModel::importBackup,
                     onClearImportSummary = timerViewModel::clearImportSummary,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
+        composable(PlatformModules.ROUTE_TIMER_CAMERA) {
+            if (cameraTimerViewModel != null && cameraTimerUiState != null) {
+                val active3x3Scramble = if (timerUiState?.activeEvent?.id == "333") {
+                    timerUiState.currentScramble
+                } else {
+                    ""
+                }
+                CameraTimerScreen(
+                    uiState = cameraTimerUiState,
+                    viewModel = cameraTimerViewModel,
+                    initialScramble = active3x3Scramble,
+                    appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
+        composable(PlatformModules.ROUTE_TIMER_EXTERNAL) {
+            if (externalTimerViewModel != null && externalTimerUiState != null) {
+                ExternalTimerScreen(
+                    uiState = externalTimerUiState,
+                    viewModel = externalTimerViewModel,
                     onBack = { navController.popBackStack() },
                 )
             }

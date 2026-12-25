@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.assistant.AssistantViewModel
+import com.example.cameratimer.CameraTimerViewModel
+import com.example.externaltimer.ExternalTimerViewModel
 import com.example.methodbook.MethodBookViewModel
 import com.example.personalization.AppBackgroundHost
 import com.example.personalization.ThemeViewModel
@@ -84,6 +86,23 @@ class MainActivity : ComponentActivity() {
                     scrambleService = container.scrambleService,
                 ),
             )
+            val cameraTimerViewModel: CameraTimerViewModel = viewModel(
+                factory = CameraTimerViewModel.Factory(
+                    cameraSolveRepository = container.cameraSolveRepository,
+                    solveRepository = container.solveRepository,
+                ),
+            )
+            val externalTimerViewModel: ExternalTimerViewModel = viewModel(
+                factory = ExternalTimerViewModel.Factory(
+                    manager = container.externalTimerManager,
+                    repository = container.externalTimerRepository,
+                ),
+            )
+            androidx.compose.runtime.LaunchedEffect(externalTimerViewModel, timerViewModel) {
+                externalTimerViewModel.signals.collect { signal ->
+                    timerViewModel.handleExternalSignal(signal)
+                }
+            }
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val themeState by themeViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -109,6 +128,8 @@ class MainActivity : ComponentActivity() {
                         solverViewModel = solverViewModel,
                         methodBookViewModel = methodBookViewModel,
                         trainingViewModel = trainingViewModel,
+                        cameraTimerViewModel = cameraTimerViewModel,
+                        externalTimerViewModel = externalTimerViewModel,
                     )
                 }
             }

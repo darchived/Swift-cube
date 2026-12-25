@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -43,9 +45,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.playground.CubeAppearanceConfig
+import com.example.playground.CubeFocusKind
 import com.example.playground.CubeInteractionMode
 import com.example.playground.InteractiveCube3D
 import com.example.playground.StyledCubeDiagram2D
+import com.example.playground.UnrelatedPiecesMode
 import com.example.timer.cube.CubeState
 import com.example.ui.theme.SwiftCubeSpacing
 
@@ -142,9 +146,11 @@ internal fun MethodBookLessonWorkspace(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-        // 4-Stage Stepper Bar
+        // 6-Stage Teaching Progression Bar (backward-compatible with saved 4-stage LessonStage progress)
         LessonStageStrip(
             selectedStage = uiState.activeStage,
+            selectedSubStage = uiState.teachingSubStage,
+            onSelectSubStage = viewModel::selectTeachingSubStage,
             onSelectStage = viewModel::selectLessonStage,
         )
 
@@ -244,58 +250,98 @@ private fun StageBodySwitcher(
 @Composable
 private fun LessonStageStrip(
     selectedStage: LessonStage,
+    selectedSubStage: TeachingSubStage,
+    onSelectSubStage: (TeachingSubStage) -> Unit,
     onSelectStage: (LessonStage) -> Unit,
 ) {
     Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .background(MaterialTheme.colorScheme.surface),
         ) {
-            LessonStage.entries.forEach { stage ->
-                val selected = stage == selectedStage
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
-                        .testTag("lesson_stage_${stage.index}"),
-                ) {
-                    Surface(
-                        onClick = { onSelectStage(stage) },
-                        color = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = SwiftCubeSpacing.MinTouchTarget),
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                        ) {
-                            Text(
-                                text = stage.code,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                            Text(
-                                text = stage.title.substringBefore(" "),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface),
-                    )
-                }
+            TeachingSubStage.entries.forEach { sub ->
+                val selected = selectedStage == LessonStage.STAGE_A_WATCH && selectedSubStage == sub
+                StageTabItem(
+                    stepNumber = "${sub.number}",
+                    label = sub.label,
+                    selected = selected,
+                    tag = "lesson_substage_${sub.name.lowercase()}",
+                    onClick = { onSelectSubStage(sub) },
+                )
             }
+            StageTabItem(
+                stepNumber = "4",
+                label = "Guided",
+                selected = selectedStage == LessonStage.STAGE_B_GUIDED,
+                tag = "lesson_stage_1",
+                onClick = { onSelectStage(LessonStage.STAGE_B_GUIDED) },
+            )
+            StageTabItem(
+                stepNumber = "5",
+                label = "Challenge",
+                selected = selectedStage == LessonStage.STAGE_C_CHALLENGE,
+                tag = "lesson_stage_2",
+                onClick = { onSelectStage(LessonStage.STAGE_C_CHALLENGE) },
+            )
+            StageTabItem(
+                stepNumber = "6",
+                label = "Check",
+                selected = selectedStage == LessonStage.STAGE_D_CHECK,
+                tag = "lesson_stage_3",
+                onClick = { onSelectStage(LessonStage.STAGE_D_CHECK) },
+            )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@Composable
+private fun StageTabItem(
+    stepNumber: String,
+    label: String,
+    selected: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .widthIn(min = 76.dp)
+            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+            .testTag(tag),
+    ) {
+        Surface(
+            onClick = onClick,
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier
+                .heightIn(min = SwiftCubeSpacing.MinTouchTarget),
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(horizontal = 10.dp),
+            ) {
+                Text(
+                    text = stepNumber,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface),
+        )
     }
 }
 
@@ -386,8 +432,9 @@ internal fun LessonCubeViewport(
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        val focusKind = uiState.activeLesson?.let { LessonTeachingGuide.focusKindFor(it) } ?: CubeFocusKind.NONE
         val lessonGuideMove = when (uiState.activeStage) {
-            LessonStage.STAGE_A_WATCH -> if (uiState.beforeAfterMode == BeforeAfterMode.PLAYBACK) {
+            LessonStage.STAGE_A_WATCH -> if (uiState.teachingSubStage == TeachingSubStage.DEMONSTRATE && uiState.beforeAfterMode == BeforeAfterMode.PLAYBACK) {
                 uiState.demoMoves.getOrNull(uiState.demoStepIndex)
             } else null
             LessonStage.STAGE_B_GUIDED -> if (!uiState.guidedCompletedThisRun && uiState.guidedWrongMovePendingUndo == null) {
@@ -401,6 +448,8 @@ internal fun LessonCubeViewport(
                     cubeState = cubeState,
                     appearance = appearance,
                     highlightedFace = uiState.highlightedFace,
+                    unrelatedPiecesMode = uiState.unrelatedPiecesMode,
+                    focusKind = focusKind,
                 )
             } else {
                 InteractiveCube3D(
@@ -413,6 +462,8 @@ internal fun LessonCubeViewport(
                     highlightedFace = uiState.highlightedFace,
                     showFaceLabels = uiState.showFaceLabels,
                     guideMove = lessonGuideMove,
+                    unrelatedPiecesMode = uiState.unrelatedPiecesMode,
+                    focusKind = focusKind,
                     onGestureMove = if (interactiveTurnAllowed) { move ->
                         when (uiState.activeStage) {
                             LessonStage.STAGE_B_GUIDED -> viewModel.performGuidedParsedMove(move)
@@ -421,6 +472,45 @@ internal fun LessonCubeViewport(
                         }
                     } else null,
                 )
+            }
+        }
+        if (focusKind != CubeFocusKind.NONE) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "Other cube pieces",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    UnrelatedPiecesMode.entries.forEach { mode ->
+                        val active = uiState.unrelatedPiecesMode == mode
+                        Surface(
+                            onClick = { viewModel.setUnrelatedPiecesMode(mode) },
+                            shape = MaterialTheme.shapes.small,
+                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                                .testTag("lesson_focus_${mode.name.lowercase()}"),
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                                Text(
+                                    text = mode.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

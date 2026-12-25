@@ -8,6 +8,7 @@ import com.example.playground.ActiveTurnAnimation
 import com.example.playground.CameraState
 import com.example.playground.CubeAppearanceConfig
 import com.example.playground.CubeInteractionMode
+import com.example.playground.UnrelatedPiecesMode
 import com.example.timer.cube.CubeFace
 import com.example.timer.cube.CubeState
 import com.example.timer.cube.MoveParseResult
@@ -52,7 +53,9 @@ data class MethodBookUiState(
     // Active lesson workspace (null when browsing library)
     val activeLesson: LessonSpec? = null,
     val activeStage: LessonStage = LessonStage.STAGE_A_WATCH,
-    // Stage A — Watch & Understand
+    val teachingSubStage: TeachingSubStage = TeachingSubStage.UNDERSTAND,
+    val unrelatedPiecesMode: UnrelatedPiecesMode = UnrelatedPiecesMode.NORMAL,
+    // Stage A — Watch & Understand (sub-stages 1 Understand, 2 Observe, 3 Demonstrate)
     val demoMoves: List<ParsedCubeMove> = emptyList(),
     val demoStepIndex: Int = 0,
     val demoPlaying: Boolean = false,
@@ -241,6 +244,21 @@ class MethodBookViewModel(
         _uiState.update { it.copy(showFaceLabels = !it.showFaceLabels) }
     }
 
+    fun setUnrelatedPiecesMode(mode: UnrelatedPiecesMode) {
+        _uiState.update { it.copy(unrelatedPiecesMode = mode) }
+    }
+
+    fun toggleUnrelatedPiecesMode() {
+        _uiState.update { cur ->
+            val next = if (cur.unrelatedPiecesMode == UnrelatedPiecesMode.NORMAL) {
+                UnrelatedPiecesMode.BLACK
+            } else {
+                UnrelatedPiecesMode.NORMAL
+            }
+            cur.copy(unrelatedPiecesMode = next)
+        }
+    }
+
     fun openFilteredAlgorithms(
         methodId: LearningMethodId?,
         stageTag: String?,
@@ -315,6 +333,7 @@ class MethodBookViewModel(
                 selectedSubTrack = lesson.subTrack,
                 activeLesson = lesson,
                 activeStage = startStage,
+                teachingSubStage = TeachingSubStage.UNDERSTAND,
                 demoMoves = moves,
                 demoStepIndex = 0,
                 demoPlaying = false,
@@ -372,6 +391,28 @@ class MethodBookViewModel(
             )
         }
         recordStageVisit(lesson.id, stage)
+    }
+
+    fun selectTeachingSubStage(subStage: TeachingSubStage) {
+        val lesson = _uiState.value.activeLesson ?: return
+        stopAllPlayback()
+        _uiState.update { state ->
+            state.copy(
+                activeStage = LessonStage.STAGE_A_WATCH,
+                teachingSubStage = subStage,
+                beforeAfterMode = when (subStage) {
+                    TeachingSubStage.OBSERVE -> BeforeAfterMode.BEFORE
+                    TeachingSubStage.UNDERSTAND -> BeforeAfterMode.BEFORE
+                    TeachingSubStage.DEMONSTRATE -> BeforeAfterMode.PLAYBACK
+                },
+                highlightedFace = if (subStage == TeachingSubStage.DEMONSTRATE && state.demoStepIndex < state.demoMoves.size) {
+                    faceForMove(state.demoMoves[state.demoStepIndex])
+                } else {
+                    null
+                },
+            )
+        }
+        recordStageVisit(lesson.id, LessonStage.STAGE_A_WATCH)
     }
 
     fun toggleSavedLesson(lessonId: String) {

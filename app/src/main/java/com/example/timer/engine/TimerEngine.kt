@@ -357,6 +357,58 @@ class TimerEngine(
     }
 
     /**
+     * Triggered by an external BLE hardware timer (e.g., GAN Smart Timer / StackmatLink)
+     * when the physical pads report RUNNING.
+     */
+    fun startRemoteRun() {
+        val current = _snapshot.value
+        if (current.phase == TimerPhase.RUNNING) return
+        val now = timeSource.elapsedNanos()
+        isPointerDown = false
+        runStartNanos = now
+        _snapshot.value = current.copy(
+            phase = TimerPhase.RUNNING,
+            elapsedMs = 0L,
+            elapsedNanos = 0L,
+            holdProgress = 0f,
+            isHoldSatisfied = false,
+            inspectionWarningLevel = 0,
+            inspectionPenalty = pendingInspectionPenalty,
+        )
+    }
+
+    /**
+     * Triggered by an external BLE hardware timer when the physical pads report STOPPED.
+     * Prefers the hardware-reported [reportedTimeMs] when valid, falling back to monotonic elapsed time.
+     */
+    fun stopRemoteRun(reportedTimeMs: Long?): CompletedSolveEvent? {
+        val now = timeSource.elapsedNanos()
+        val current = _snapshot.value
+        val fallbackMs = if (current.phase == TimerPhase.RUNNING) maxOf(0L, (now - runStartNanos) / 1_000_000L) else 0L
+        val finalMs = reportedTimeMs?.takeIf { it > 0L } ?: fallbackMs
+        if (finalMs <= 0L) return null
+        val penalty = pendingInspectionPenalty
+        isPointerDown = false
+        lastStopNanos = now
+        _snapshot.value = current.copy(
+            phase = TimerPhase.STOPPED,
+            elapsedMs = finalMs,
+            elapsedNanos = finalMs * 1_000_000L,
+            holdProgress = 0f,
+            isHoldSatisfied = false,
+            lastCompletedRawMs = finalMs,
+            lastCompletedPenalty = penalty,
+        )
+        return CompletedSolveEvent(
+            rawTimeMs = finalMs,
+            rawTimeNanos = finalMs * 1_000_000L,
+            penalty = penalty,
+            scramble = current.activeScramble,
+            eventId = current.activeEventId,
+        )
+    }
+
+    /**
      * Explicit lifecycle safety: if a user leaves the app while holding READY, revert safely;
      * if RUNNING, keep runStartNanos intact so returning resumes true monotonic elapsed time!
      */

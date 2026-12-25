@@ -87,6 +87,8 @@ fun InteractiveCube3D(
     highlightedFace: CubeFace? = null,
     showFaceLabels: Boolean = false,
     guideMove: ParsedCubeMove? = null,
+    unrelatedPiecesMode: UnrelatedPiecesMode = UnrelatedPiecesMode.NORMAL,
+    focusKind: CubeFocusKind = CubeFocusKind.NONE,
     onGestureMove: ((ParsedCubeMove) -> Unit)? = null,
 ) {
     // Local vsync-driven Animatable eliminates ViewModel 16ms StateFlow frame-loop recompositions.
@@ -311,6 +313,14 @@ fun InteractiveCube3D(
             )
         }
 
+        val activeStateForMask = if (activeAnimation != null && activeAnimation.durationMs > 0L) activeAnimation.baseState else cubeState
+        val focusMask = remember(activeStateForMask, unrelatedPiecesMode, focusKind) {
+            CubeFocusMask.computeVisibleMask(activeStateForMask, unrelatedPiecesMode, focusKind)
+        }
+        val focusMaskCurrent = remember(cubeState, unrelatedPiecesMode, focusKind) {
+            CubeFocusMask.computeVisibleMask(cubeState, unrelatedPiecesMode, focusKind)
+        }
+
         Canvas(modifier = Modifier.fillMaxSize()) {
             val anim = activeAnimation
             val animProgress = when {
@@ -331,6 +341,7 @@ fun InteractiveCube3D(
                 )
             }
 
+            val activeMask = if (animatingNow) focusMask else focusMaskCurrent
             frameBuffer.ensureStrokes(borderPx, highlightOuterPx, highlightInnerPx)
             frameBuffer.populateFrame(
                 mesh = drawMesh,
@@ -344,6 +355,7 @@ fun InteractiveCube3D(
                 animMove = moveToDraw,
                 animProgress = animProgress,
                 recordHits = currentOnGestureMove != null && !animatingNow,
+                stickerVisibleMask = activeMask,
             )
             frameBuffer.drawToScope(
                 scope = this,
@@ -468,8 +480,14 @@ fun StyledCubeDiagram2D(
     appearance: CubeAppearanceConfig,
     modifier: Modifier = Modifier,
     highlightedFace: CubeFace? = null,
+    unrelatedPiecesMode: UnrelatedPiecesMode = UnrelatedPiecesMode.NORMAL,
+    focusKind: CubeFocusKind = CubeFocusKind.NONE,
 ) {
     val appearanceCache = remember(appearance) { CubeAppearanceCache(appearance) }
+    val focusMask = remember(cubeState, unrelatedPiecesMode, focusKind) {
+        CubeFocusMask.computeVisibleMask(cubeState, unrelatedPiecesMode, focusKind)
+    }
+    val maskedBlackColor = remember { Color(CubeFocusMask.MASKED_BLACK_COLOR_ARGB) }
     val density = LocalDensity.current
     val borderStroke = remember(appearance.effectiveBorderWidth(), density) {
         if (appearance.effectiveBorderWidth() > 0f) {
@@ -535,7 +553,12 @@ fun StyledCubeDiagram2D(
             }
             for (r in 0 until n) {
                 for (c in 0 until n) {
-                    val color = appearanceCache.stickerColors[cubeState.getSticker(face, r, c).ordinal]
+                    val isVisible = focusMask == null || focusMask[face.index * (n * n) + r * n + c]
+                    val color = if (isVisible) {
+                        appearanceCache.stickerColors[cubeState.getSticker(face, r, c).ordinal]
+                    } else {
+                        maskedBlackColor
+                    }
                     val tl = Offset(fx + c * stickerSize + inset, fy + r * stickerSize + inset)
                     drawRoundRect(
                         color = color,

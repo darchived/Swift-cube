@@ -6,11 +6,15 @@ import com.example.methodbook.ChallengeObjective
 import com.example.methodbook.CubeGoalEvaluator
 import com.example.methodbook.LearningMethodId
 import com.example.methodbook.LessonProgressRecord
+import com.example.methodbook.LessonTeachingGuide
 import com.example.methodbook.MasteryStatus
 import com.example.methodbook.MethodBookCatalog
 import com.example.methodbook.MethodBookProgressState
 import com.example.methodbook.MethodSubTrack
 import com.example.playground.Cube3DOverlayMath
+import com.example.playground.CubeFocusKind
+import com.example.playground.CubeFocusMask
+import com.example.playground.UnrelatedPiecesMode
 import com.example.timer.cube.CubeState
 import com.example.timer.cube.MoveParseResult
 import com.example.training.CaseLearningStatus
@@ -23,6 +27,7 @@ import com.example.training.TrainingCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -267,5 +272,74 @@ class ContentValidationTest {
             randomRoll = 0,
         )
         assertEquals("oll_1", slowestPick?.id)
+    }
+
+    @Test
+    fun cubeFocusMask_normalReturnsNullAndBlackMasksUnrelatedPiecesAcrossAllKeyKinds() {
+        val solved = CubeState.solved(3)
+        val focusKinds = listOf(
+            CubeFocusKind.DAISY_EDGES,
+            CubeFocusKind.BOTTOM_CROSS,
+            CubeFocusKind.F2L_SLOTS,
+            CubeFocusKind.OLL_TOP_STICKERS,
+            CubeFocusKind.ROUX_FIRST_BLOCK,
+            CubeFocusKind.ZZ_EOLINE,
+            CubeFocusKind.PETRUS_2X2X2,
+        )
+
+        focusKinds.forEach { kind ->
+            assertNull(
+                "NORMAL mode must return null mask for $kind",
+                CubeFocusMask.computeVisibleMask(solved, UnrelatedPiecesMode.NORMAL, kind),
+            )
+            val mask = CubeFocusMask.computeVisibleMask(solved, UnrelatedPiecesMode.BLACK, kind)
+            assertNotNull("BLACK mode must return non-null mask for $kind", mask)
+            assertEquals(54, mask!!.size)
+            val visibleCount = mask.count { it }
+            assertTrue("Expected target stickers visible for $kind, got $visibleCount", visibleCount in 6..50)
+            assertTrue("Expected unrelated stickers masked for $kind, got $visibleCount/54", visibleCount < 54)
+        }
+
+        // Exact piece counts on solved 3x3:
+        // Daisy / Cross: 6 centers + 4 bottom edges (8 stickers) = 14 stickers
+        assertEquals(14, CubeFocusMask.computeVisibleMask(solved, UnrelatedPiecesMode.BLACK, CubeFocusKind.DAISY_EDGES)!!.count { it })
+        assertEquals(14, CubeFocusMask.computeVisibleMask(solved, UnrelatedPiecesMode.BLACK, CubeFocusKind.BOTTOM_CROSS)!!.count { it })
+        // ZZ EOLine: 6 centers + DF & DB edges (4 stickers) = 10 stickers
+        assertEquals(10, CubeFocusMask.computeVisibleMask(solved, UnrelatedPiecesMode.BLACK, CubeFocusKind.ZZ_EOLINE)!!.count { it })
+        // F2L slots: 6 centers + 8 edges (16) + 4 D corners (12) = 34 stickers
+        assertEquals(34, CubeFocusMask.computeVisibleMask(solved, UnrelatedPiecesMode.BLACK, CubeFocusKind.F2L_SLOTS)!!.count { it })
+        // Roux first block: 6 centers + 3 L edges (6) + 2 LD corners (6) = 18 stickers
+        assertEquals(18, CubeFocusMask.computeVisibleMask(solved, UnrelatedPiecesMode.BLACK, CubeFocusKind.ROUX_FIRST_BLOCK)!!.count { it })
+        // Petrus 2x2x2: 6 centers + 3 edges (6) + 1 corner (3) = 15 stickers
+        assertEquals(15, CubeFocusMask.computeVisibleMask(solved, UnrelatedPiecesMode.BLACK, CubeFocusKind.PETRUS_2X2X2)!!.count { it })
+    }
+
+    @Test
+    fun lessonTeachingGuide_buildsValid6StageDataAndZeroGenericPlaceholderHints() {
+        MethodBookCatalog.lessons.forEach { lesson ->
+            val understand = LessonTeachingGuide.buildUnderstandCard(lesson)
+            assertTrue("Understand whatItIs blank for ${lesson.id}", understand.whatItIs.isNotBlank())
+            assertTrue("Understand whyItMatters blank for ${lesson.id}", understand.whyItMatters.isNotBlank())
+            assertTrue("Understand completedLook blank for ${lesson.id}", understand.completedLook.isNotBlank())
+
+            val observe = LessonTeachingGuide.buildObserveReport(lesson)
+            assertTrue("Observe starting state invalid for ${lesson.id}", observe.isStartingStateValid)
+            assertTrue("Observe targetDescription blank for ${lesson.id}", observe.targetDescription.isNotBlank())
+
+            lesson.challengeVariants.forEach { variant ->
+                val hints = LessonTeachingGuide.effectiveProgressiveHints(variant)
+                assertTrue("Variant ${variant.variantId} needs >= 3 hints", hints.size >= 3)
+                hints.forEach { hint ->
+                    assertFalse(
+                        "Variant ${variant.variantId} still has generic Hint 1 placeholder: $hint",
+                        hint.startsWith("Inspect target piece positions"),
+                    )
+                    assertFalse(
+                        "Variant ${variant.variantId} still has generic Hint 2 placeholder: $hint",
+                        hint.startsWith("Set up the pieces cleanly"),
+                    )
+                }
+            }
+        }
     }
 }

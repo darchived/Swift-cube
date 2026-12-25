@@ -28,6 +28,8 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Usb
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -90,6 +92,9 @@ fun TimerMenuSheet(
     onOpenTimerSettings: () -> Unit,
     onOpenAssistant: () -> Unit,
     onOpenPlayground: () -> Unit = {},
+    onOpenCameraTimer: (() -> Unit)? = null,
+    onOpenExternalTimer: (() -> Unit)? = null,
+    externalTimerStatusLabel: String? = null,
     onToggleFullscreen: () -> Unit,
     onUpdateStyle: ((com.example.timer.model.TimerStyleConfig) -> com.example.timer.model.TimerStyleConfig) -> Unit,
 ) {
@@ -361,9 +366,35 @@ fun TimerMenuSheet(
                             onDismiss()
                             onOpenPlayground()
                         },
-                        showDivider = false,
+                        showDivider = onOpenCameraTimer != null || onOpenExternalTimer != null,
                         testTag = "menu_open_playground",
                     )
+                    if (onOpenCameraTimer != null) {
+                        MenuNavRow(
+                            icon = Icons.Outlined.Videocam,
+                            title = "Camera solve mode",
+                            trailing = "Experimental",
+                            onClick = {
+                                onDismiss()
+                                onOpenCameraTimer()
+                            },
+                            showDivider = onOpenExternalTimer != null,
+                            testTag = "menu_open_camera_timer",
+                        )
+                    }
+                    if (onOpenExternalTimer != null) {
+                        MenuNavRow(
+                            icon = Icons.Outlined.Usb,
+                            title = "Connect external timer",
+                            trailing = externalTimerStatusLabel ?: "BLE · HID",
+                            onClick = {
+                                onDismiss()
+                                onOpenExternalTimer()
+                            },
+                            showDivider = false,
+                            testTag = "menu_open_external_timer",
+                        )
+                    }
                 }
             }
 

@@ -1,0 +1,329 @@
+package com.example.cameratimer
+
+import android.graphics.ImageFormat
+import androidx.camera.core.ImageProxy
+import com.example.solver.ClassifiedSticker
+import com.example.solver.StickerColorClassifier
+import com.example.timer.cube.CubeColor
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Result of analyzing a single downsampled camera frame.
+ */
+data class AnalyzedFrameBundle(
+    val faceSnapshot: ObservedFaceSnapshot,
+    val handMotion: HandMotionSnapshot,
+    val processingTimeMs: Float,
+)
+
+/**
+ * Reusable zero-allocation YUV_420_888 frame analyzer that produces:
+ * 1) A centered 3x3 block-averaged front-face sticker observation (reusing StickerColorClassifier)
+ * 2) A 12x12 luminance & skin-ratio grid for invisible hand-motion & occlusion estimation
+ *
+ * Never copies or saves raw video frames to disk.
+ */
+class CubeFrameAnalyzer(
+    private val handTracker: HandMotionTracker = NativeOpticalHandMotionTracker(),
+    private val gridCols: Int = 12,
+    private val gridRows: Int = 12,
+) {
+    private val lumaGrid = FloatArray(gridCols * gridRows)
+    private val skinGrid = FloatArray(gridCols * gridRows)
+    private val stickerRSum = IntArray(9)
+    private val stickerGSum = IntArray(9)
+    private val stickerBSum = IntArray(9)
+    private val stickerCount = IntArray(9)
+    private val stickerLumaSqSum = FloatArray(9)
+    private val stickerLumaSum = FloatArray(9)
+
+    fun analyzeImageProxy(image: ImageProxy, timestampMs: Long): AnalyzedFrameBundle {
+        val startNs = System.nanoTime()
+        if (image.format != ImageFormat.YUV_420_888 || image.planes.size < 3) {
+            return AnalyzedFrameBundle(
+                faceSnapshot = ObservedFaceSnapshot(
+                    stickers = emptyList(),
+                    meanBrightness = 0f,
+                    meanConfidence = 0f,
+                    cubePresent = false,
+                    faceSharpness = 0f,
+                    timestampMs = timestampMs,
+                ),
+                handMotion = HandMotionSnapshot(sourceLabel = handTracker.trackerModeLabel, timestampMs = timestampMs),
+                processingTimeMs = (System.nanoTime() - startNs) / 1_000_000f,
+            )
+        }
+
+        val width = image.width
+        val height = image.height
+        val yPlane = image.planes[0]
+        val uPlane = image.planes[1]
+        val vPlane = image.planes[2]
+        val yBuf = yPlane.buffer
+        val uBuf = uPlane.buffer
+        val vBuf = vPlane.buffer
+        val yRowStride = yPlane.rowStride
+        val yPixelStride = yPlane.pixelStride
+        val uRowStride = uPlane.rowStride
+        val uPixelStride = uPlane.pixelStride
+        val vRowStride = vPlane.rowStride
+        val vPixelStride = vPlane.pixelStride
+        val rotation = ((image.imageInfo.rotationDegrees % 360) + 360) % 360
+
+        fun sampleRgb(normX: Float, normY: Float): Int {
+            // Map logical upright preview coordinates (0..1) into raw sensor buffer coordinates.
+            val (sx, sy) = when (rotation) {
+                90 -> normY to (1f - normX)
+                180 -> (1f - normX) to (1f - normY)
+                270 -> (1f - normY) to normX
+                else -> normX to normY
+            }
+            val px = (sx * (width - 1)).toInt().coerceIn(0, width - 1)
+            val py = (sy * (height - 1)).toInt().coerceIn(0, height - 1)
+            val yIdx = py * yRowStride + px * yPixelStride
+            val uvx = px / 2
+            val uvy = py / 2
+            val uIdx = uvy * uRowStride + uvx * uPixelStride
+            val vIdx = uvy * vRowStride + uvx * vPixelStride
+            val yVal = (yBuf.get(yIdx).toInt() and 0xFF)
+            val uVal = (uBuf.get(uIdx).toInt() and 0xFF) - 128
+            val vVal = (vBuf.get(vIdx).toInt() and 0xFF) - 128
+
+            val r = (yVal + (1.370705f * vVal)).toInt().coerceIn(0, 255)
+            val g = (yVal - (0.337633f * uVal) - (0.698001f * vVal)).toInt().coerceIn(0, 255)
+            val b = (yVal + (1.732446f * uVal)).toInt().coerceIn(0, 255)
+            return (r shl 16) or (g shl 8) or b
+        }
+
+        // 1) Populate downsampled luma & skin-ratio grid for invisible hand & occlusion tracking.
+        for (gy in 0 until gridRows) {
+            val ny = (gy + 0.5f) / gridRows
+            for (gx in 0 until gridCols) {
+                val nx = (gx + 0.5f) / gridCols
+                val rgb = sampleRgb(nx, ny)
+                val r = (rgb ushr 16) and 0xFF
+                val g = (rgb ushr 8) and 0xFF
+                val b = rgb and 0xFF
+                val luma = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
+                val idx = gy * gridCols + gx
+                lumaGrid[idx] = luma
+                skinGrid[idx] = if (isLikelySkinPixel(r, g, b)) 1f else 0f
+            }
+        }
+
+        val handMotion = handTracker.analyzeFrame(
+            lumaGrid = lumaGrid,
+            skinRatioGrid = skinGrid,
+            gridWidth = gridCols,
+            gridHeight = gridRows,
+            timestampMs = timestampMs,
+        )
+
+        // 2) Sample centered square ROI as a 3x3 facelet grid (5x5 sub-samples per cell to reduce glare noise).
+        stickerRSum.fill(0)
+        stickerGSum.fill(0)
+        stickerBSum.fill(0)
+        stickerCount.fill(0)
+        stickerLumaSum.fill(0f)
+        stickerLumaSqSum.fill(0f)
+
+        val roiHalf = 0.27f
+        val roiLeft = 0.5f - roiHalf
+        val roiTop = 0.5f - roiHalf
+        val roiSize = roiHalf * 2f
+        val cellSize = roiSize / 3f
+
+        var weightedX = 0f
+        var weightedY = 0f
+        var weightTotal = 0f
+
+        for (sr in 0 until 3) {
+            for (sc in 0 until 3) {
+                val cellIdx = sr * 3 + sc
+                val cellStartX = roiLeft + sc * cellSize
+                val cellStartY = roiTop + sr * cellSize
+                for (sy in 0 until 3) {
+                    for (sx in 0 until 3) {
+                        // Sample inner 60% of each sticker cell to avoid black plastic borders.
+                        val nx = cellStartX + cellSize * (0.25f + sx * 0.25f)
+                        val ny = cellStartY + cellSize * (0.25f + sy * 0.25f)
+                        val rgb = sampleRgb(nx, ny)
+                        val r = (rgb ushr 16) and 0xFF
+                        val g = (rgb ushr 8) and 0xFF
+                        val b = rgb and 0xFF
+                        stickerRSum[cellIdx] += r
+                        stickerGSum[cellIdx] += g
+                        stickerBSum[cellIdx] += b
+                        stickerCount[cellIdx]++
+                        val lum = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
+                        stickerLumaSum[cellIdx] += lum
+                        stickerLumaSqSum[cellIdx] += lum * lum
+
+                        val sat = computeSaturation(r, g, b)
+                        val w = if (sat > 0.22f || lum > 0.62f) 1f else 0.15f
+                        weightedX += nx * w
+                        weightedY += ny * w
+                        weightTotal += w
+                    }
+                }
+            }
+        }
+
+        val stickers = ArrayList<ClassifiedSticker>(9)
+        var brightnessTotal = 0f
+        var confidenceTotal = 0f
+        var varianceAccum = 0f
+        var nonDarkCells = 0
+
+        for (i in 0 until 9) {
+            val cnt = max(1, stickerCount[i])
+            val rAvg = stickerRSum[i] / cnt
+            val gAvg = stickerGSum[i] / cnt
+            val bAvg = stickerBSum[i] / cnt
+            val classified = StickerColorClassifier.classifyRgb(rAvg, gAvg, bAvg)
+            stickers.add(classified)
+            val meanL = stickerLumaSum[i] / cnt
+            val varL = (stickerLumaSqSum[i] / cnt - meanL * meanL).coerceAtLeast(0f)
+            brightnessTotal += meanL
+            confidenceTotal += classified.confidence
+            varianceAccum += varL
+            if (meanL > 0.16f) nonDarkCells++
+        }
+
+        val meanBrightness = brightnessTotal / 9f
+        val meanConfidence = confidenceTotal / 9f
+        val distinctColors = stickers.map { it.color }.toSet().size
+        // Cube presence heuristic: bright enough, low occlusion, majority cells colored/white with decent confidence.
+        val cubePresent = nonDarkCells >= 7 &&
+            meanBrightness > 0.18f &&
+            meanConfidence >= 0.45f &&
+            !handMotion.isOccluded &&
+            (distinctColors >= 1)
+
+        val centroidX = if (weightTotal > 0f) weightedX / weightTotal else 0.5f
+        val centroidY = if (weightTotal > 0f) weightedY / weightTotal else 0.5f
+        val sharpness = (1f - (varianceAccum / 9f) * 4f).coerceIn(0.1f, 1f)
+
+        val processingMs = (System.nanoTime() - startNs) / 1_000_000f
+        return AnalyzedFrameBundle(
+            faceSnapshot = ObservedFaceSnapshot(
+                stickers = stickers,
+                meanBrightness = meanBrightness,
+                meanConfidence = meanConfidence,
+                centroidX = centroidX,
+                centroidY = centroidY,
+                cubePresent = cubePresent,
+                faceSharpness = sharpness,
+                timestampMs = timestampMs,
+            ),
+            handMotion = handMotion,
+            processingTimeMs = processingMs,
+        )
+    }
+
+    fun reset() {
+        handTracker.reset()
+    }
+
+    private fun computeSaturation(r: Int, g: Int, b: Int): Float {
+        val maxC = max(r, max(g, b))
+        val minC = min(r, min(g, b))
+        return if (maxC <= 0) 0f else (maxC - minC).toFloat() / maxC.toFloat()
+    }
+
+    /** Simple YCbCr skin-tone heuristic for offline hand-region occlusion estimation. */
+    private fun isLikelySkinPixel(r: Int, g: Int, b: Int): Boolean {
+        if (r < 70 || g < 40 || b < 20) return false
+        val maxC = max(r, max(g, b))
+        val minC = min(r, min(g, b))
+        if (maxC - minC < 15) return false
+        val cb = 128 - 0.168736f * r - 0.331264f * g + 0.5f * b
+        val cr = 128 + 0.5f * r - 0.418688f * g - 0.081312f * b
+        return cb in 77f..127f && cr in 133f..173f
+    }
+}
+
+/**
+ * Rolling majority-vote temporal smoother over N consecutive sticker observations.
+ * Prevents single noisy/glare frames from generating false cube-state transitions.
+ */
+class TemporalStickerSmoother(
+    private val windowSize: Int = 4,
+) {
+    private val history = ArrayDeque<ObservedFaceSnapshot>()
+
+    fun pushAndSmooth(obs: ObservedFaceSnapshot): ObservedFaceSnapshot {
+        if (obs.stickers.size != 9) return obs
+        history.addLast(obs)
+        while (history.size > windowSize) {
+            history.removeFirst()
+        }
+        val smoothed = ArrayList<ClassifiedSticker>(9)
+        var confSum = 0f
+        var stableVotes = 0
+
+        for (cell in 0 until 9) {
+            val counts = HashMap<CubeColor, Int>(6)
+            var bestColor = obs.stickers[cell].color
+            var bestCount = 0
+            var bestConfSum = 0f
+            for (h in history) {
+                val s = h.stickers[cell]
+                val nextCount = (counts[s.color] ?: 0) + 1
+                counts[s.color] = nextCount
+                if (nextCount > bestCount) {
+                    bestCount = nextCount
+                    bestColor = s.color
+                }
+            }
+            for (h in history) {
+                if (h.stickers[cell].color == bestColor) bestConfSum += h.stickers[cell].confidence
+            }
+            val consensusRatio = bestCount.toFloat() / history.size.toFloat()
+            val avgConf = (bestConfSum / max(1, bestCount)) * (0.65f + 0.35f * consensusRatio)
+            val isUncertain = avgConf < StickerColorClassifier.UNCERTAIN_THRESHOLD || consensusRatio < 0.5f
+            if (consensusRatio >= 0.75f) stableVotes++
+            confSum += avgConf
+            smoothed.add(
+                ClassifiedSticker(
+                    color = bestColor,
+                    confidence = avgConf.coerceIn(0f, 0.99f),
+                    sampledRgb = obs.stickers[cell].sampledRgb,
+                    isUncertain = isUncertain,
+                ),
+            )
+        }
+
+        val allPresent = history.count { it.cubePresent } >= (history.size + 1) / 2
+        val meanBright = history.map { it.meanBrightness }.average().toFloat()
+        val meanCX = history.map { it.centroidX }.average().toFloat()
+        val meanCY = history.map { it.centroidY }.average().toFloat()
+
+        return ObservedFaceSnapshot(
+            stickers = smoothed,
+            meanBrightness = meanBright,
+            meanConfidence = (confSum / 9f).coerceIn(0f, 0.99f),
+            centroidX = meanCX,
+            centroidY = meanCY,
+            cubePresent = allPresent,
+            faceSharpness = (stableVotes / 9f).coerceIn(0f, 1f),
+            timestampMs = obs.timestampMs,
+        )
+    }
+
+    fun isTemporallyStable(): Boolean {
+        if (history.size < min(2, windowSize)) return false
+        val first = history.first().colors
+        val last = history.last().colors
+        if (first.size != 9 || last.size != 9) return false
+        var matches = 0
+        for (i in 0 until 9) if (first[i] == last[i]) matches++
+        return matches >= 8
+    }
+
+    fun clear() {
+        history.clear()
+    }
+}

@@ -1,0 +1,360 @@
+package com.example.cameratimer
+
+import com.example.solver.ClassifiedSticker
+import com.example.timer.cube.CubeColor
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Internal tracking & move-recognition state machine values.
+ * Never shown as debug rectangles or overlays on the camera preview.
+ */
+enum class RecognitionState(val label: String, val isInterruptState: Boolean = false) {
+    IDLE("Ready"),
+    CALIBRATING("Aligning cube"),
+    TRACKING("Tracking"),
+    POSSIBLE_TURN("Possible turn"),
+    TURN_CONFIRMED("Turn confirmed"),
+    WHOLE_CUBE_ROTATION("Cube rotated"),
+    TEMPORARILY_OCCLUDED("View obscured", isInterruptState = true),
+    UNCERTAIN_MOVE("Uncertain move", isInterruptState = true),
+    NEEDS_CORRECTION("Needs correction", isInterruptState = true),
+    TRACKING_RECOVERED("Tracking recovered"),
+    SOLVED_VERIFIED("Solved & verified"),
+}
+
+enum class TrackingEventType(val label: String) {
+    FACE_TURN("Face turn"),
+    WHOLE_CUBE_ROTATION("Whole-cube rotation"),
+    HOLDING("Holding"),
+    REPOSITIONING("Repositioning"),
+    HAND_MOTION_ONLY("Hand motion only"),
+    OCCLUSION("Temporary occlusion"),
+    CAMERA_SHAKE("Camera shake"),
+    LIGHTING_CHANGE("Lighting change"),
+    CUBE_OUT_OF_FRAME("Cube out of frame"),
+    MANUAL_CORRECTION("Manual correction"),
+    SKIPPED_UNCERTAIN("Skipped uncertain event"),
+}
+
+enum class CfopStage(val label: String, val shortLabel: String) {
+    UNSTARTED("Pre-solve", "Pre"),
+    CROSS("Cross", "Cross"),
+    F2L("F2L", "F2L"),
+    OLL("OLL", "OLL"),
+    PLL("PLL", "PLL"),
+    SOLVED("Solved", "Done"),
+}
+
+/**
+ * Invisible hand & occlusion telemetry extracted locally from camera frames.
+ * Used strictly as supporting evidence — NEVER drawn onto the camera preview.
+ */
+data class HandMotionSnapshot(
+    val handsDetectedEstimate: Int = 0, // 0, 1, or 2
+    val leftMotionEnergy: Float = 0f, // 0f..1f
+    val rightMotionEnergy: Float = 0f, // 0f..1f
+    val cubeRegionOcclusion: Float = 0f, // 0f..1f
+    val isHoldingOnly: Boolean = false,
+    val globalCameraShake: Float = 0f, // 0f..1f
+    val sourceLabel: String = "Native optical motion (offline)",
+    val timestampMs: Long = 0L,
+) {
+    val maxHandMotion: Float get() = maxOf(leftMotionEnergy, rightMotionEnergy)
+    val isOccluded: Boolean get() = cubeRegionOcclusion >= 0.36f
+}
+
+/**
+ * Temporally smoothed 3x3 front-face sticker observation sampled from CameraX frames.
+ */
+data class ObservedFaceSnapshot(
+    val stickers: List<ClassifiedSticker>, // 9 entries row-major (0..8)
+    val meanBrightness: Float, // 0f..1f
+    val meanConfidence: Float, // 0f..1f
+    val centroidX: Float = 0.5f, // normalized 0..1
+    val centroidY: Float = 0.5f, // normalized 0..1
+    val cubePresent: Boolean = false,
+    val faceSharpness: Float = 1f, // 0f..1f rough variance metric
+    val timestampMs: Long = 0L,
+) {
+    val colors: List<CubeColor> get() = stickers.map { it.color }
+    val uncertainCount: Int get() = stickers.count { it.isUncertain }
+}
+
+data class RecognizedMoveEvent(
+    val id: Long,
+    val moveToken: String,
+    val timestampMs: Long, // elapsed solve ms
+    val pauseBeforeMs: Long,
+    val confidence: Float, // 0f..1f
+    val state: RecognitionState,
+    val stageAfterMove: CfopStage,
+    val wasCorrected: Boolean = false,
+    val originalPredictedMove: String? = null,
+    val isRotation: Boolean = false,
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("moveToken", moveToken)
+        put("timestampMs", timestampMs)
+        put("pauseBeforeMs", pauseBeforeMs)
+        put("confidence", confidence.toDouble())
+        put("state", state.name)
+        put("stageAfterMove", stageAfterMove.name)
+        put("wasCorrected", wasCorrected)
+        if (originalPredictedMove != null) put("originalPredictedMove", originalPredictedMove)
+        put("isRotation", isRotation)
+    }
+
+    companion object {
+        fun fromJson(obj: JSONObject): RecognizedMoveEvent? {
+            val token = obj.optString("moveToken").takeIf { it.isNotBlank() } ?: return null
+            return RecognizedMoveEvent(
+                id = obj.optLong("id", 0L),
+                moveToken = token,
+                timestampMs = obj.optLong("timestampMs", 0L),
+                pauseBeforeMs = obj.optLong("pauseBeforeMs", 0L),
+                confidence = obj.optDouble("confidence", 0.0).toFloat(),
+                state = RecognitionState.entries.firstOrNull { it.name == obj.optString("state") }
+                    ?: RecognitionState.TURN_CONFIRMED,
+                stageAfterMove = CfopStage.entries.firstOrNull { it.name == obj.optString("stageAfterMove") }
+                    ?: CfopStage.UNSTARTED,
+                wasCorrected = obj.optBoolean("wasCorrected", false),
+                originalPredictedMove = obj.optString("originalPredictedMove").takeIf { it.isNotBlank() },
+                isRotation = obj.optBoolean("isRotation", false),
+            )
+        }
+    }
+}
+
+/**
+ * Non-intrusive recovery prompt emitted when recognition confidence is insufficient.
+ * Preserves the last verified CubeState until the user confirms, corrects, or skips.
+ */
+data class UncertainEventPrompt(
+    val id: Long,
+    val suggestedMove: String?,
+    val alternatives: List<String>,
+    val reason: String,
+    val confidence: Float,
+    val timestampMs: Long,
+)
+
+data class StageSplit(
+    val stage: CfopStage,
+    val startMs: Long,
+    val endMs: Long,
+    val moveCount: Int,
+    val faceTurnCount: Int,
+    val tps: Float,
+    val verifiedByCubeState: Boolean,
+) {
+    val durationMs: Long get() = (endMs - startMs).coerceAtLeast(0L)
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("stage", stage.name)
+        put("startMs", startMs)
+        put("endMs", endMs)
+        put("moveCount", moveCount)
+        put("faceTurnCount", faceTurnCount)
+        put("tps", tps.toDouble())
+        put("verifiedByCubeState", verifiedByCubeState)
+    }
+
+    companion object {
+        fun fromJson(obj: JSONObject): StageSplit? {
+            val stage = CfopStage.entries.firstOrNull { it.name == obj.optString("stage") } ?: return null
+            return StageSplit(
+                stage = stage,
+                startMs = obj.optLong("startMs", 0L),
+                endMs = obj.optLong("endMs", 0L),
+                moveCount = obj.optInt("moveCount", 0),
+                faceTurnCount = obj.optInt("faceTurnCount", 0),
+                tps = obj.optDouble("tps", 0.0).toFloat(),
+                verifiedByCubeState = obj.optBoolean("verifiedByCubeState", false),
+            )
+        }
+    }
+}
+
+data class PauseEvent(
+    val afterMoveIndex: Int, // -1 if pause before first move
+    val moveToken: String,
+    val durationMs: Long,
+    val stage: CfopStage,
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("afterMoveIndex", afterMoveIndex)
+        put("moveToken", moveToken)
+        put("durationMs", durationMs)
+        put("stage", stage.name)
+    }
+
+    companion object {
+        fun fromJson(obj: JSONObject): PauseEvent = PauseEvent(
+            afterMoveIndex = obj.optInt("afterMoveIndex", -1),
+            moveToken = obj.optString("moveToken"),
+            durationMs = obj.optLong("durationMs", 0L),
+            stage = CfopStage.entries.firstOrNull { it.name == obj.optString("stage") } ?: CfopStage.UNSTARTED,
+        )
+    }
+}
+
+data class CameraSolveReport(
+    val isVerifiedSolved: Boolean,
+    val startingStateValid: Boolean,
+    val finalTimeMs: Long,
+    val totalRecognizedEvents: Int,
+    val faceTurnCount: Int,
+    val rotationCount: Int,
+    val averageTps: Float,
+    val peakRollingTps: Float,
+    val meanRecognitionConfidence: Float,
+    val correctionCount: Int,
+    val skippedUncertainCount: Int,
+    val trackingInterruptions: Int,
+    val totalPauseMs: Long,
+    val longestPauseMs: Long,
+    val stageSplits: List<StageSplit>,
+    val pauses: List<PauseEvent>,
+    val moveTimeline: List<RecognizedMoveEvent>,
+    val efficiencyNote: String,
+    val trainingSuggestions: List<String>,
+    val scramble: String,
+    val optimalReferenceMoves: Int? = null,
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("isVerifiedSolved", isVerifiedSolved)
+        put("startingStateValid", startingStateValid)
+        put("finalTimeMs", finalTimeMs)
+        put("totalRecognizedEvents", totalRecognizedEvents)
+        put("faceTurnCount", faceTurnCount)
+        put("rotationCount", rotationCount)
+        put("averageTps", averageTps.toDouble())
+        put("peakRollingTps", peakRollingTps.toDouble())
+        put("meanRecognitionConfidence", meanRecognitionConfidence.toDouble())
+        put("correctionCount", correctionCount)
+        put("skippedUncertainCount", skippedUncertainCount)
+        put("trackingInterruptions", trackingInterruptions)
+        put("totalPauseMs", totalPauseMs)
+        put("longestPauseMs", longestPauseMs)
+        put("efficiencyNote", efficiencyNote)
+        put("scramble", scramble)
+        if (optimalReferenceMoves != null) put("optimalReferenceMoves", optimalReferenceMoves)
+        put("stageSplits", JSONArray().apply { stageSplits.forEach { put(it.toJson()) } })
+        put("pauses", JSONArray().apply { pauses.forEach { put(it.toJson()) } })
+        put("moveTimeline", JSONArray().apply { moveTimeline.forEach { put(it.toJson()) } })
+        put("trainingSuggestions", JSONArray().apply { trainingSuggestions.forEach { put(it) } })
+    }
+
+    companion object {
+        fun fromJson(obj: JSONObject): CameraSolveReport {
+            val stages = buildList {
+                val arr = obj.optJSONArray("stageSplits")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { StageSplit.fromJson(it)?.let(::add) }
+                }
+            }
+            val pauses = buildList {
+                val arr = obj.optJSONArray("pauses")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { add(PauseEvent.fromJson(it)) }
+                }
+            }
+            val moves = buildList {
+                val arr = obj.optJSONArray("moveTimeline")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { RecognizedMoveEvent.fromJson(it)?.let(::add) }
+                }
+            }
+            val suggestions = buildList {
+                val arr = obj.optJSONArray("trainingSuggestions")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) add(arr.optString(i))
+                }
+            }
+            return CameraSolveReport(
+                isVerifiedSolved = obj.optBoolean("isVerifiedSolved", false),
+                startingStateValid = obj.optBoolean("startingStateValid", false),
+                finalTimeMs = obj.optLong("finalTimeMs", 0L),
+                totalRecognizedEvents = obj.optInt("totalRecognizedEvents", 0),
+                faceTurnCount = obj.optInt("faceTurnCount", 0),
+                rotationCount = obj.optInt("rotationCount", 0),
+                averageTps = obj.optDouble("averageTps", 0.0).toFloat(),
+                peakRollingTps = obj.optDouble("peakRollingTps", 0.0).toFloat(),
+                meanRecognitionConfidence = obj.optDouble("meanRecognitionConfidence", 0.0).toFloat(),
+                correctionCount = obj.optInt("correctionCount", 0),
+                skippedUncertainCount = obj.optInt("skippedUncertainCount", 0),
+                trackingInterruptions = obj.optInt("trackingInterruptions", 0),
+                totalPauseMs = obj.optLong("totalPauseMs", 0L),
+                longestPauseMs = obj.optLong("longestPauseMs", 0L),
+                stageSplits = stages,
+                pauses = pauses,
+                moveTimeline = moves,
+                efficiencyNote = obj.optString("efficiencyNote"),
+                trainingSuggestions = suggestions,
+                scramble = obj.optString("scramble"),
+                optimalReferenceMoves = if (obj.has("optimalReferenceMoves")) obj.optInt("optimalReferenceMoves") else null,
+            )
+        }
+    }
+}
+
+/**
+ * Saved camera solve record stored locally in DataStore (metadata & reconstructed moves only —
+ * raw camera video is never persisted).
+ */
+data class CameraSolveRecord(
+    val id: String,
+    val roomSolveId: Long?,
+    val timestampMs: Long,
+    val report: CameraSolveReport,
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        if (roomSolveId != null) put("roomSolveId", roomSolveId)
+        put("timestampMs", timestampMs)
+        put("report", report.toJson())
+    }
+
+    companion object {
+        fun fromJson(obj: JSONObject): CameraSolveRecord? {
+            val id = obj.optString("id").takeIf { it.isNotBlank() } ?: return null
+            val repObj = obj.optJSONObject("report") ?: return null
+            return CameraSolveRecord(
+                id = id,
+                roomSolveId = if (obj.has("roomSolveId")) obj.optLong("roomSolveId") else null,
+                timestampMs = obj.optLong("timestampMs", 0L),
+                report = CameraSolveReport.fromJson(repObj),
+            )
+        }
+
+        fun listToJson(records: List<CameraSolveRecord>): String =
+            JSONArray().apply { records.forEach { put(it.toJson()) } }.toString()
+
+        fun listFromJson(raw: String?): List<CameraSolveRecord> {
+            if (raw.isNullOrBlank()) return emptyList()
+            return runCatching {
+                val arr = JSONArray(raw)
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        arr.optJSONObject(i)?.let { fromJson(it)?.let(::add) }
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
+    }
+}
+
+/**
+ * Internal performance metrics exposed ONLY in the opt-in developer diagnostics sheet.
+ */
+data class CameraFrameProfile(
+    val framesAnalyzed: Long = 0L,
+    val framesSkipped: Long = 0L,
+    val lastFrameMs: Float = 0f,
+    val avgFrameMs: Float = 0f,
+    val delegateMode: String = "CPU (deterministic fallback)",
+    val handTrackerMode: String = "Native optical motion (MediaPipe task asset optional)",
+    val mediaPipeAssetPresent: Boolean = false,
+)

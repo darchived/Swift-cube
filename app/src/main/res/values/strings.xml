@@ -88,4 +88,8 @@
     <string name="dest_learn_hub_subtitle">Method Book lessons and algorithm training systems.</string>
     <string name="dest_social_hub_title">Profile &amp; Social</string>
     <string name="dest_social_hub_subtitle">Accounts, friends, multiplayer battles, community, leaderboards, and achievements.</string>
+    <string name="camera_timer_title">Camera Solve Mode</string>
+    <string name="camera_timer_open_cd">Open live camera solve mode</string>
+    <string name="camera_timer_privacy_cd">Camera privacy notice</string>
+    <string name="camera_timer_diagnostics_cd">Open developer diagnostics</string>
 </resources>

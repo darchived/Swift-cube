@@ -78,15 +78,15 @@ jobs:
       - name: Compute monotonic version metadata
         id: versioning
         run: |
-          BASE_VERSION_CODE=8
+          BASE_VERSION_CODE=10
           RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
           CI_VERSION_CODE=$((BASE_VERSION_CODE + RUN_NUM))
           if [ "$CI_VERSION_CODE" -ge 2100000000 ]; then
             echo "Computed versionCode exceeds Play maximum ($CI_VERSION_CODE)" >&2
             exit 1
           fi
-          CI_VERSION_NAME="1.0-ap-0.6-testing.${RUN_NUM}"
-          CI_DISPLAY_VERSION="V1-AP-0.6 Testing #${RUN_NUM}"
+          CI_VERSION_NAME="1.0-ap-0.6.2-testing.${RUN_NUM}"
+          CI_DISPLAY_VERSION="V1-AP-0.6.2 Testing #${RUN_NUM}"
           BUILD_DATE_UTC="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
 
           echo "CI_VERSION_CODE=${CI_VERSION_CODE}" >> "$GITHUB_ENV"
@@ -154,6 +154,11 @@ jobs:
               -keypass android \
               -dname "CN=Android Debug,O=Android,C=US"
             echo "EPHEMERAL_DEBUG_KEYSTORE=true" >> "$GITHUB_ENV"
+            {
+              echo "### APK Update Signing Warning"
+              echo ""
+              echo "This run generated a **fresh ephemeral \`debug.keystore\`** because no persistent signing keystore was present. Android rejects in-place updates for \`com.stardevs.swiftcube\` when signing certificates differ. Configure persistent signing secrets (\`RELEASE_KEYSTORE_BASE64\`, \`STORE_PASSWORD\`, \`KEY_PASSWORD\`) so every future build updates smoothly without losing local data."
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Build Debug APK
@@ -202,12 +207,12 @@ jobs:
             SOURCE_APK="app/build/outputs/apk/release/app-release.apk"
             METADATA_JSON="app/build/outputs/apk/release/output-metadata.json"
             EXPECTED_VARIANT="release"
-            DEST_NAME="SWIFT-CUBE-V1-AP-0.6-Testing-build-${RUN_NUM}-signed.apk"
+            DEST_NAME="SWIFT-CUBE-V1-AP-0.6.2-Testing-build-${RUN_NUM}-signed.apk"
           else
             SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
             METADATA_JSON="app/build/outputs/apk/debug/output-metadata.json"
             EXPECTED_VARIANT="debug"
-            DEST_NAME="SWIFT-CUBE-V1-AP-0.6-Testing-build-${RUN_NUM}-debug.apk"
+            DEST_NAME="SWIFT-CUBE-V1-AP-0.6.2-Testing-build-${RUN_NUM}-debug.apk"
           fi
           test -s "$SOURCE_APK"
           test -s "$METADATA_JSON"
@@ -269,15 +274,15 @@ jobs:
         run: |
           set -euo pipefail
           RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
-          TAG="swift-cube-v1.0-ap-0.6-testing-build-${RUN_NUM}"
+          TAG="swift-cube-v1.0-ap-0.6.2-testing-build-${RUN_NUM}"
           APK_PATH="release-artifacts/${APK_FILENAME}"
           test -s "$APK_PATH"
           if [ "$SIGNING_STATUS" = "release_signed" ]; then
-            TITLE="SWIFT CUBE 0.6 Testing — Build ${RUN_NUM} (Signed)"
+            TITLE="SWIFT CUBE 0.6.2 Testing — Build ${RUN_NUM} (Signed)"
             SIGNING_LINE='Release keystore signed (`keyAlias = upload`, verified with `apksigner`).'
           else
-            TITLE="SWIFT CUBE 0.6 Testing — Build ${RUN_NUM} (Debug Testing APK)"
-            SIGNING_LINE='Debug-signed testing APK (`debugConfig`, NOT release-keystore signed). Configure `RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`, and `KEY_PASSWORD` secrets for production release signing.'
+            TITLE="SWIFT CUBE 0.6.2 Testing — Build ${RUN_NUM} (Debug Testing APK)"
+            SIGNING_LINE='Debug-signed testing APK (`debugConfig`, ephemeral CI key when persistent secrets are absent). Installing over an app signed by a different key causes an Android package signature conflict; export a JSON backup first or configure `RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`, and `KEY_PASSWORD`.'
           fi
 
           NOTES_FILE="${{ runner.temp }}/release-notes.md"

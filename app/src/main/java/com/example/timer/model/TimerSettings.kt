@@ -101,6 +101,47 @@ enum class TimerDensity(val storageKey: String, val label: String) {
     }
 }
 
+enum class TimerLayoutPreset(val storageKey: String, val label: String) {
+    CLASSIC("classic", "Classic"),
+    DETAILED_DASHBOARD("detailed_dashboard", "Detailed Dashboard"),
+    COMPACT("compact", "Compact"),
+    CUSTOM("custom", "Custom"),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): TimerLayoutPreset =
+            entries.firstOrNull { it.storageKey == key } ?: CLASSIC
+    }
+}
+
+enum class TimerDashboardPanel(val storageKey: String, val label: String) {
+    SESSION_BAR("session_bar", "Session badge"),
+    SCRAMBLE("scramble", "Scramble"),
+    TIMER("timer", "Timer digits"),
+    PREVIEW("preview", "2D / 3D preview"),
+    STATS("stats", "Stats strip"),
+    RECENT_SOLVES("recent_solves", "Recent solves"),
+    GOALS("goals", "Session goal"),
+    CHART("chart", "Trend & distribution"),
+    ;
+
+    companion object {
+        val defaultOrder: List<TimerDashboardPanel> = listOf(
+            SESSION_BAR,
+            SCRAMBLE,
+            TIMER,
+            PREVIEW,
+            STATS,
+            RECENT_SOLVES,
+            GOALS,
+            CHART,
+        )
+
+        fun fromKey(key: String?): TimerDashboardPanel? =
+            entries.firstOrNull { it.storageKey == key }
+    }
+}
+
 /**
  * Pure appearance snapshot stored inside presets and inside TimerSettings.
  * Sentinel `useThemeColors = true` lets default Swift Cube monochrome Light/Dark themes apply cleanly.
@@ -142,22 +183,116 @@ data class TimerStyleConfig(
     val panelAlpha: Float = 0.90f, // 0f..1f
     val borderColorHex: Long = 0xFF2E2E2EL,
     val borderWidthDp: Float = 1f, // 0..2.5
+    val panelCornerRadiusDp: Float = 8f, // 0..20
+    val panelSpacingDp: Float = 8f, // 4..20
+    val toolbarOutlined: Boolean = false,
     val accentColorHex: Long = 0xFFF5F5F5L,
     val iconColorHex: Long = 0xFFE5E5E5L,
     val controlBarBackgroundHex: Long = 0xFF111111L,
     val density: TimerDensity = TimerDensity.STANDARD,
 
-    // Layout & visibility
+    // Layout, dashboard preset & visibility
+    val layoutPreset: TimerLayoutPreset = TimerLayoutPreset.CLASSIC,
+    val panelOrder: List<TimerDashboardPanel> = TimerDashboardPanel.defaultOrder,
+    val hiddenPanels: Set<TimerDashboardPanel> = emptySet(),
     val scramblePlacement: ScramblePlacement = ScramblePlacement.TOP,
     val statsPlacement: StatsPlacement = StatsPlacement.BOTTOM,
     val showSessionInfo: Boolean = true,
     val showRecentHistoryStrip: Boolean = true,
     val showScrambleText: Boolean = true,
     val showScramblePreview: Boolean = true,
+    val showGoalsPanel: Boolean = false,
+    val showMiniChartPanel: Boolean = false,
+    val showDistributionPanel: Boolean = false,
+    val sessionGoalTargetCount: Int = 12,
+    val sessionGoalTargetMs: Long = 20_000L,
     val scramblePreviewMode: String = "3d", // "2d" | "3d"
     val compactMode: Boolean = false,
     val landscapeSideBySide: Boolean = true,
 ) {
+    fun withLayoutPreset(preset: TimerLayoutPreset): TimerStyleConfig = when (preset) {
+        TimerLayoutPreset.CLASSIC -> copy(
+            layoutPreset = preset,
+            compactMode = false,
+            density = TimerDensity.STANDARD,
+            panelCornerRadiusDp = 8f,
+            panelSpacingDp = 8f,
+            borderWidthDp = 1f,
+            showSessionInfo = true,
+            showScrambleText = true,
+            showScramblePreview = true,
+            showRecentHistoryStrip = true,
+            showGoalsPanel = false,
+            showMiniChartPanel = false,
+            showDistributionPanel = false,
+            statsPlacement = StatsPlacement.BOTTOM,
+            scramblePlacement = ScramblePlacement.TOP,
+            toolbarOutlined = false,
+            panelOrder = TimerDashboardPanel.defaultOrder,
+            hiddenPanels = emptySet(),
+        )
+        TimerLayoutPreset.DETAILED_DASHBOARD -> copy(
+            layoutPreset = preset,
+            compactMode = false,
+            density = TimerDensity.STANDARD,
+            panelCornerRadiusDp = 10f,
+            panelSpacingDp = 8f,
+            borderWidthDp = 1f,
+            showSessionInfo = true,
+            showScrambleText = true,
+            showScramblePreview = true,
+            showRecentHistoryStrip = true,
+            showGoalsPanel = true,
+            showMiniChartPanel = true,
+            showDistributionPanel = true,
+            statsPlacement = StatsPlacement.BOTTOM,
+            scramblePlacement = ScramblePlacement.TOP,
+            toolbarOutlined = true,
+            panelOrder = TimerDashboardPanel.defaultOrder,
+            hiddenPanels = emptySet(),
+        )
+        TimerLayoutPreset.COMPACT -> copy(
+            layoutPreset = preset,
+            compactMode = true,
+            density = TimerDensity.COMPACT,
+            panelCornerRadiusDp = 6f,
+            panelSpacingDp = 6f,
+            borderWidthDp = 1f,
+            showSessionInfo = false,
+            showScrambleText = true,
+            showScramblePreview = false,
+            showRecentHistoryStrip = false,
+            showGoalsPanel = false,
+            showMiniChartPanel = false,
+            showDistributionPanel = false,
+            statsPlacement = StatsPlacement.HIDDEN,
+            toolbarOutlined = false,
+            hiddenPanels = setOf(
+                TimerDashboardPanel.PREVIEW,
+                TimerDashboardPanel.STATS,
+                TimerDashboardPanel.RECENT_SOLVES,
+                TimerDashboardPanel.GOALS,
+                TimerDashboardPanel.CHART,
+            ),
+        )
+        TimerLayoutPreset.CUSTOM -> copy(layoutPreset = preset)
+    }
+
+    fun isPanelVisible(panel: TimerDashboardPanel): Boolean {
+        if (panel == TimerDashboardPanel.TIMER) return true
+        if (panel in hiddenPanels) return false
+        return when (panel) {
+            TimerDashboardPanel.SESSION_BAR -> showSessionInfo
+            TimerDashboardPanel.SCRAMBLE -> showScrambleText
+            TimerDashboardPanel.TIMER -> true
+            TimerDashboardPanel.PREVIEW -> showScramblePreview && !compactMode
+            TimerDashboardPanel.STATS -> statsPlacement != StatsPlacement.HIDDEN && !compactMode
+            TimerDashboardPanel.RECENT_SOLVES -> showRecentHistoryStrip && !compactMode
+            TimerDashboardPanel.GOALS -> showGoalsPanel && !compactMode
+            TimerDashboardPanel.CHART -> (showMiniChartPanel || showDistributionPanel) && !compactMode
+        }
+    }
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("useThemeColors", useThemeColors)
         put("backgroundType", backgroundType.storageKey)
@@ -188,22 +323,50 @@ data class TimerStyleConfig(
         put("panelAlpha", panelAlpha.toDouble())
         put("borderColorHex", borderColorHex)
         put("borderWidthDp", borderWidthDp.toDouble())
+        put("panelCornerRadiusDp", panelCornerRadiusDp.toDouble())
+        put("panelSpacingDp", panelSpacingDp.toDouble())
+        put("toolbarOutlined", toolbarOutlined)
         put("accentColorHex", accentColorHex)
         put("iconColorHex", iconColorHex)
         put("controlBarBackgroundHex", controlBarBackgroundHex)
         put("density", density.storageKey)
+        put("layoutPreset", layoutPreset.storageKey)
+        put("panelOrder", panelOrder.joinToString(",") { it.storageKey })
+        put("hiddenPanels", hiddenPanels.joinToString(",") { it.storageKey })
         put("scramblePlacement", scramblePlacement.storageKey)
         put("statsPlacement", statsPlacement.storageKey)
         put("showSessionInfo", showSessionInfo)
         put("showRecentHistoryStrip", showRecentHistoryStrip)
         put("showScrambleText", showScrambleText)
         put("showScramblePreview", showScramblePreview)
+        put("showGoalsPanel", showGoalsPanel)
+        put("showMiniChartPanel", showMiniChartPanel)
+        put("showDistributionPanel", showDistributionPanel)
+        put("sessionGoalTargetCount", sessionGoalTargetCount)
+        put("sessionGoalTargetMs", sessionGoalTargetMs)
         put("scramblePreviewMode", scramblePreviewMode)
         put("compactMode", compactMode)
         put("landscapeSideBySide", landscapeSideBySide)
     }
 
     companion object {
+        private fun parsePanelOrder(raw: String): List<TimerDashboardPanel> {
+            if (raw.isBlank()) return TimerDashboardPanel.defaultOrder
+            val parsed = raw.split(",")
+                .mapNotNull { TimerDashboardPanel.fromKey(it.trim()) }
+                .distinct()
+            val missing = TimerDashboardPanel.defaultOrder.filter { it !in parsed }
+            return parsed + missing
+        }
+
+        private fun parseHiddenPanels(raw: String): Set<TimerDashboardPanel> {
+            if (raw.isBlank()) return emptySet()
+            return raw.split(",")
+                .mapNotNull { TimerDashboardPanel.fromKey(it.trim()) }
+                .filterNot { it == TimerDashboardPanel.TIMER }
+                .toSet()
+        }
+
         fun fromJson(obj: JSONObject): TimerStyleConfig = TimerStyleConfig(
             useThemeColors = obj.optBoolean("useThemeColors", true),
             backgroundType = TimerBackgroundType.fromKey(obj.optString("backgroundType")),
@@ -234,16 +397,27 @@ data class TimerStyleConfig(
             panelAlpha = obj.optDouble("panelAlpha", 0.9).toFloat().coerceIn(0f, 1f),
             borderColorHex = obj.optLong("borderColorHex", 0xFF2E2E2EL),
             borderWidthDp = obj.optDouble("borderWidthDp", 1.0).toFloat().coerceIn(0f, 2.5f),
+            panelCornerRadiusDp = obj.optDouble("panelCornerRadiusDp", 8.0).toFloat().coerceIn(0f, 20f),
+            panelSpacingDp = obj.optDouble("panelSpacingDp", 8.0).toFloat().coerceIn(4f, 20f),
+            toolbarOutlined = obj.optBoolean("toolbarOutlined", false),
             accentColorHex = obj.optLong("accentColorHex", 0xFFF5F5F5L),
             iconColorHex = obj.optLong("iconColorHex", 0xFFE5E5E5L),
             controlBarBackgroundHex = obj.optLong("controlBarBackgroundHex", 0xFF111111L),
             density = TimerDensity.fromKey(obj.optString("density")),
+            layoutPreset = TimerLayoutPreset.fromKey(obj.optString("layoutPreset")),
+            panelOrder = parsePanelOrder(obj.optString("panelOrder")),
+            hiddenPanels = parseHiddenPanels(obj.optString("hiddenPanels")),
             scramblePlacement = ScramblePlacement.fromKey(obj.optString("scramblePlacement")),
             statsPlacement = StatsPlacement.fromKey(obj.optString("statsPlacement")),
             showSessionInfo = obj.optBoolean("showSessionInfo", true),
             showRecentHistoryStrip = obj.optBoolean("showRecentHistoryStrip", true),
             showScrambleText = obj.optBoolean("showScrambleText", true),
             showScramblePreview = obj.optBoolean("showScramblePreview", true),
+            showGoalsPanel = obj.optBoolean("showGoalsPanel", false),
+            showMiniChartPanel = obj.optBoolean("showMiniChartPanel", false),
+            showDistributionPanel = obj.optBoolean("showDistributionPanel", false),
+            sessionGoalTargetCount = obj.optInt("sessionGoalTargetCount", 12).coerceIn(1, 500),
+            sessionGoalTargetMs = obj.optLong("sessionGoalTargetMs", 20_000L).coerceIn(1_000L, 600_000L),
             scramblePreviewMode = if (obj.optString("scramblePreviewMode") == "2d") "2d" else "3d",
             compactMode = obj.optBoolean("compactMode", false),
             landscapeSideBySide = obj.optBoolean("landscapeSideBySide", true),
