@@ -1,0 +1,404 @@
+package com.example.methodbook
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.ViewInAr
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.playground.CubeAppearanceConfig
+import com.example.playground.CubeInteractionMode
+import com.example.playground.InteractiveCube3D
+import com.example.playground.StyledCubeDiagram2D
+import com.example.timer.cube.CubeState
+import com.example.ui.theme.SwiftCubeSpacing
+
+@Composable
+internal fun MethodBookLessonWorkspace(
+    lesson: LessonSpec,
+    uiState: MethodBookUiState,
+    viewModel: MethodBookViewModel,
+    appearance: CubeAppearanceConfig,
+    onSendStateToPlayground: (CubeState) -> Unit,
+    onOpenAssistant: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BackHandler { viewModel.closeLesson() }
+
+    val isSaved = lesson.id in uiState.progress.savedLessonIds
+    val mastery = uiState.activeLessonRecord?.computeMasteryStatus() ?: MasteryStatus.NOT_STARTED
+    val interactiveCubeAllowed = uiState.activeStage == LessonStage.STAGE_B_GUIDED ||
+        uiState.activeStage == LessonStage.STAGE_C_CHALLENGE
+    val cubeMode = if (interactiveCubeAllowed) uiState.interactionMode else CubeInteractionMode.ORBIT
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        // Header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(horizontal = SwiftCubeSpacing.Xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = viewModel::closeLesson,
+                modifier = Modifier.testTag("lesson_back_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Back to Method Book",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = lesson.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${lesson.methodId.title} · ${lesson.sectionTitle} · ${mastery.label}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(
+                onClick = { viewModel.toggleSavedLesson(lesson.id) },
+                modifier = Modifier.testTag("lesson_save_bookmark"),
+            ) {
+                Icon(
+                    imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                    contentDescription = if (isSaved) "Remove saved lesson" else "Save lesson",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            IconButton(
+                onClick = { onSendStateToPlayground(uiState.currentLessonCubeState) },
+                modifier = Modifier.testTag("lesson_send_to_playground"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.OpenInNew,
+                    contentDescription = "Open cube state in 3D Playground",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            IconButton(
+                onClick = onOpenAssistant,
+                modifier = Modifier.testTag("lesson_open_assistant"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.AutoAwesome,
+                    contentDescription = "Open SWIFT Coach",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+        // 4-Stage Stepper Bar
+        LessonStageStrip(
+            selectedStage = uiState.activeStage,
+            onSelectStage = viewModel::selectLessonStage,
+        )
+
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            val isWide = maxWidth >= 680.dp
+            val viewportHeight = (maxHeight * 0.36f).coerceIn(180.dp, 300.dp)
+
+            if (isWide) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .padding(SwiftCubeSpacing.Md),
+                    ) {
+                        LessonCubeViewport(
+                            cubeState = uiState.currentLessonCubeState,
+                            uiState = uiState,
+                            cubeMode = cubeMode,
+                            interactiveTurnAllowed = interactiveCubeAllowed,
+                            appearance = appearance,
+                            viewModel = viewModel,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.outlineVariant),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState())
+                            .padding(SwiftCubeSpacing.Base),
+                    ) {
+                        StageBodySwitcher(
+                            lesson = lesson,
+                            uiState = uiState,
+                            viewModel = viewModel,
+                            onOpenAssistant = onOpenAssistant,
+                        )
+                        Spacer(Modifier.height(SwiftCubeSpacing.Lg))
+                    }
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    LessonCubeViewport(
+                        cubeState = uiState.currentLessonCubeState,
+                        uiState = uiState,
+                        cubeMode = cubeMode,
+                        interactiveTurnAllowed = interactiveCubeAllowed,
+                        appearance = appearance,
+                        viewModel = viewModel,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(viewportHeight)
+                            .padding(horizontal = SwiftCubeSpacing.Md, vertical = SwiftCubeSpacing.Sm),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(SwiftCubeSpacing.Base),
+                    ) {
+                        StageBodySwitcher(
+                            lesson = lesson,
+                            uiState = uiState,
+                            viewModel = viewModel,
+                            onOpenAssistant = onOpenAssistant,
+                        )
+                        Spacer(Modifier.height(SwiftCubeSpacing.Lg))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StageBodySwitcher(
+    lesson: LessonSpec,
+    uiState: MethodBookUiState,
+    viewModel: MethodBookViewModel,
+    onOpenAssistant: () -> Unit,
+) {
+    when (uiState.activeStage) {
+        LessonStage.STAGE_A_WATCH -> StageAWatchContent(lesson, uiState, viewModel)
+        LessonStage.STAGE_B_GUIDED -> StageBGuidedContent(lesson, uiState, viewModel)
+        LessonStage.STAGE_C_CHALLENGE -> StageCChallengeContent(lesson, uiState, viewModel)
+        LessonStage.STAGE_D_CHECK -> StageDCheckContent(lesson, uiState, viewModel, onOpenAssistant)
+    }
+}
+
+@Composable
+private fun LessonStageStrip(
+    selectedStage: LessonStage,
+    onSelectStage: (LessonStage) -> Unit,
+) {
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface),
+        ) {
+            LessonStage.entries.forEach { stage ->
+                val selected = stage == selectedStage
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                        .testTag("lesson_stage_${stage.index}"),
+                ) {
+                    Surface(
+                        onClick = { onSelectStage(stage) },
+                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = SwiftCubeSpacing.MinTouchTarget),
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        ) {
+                            Text(
+                                text = stage.code,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = stage.title.substringBefore(" "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface),
+                    )
+                }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@Composable
+internal fun LessonCubeViewport(
+    cubeState: CubeState,
+    uiState: MethodBookUiState,
+    cubeMode: CubeInteractionMode,
+    interactiveTurnAllowed: Boolean,
+    appearance: CubeAppearanceConfig,
+    viewModel: MethodBookViewModel,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.medium),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            if (interactiveTurnAllowed) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CubeInteractionMode.entries.forEach { mode ->
+                        val active = cubeMode == mode
+                        Surface(
+                            onClick = { viewModel.setInteractionMode(mode) },
+                            shape = MaterialTheme.shapes.small,
+                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                                .testTag("lesson_cube_mode_${mode.name.lowercase()}"),
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+                                Text(
+                                    text = mode.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    text = uiState.highlightedFace?.let { "Highlight: ${it.notationChar} face" } ?: "Drag to inspect 3D cube",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row {
+                IconButton(
+                    onClick = viewModel::toggle2DNet,
+                    modifier = Modifier.testTag("lesson_toggle_2d"),
+                ) {
+                    Icon(
+                        imageVector = if (uiState.show2DNet) Icons.Outlined.ViewInAr else Icons.Outlined.GridView,
+                        contentDescription = if (uiState.show2DNet) "Show 3D cube" else "Show 2D net",
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                IconButton(
+                    onClick = { viewModel.resetCamera(appearance) },
+                    modifier = Modifier.testTag("lesson_reset_camera"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.RestartAlt,
+                        contentDescription = "Reset camera",
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (uiState.show2DNet) {
+                StyledCubeDiagram2D(
+                    cubeState = cubeState,
+                    appearance = appearance,
+                    highlightedFace = uiState.highlightedFace,
+                )
+            } else {
+                InteractiveCube3D(
+                    cubeState = cubeState,
+                    appearance = appearance,
+                    cameraState = uiState.cameraState,
+                    onCameraChanged = viewModel::updateCamera,
+                    interactionMode = cubeMode,
+                    activeAnimation = uiState.activeAnimation,
+                    highlightedFace = uiState.highlightedFace,
+                    onGestureMove = if (interactiveTurnAllowed) { move ->
+                        when (uiState.activeStage) {
+                            LessonStage.STAGE_B_GUIDED -> viewModel.performGuidedParsedMove(move)
+                            LessonStage.STAGE_C_CHALLENGE -> viewModel.performChallengeParsedMove(move)
+                            else -> Unit
+                        }
+                    } else null,
+                )
+            }
+        }
+    }
+}

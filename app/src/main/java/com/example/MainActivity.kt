@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.assistant.AssistantViewModel
+import com.example.methodbook.MethodBookViewModel
 import com.example.personalization.AppBackgroundHost
 import com.example.personalization.ThemeViewModel
 import com.example.playground.PlaygroundViewModel
@@ -67,6 +68,11 @@ class MainActivity : ComponentActivity() {
                     repository = container.solverPreferencesRepository,
                 ),
             )
+            val methodBookViewModel: MethodBookViewModel = viewModel(
+                factory = MethodBookViewModel.Factory(
+                    repository = container.methodBookPreferencesRepository,
+                ),
+            )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val themeState by themeViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -90,6 +96,7 @@ class MainActivity : ComponentActivity() {
                         assistantViewModel = assistantViewModel,
                         playgroundViewModel = playgroundViewModel,
                         solverViewModel = solverViewModel,
+                        methodBookViewModel = methodBookViewModel,
                     )
                 }
             }

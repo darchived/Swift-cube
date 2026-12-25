@@ -61,6 +61,12 @@ import com.example.assistant.AssistantScreen
 import com.example.assistant.AssistantUiState
 import com.example.assistant.AssistantViewModel
 import com.example.core.AppVersion
+import com.example.methodbook.LessonStage
+import com.example.methodbook.MasteryStatus
+import com.example.methodbook.MethodBookCatalog
+import com.example.methodbook.MethodBookScreen
+import com.example.methodbook.MethodBookUiState
+import com.example.methodbook.MethodBookViewModel
 import com.example.model.PlatformModules
 import com.example.model.ThemeMode
 import com.example.personalization.ThemeEditorScreen
@@ -156,6 +162,7 @@ fun SwiftCubeAppShell(
     assistantViewModel: AssistantViewModel? = null,
     playgroundViewModel: PlaygroundViewModel? = null,
     solverViewModel: SolverViewModel? = null,
+    methodBookViewModel: MethodBookViewModel? = null,
     navController: NavHostController = rememberNavController(),
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -167,6 +174,7 @@ fun SwiftCubeAppShell(
     val assistantUiState: AssistantUiState? = assistantViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val playgroundUiState: PlaygroundUiState? = playgroundViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val solverUiState: SolverUiState? = solverViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+    val methodBookUiState: MethodBookUiState? = methodBookViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val hideChrome = (timerFullscreen && currentRoute == PlatformModules.ROUTE_TIMER) ||
         currentRoute == PlatformModules.ROUTE_TIMER_CUSTOMIZE ||
         currentRoute == PlatformModules.ROUTE_TIMER_HISTORY ||
@@ -176,7 +184,8 @@ fun SwiftCubeAppShell(
         currentRoute == PlatformModules.ROUTE_ASSISTANT ||
         currentRoute == PlatformModules.ROUTE_PLAYGROUND ||
         currentRoute == PlatformModules.ROUTE_PLAYGROUND_APPEARANCE ||
-        currentRoute == PlatformModules.ROUTE_SOLVER
+        currentRoute == PlatformModules.ROUTE_SOLVER ||
+        currentRoute == PlatformModules.ROUTE_METHOD_BOOK
 
     fun navigateTopLevel(route: String) {
         navController.navigate(route) {
@@ -253,6 +262,8 @@ fun SwiftCubeAppShell(
                     playgroundViewModel = playgroundViewModel,
                     solverUiState = solverUiState,
                     solverViewModel = solverViewModel,
+                    methodBookUiState = methodBookUiState,
+                    methodBookViewModel = methodBookViewModel,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectPreferredEvent = onSelectPreferredEvent,
                     onSelectPreferredMethod = onSelectPreferredMethod,
@@ -329,6 +340,8 @@ fun SwiftCubeAppShell(
                     playgroundViewModel = playgroundViewModel,
                     solverUiState = solverUiState,
                     solverViewModel = solverViewModel,
+                    methodBookUiState = methodBookUiState,
+                    methodBookViewModel = methodBookViewModel,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectPreferredEvent = onSelectPreferredEvent,
                     onSelectPreferredMethod = onSelectPreferredMethod,
@@ -360,6 +373,8 @@ private fun SwiftCubeNavHost(
     playgroundViewModel: PlaygroundViewModel?,
     solverUiState: SolverUiState?,
     solverViewModel: SolverViewModel?,
+    methodBookUiState: MethodBookUiState?,
+    methodBookViewModel: MethodBookViewModel?,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectPreferredEvent: (String) -> Unit,
     onSelectPreferredMethod: (String) -> Unit,
@@ -532,6 +547,21 @@ private fun SwiftCubeNavHost(
                     solverCurrentStep = solverUiState?.currentStepIndex ?: 0,
                     solverCurrentMoveText = solverUiState?.currentExplanation?.headline,
                     solverExplanationMode = solverUiState?.explanationMode?.name,
+                    methodBookCurrentMethod = methodBookUiState?.selectedMethod?.title,
+                    methodBookCurrentLessonTitle = methodBookUiState?.activeLesson?.title,
+                    methodBookCurrentStage = methodBookUiState?.activeLesson?.let { methodBookUiState.activeStage.title },
+                    methodBookMasteredCount = methodBookUiState?.progress?.lessonProgress?.values?.count {
+                        it.computeMasteryStatus() == MasteryStatus.MASTERED
+                    } ?: 0,
+                    methodBookTotalLessons = MethodBookCatalog.lessons.size,
+                    methodBookNeedsReviewTitle = methodBookUiState?.let { mb ->
+                        MethodBookCatalog.lessons.firstOrNull { l ->
+                            mb.progress.lessonProgress[l.id]?.computeMasteryStatus() == MasteryStatus.NEEDS_REVIEW
+                        }?.title
+                    },
+                    methodBookInChallenge = methodBookUiState?.activeLesson != null &&
+                        methodBookUiState.activeStage == LessonStage.STAGE_C_CHALLENGE,
+                    methodBookChallengeObjective = methodBookUiState?.activeChallengeVariant?.title,
                 )
                 AssistantScreen(
                     uiState = assistantUiState,
@@ -612,6 +642,27 @@ private fun SwiftCubeNavHost(
                 val solverModule = PlatformModules.findById("solver") ?: PlatformModules.all.first()
                 ModuleStatusScreen(
                     module = solverModule,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
+        composable(PlatformModules.ROUTE_METHOD_BOOK) {
+            if (methodBookViewModel != null && methodBookUiState != null) {
+                MethodBookScreen(
+                    uiState = methodBookUiState,
+                    viewModel = methodBookViewModel,
+                    appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
+                    onSendStateToPlayground = { cubeState ->
+                        playgroundViewModel?.restoreCubeStateFromJson(cubeState.serialize())
+                        navController.navigate(PlatformModules.ROUTE_PLAYGROUND)
+                    },
+                    onOpenAssistant = { navController.navigate(PlatformModules.ROUTE_ASSISTANT) },
+                    onBack = { navController.popBackStack() },
+                )
+            } else {
+                val methodModule = PlatformModules.findById("method_book") ?: PlatformModules.all.first()
+                ModuleStatusScreen(
+                    module = methodModule,
                     onBack = { navController.popBackStack() },
                 )
             }

@@ -56,6 +56,7 @@ object PlatformModules {
     const val ROUTE_PLAYGROUND = "playground"
     const val ROUTE_PLAYGROUND_APPEARANCE = "playground/appearance"
     const val ROUTE_SOLVER = "solver"
+    const val ROUTE_METHOD_BOOK = "method_book"
     const val ROUTE_MODULE_PREFIX = "module/"
 
     fun moduleRoute(moduleId: String): String = "$ROUTE_MODULE_PREFIX$moduleId"
@@ -143,17 +144,17 @@ object PlatformModules {
         ModuleSpec(
             id = "method_book",
             title = "Method Book",
-            shortDescription = "Structured lessons for Beginner, CFOP, Roux, ZZ, and Petrus.",
-            targetPhase = "Phase 5",
-            isImplemented = false,
+            shortDescription = "Interactive 4-stage lessons across Beginner, CFOP, Roux, ZZ, Petrus, and Ortega (2×2).",
+            targetPhase = "Phase 5 · Active",
+            isImplemented = true,
             group = ModuleGroup.LEARN,
             icon = Icons.AutoMirrored.Outlined.MenuBook,
-            route = moduleRoute("method_book"),
+            route = ROUTE_METHOD_BOOK,
             plannedCapabilities = listOf(
-                "Beginner, CFOP, Roux, ZZ, and Petrus method tracks",
-                "Verified algorithms with clear move notation",
-                "Interactive 3D demonstrations and lesson checkpoints",
-                "Per-lesson progress saved locally and synced later",
+                "4-stage learning loop: Watch & Understand, Guided Practice, Independent Challenge, and Understanding Check",
+                "Verified algorithm library with search, filters, 3D playback, favorites, and interactive practice",
+                "Strict mastery tracking requiring independent solves, varied repetition, and understanding checks",
+                "Daily challenges, skill achievements, review recommendations, and offline SWIFT Coach guidance",
             ),
         ),
         ModuleSpec(

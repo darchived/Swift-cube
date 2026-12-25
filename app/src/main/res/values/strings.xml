@@ -16,7 +16,7 @@
     <string name="action_finish">Finish</string>
     <string name="action_replay_onboarding">View onboarding again</string>
     <string name="action_view_roadmap">Platform map</string>
-    <string name="status_foundation">Phase 4 · Active</string>
+    <string name="status_foundation">Phase 5 · Active</string>
     <string name="status_planned">Planned</string>
     <string name="cd_brand_mark">Swift Cube isometric emblem</string>
     <string name="cd_open_module">Open %1$s</string>
@@ -57,7 +57,7 @@
     <string name="home_quick_play_title">Play &amp; Solve</string>
     <string name="home_quick_play_sub">3D Playground &amp; Solver active</string>
     <string name="home_quick_learn_title">Learn &amp; Train</string>
-    <string name="home_quick_learn_sub">Phases 5–6 · Pending</string>
+    <string name="home_quick_learn_sub">Method Book active · Training Phase 6</string>
     <string name="home_quick_social_title">Community &amp; Battles</string>
     <string name="home_quick_social_sub">Phase 9 · Pending</string>
 

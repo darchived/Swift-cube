@@ -250,6 +250,13 @@ fun SettingsScreen(
                     showDivider = true,
                 )
                 SettingsActionRow(
+                    title = "Method Book",
+                    trailing = "Active",
+                    onClick = { onNavigate(PlatformModules.ROUTE_METHOD_BOOK) },
+                    testTag = "settings_open_method_book",
+                    showDivider = true,
+                )
+                SettingsActionRow(
                     title = "SWIFT AI Assistant",
                     trailing = "Offline help",
                     onClick = { onNavigate(PlatformModules.ROUTE_ASSISTANT) },

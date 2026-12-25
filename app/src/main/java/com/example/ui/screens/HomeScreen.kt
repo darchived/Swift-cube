@@ -264,6 +264,14 @@ fun HomeScreen(
                         showDivider = true,
                     )
                     HomeCompactRow(
+                        icon = Icons.AutoMirrored.Outlined.MenuBook,
+                        title = "Method Book",
+                        trailing = "4-stage coach",
+                        onClick = { onNavigate(PlatformModules.ROUTE_METHOD_BOOK) },
+                        testTag = "home_row_method_book",
+                        showDivider = true,
+                    )
+                    HomeCompactRow(
                         icon = Icons.Outlined.AutoAwesome,
                         title = "SWIFT AI Assistant",
                         trailing = "Offline help",

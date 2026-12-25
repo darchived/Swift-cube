@@ -7,6 +7,6 @@ object AppVersion {
     val versionName: String = BuildConfig.VERSION_NAME
     val displayVersion: String = BuildConfig.DISPLAY_VERSION
     val applicationId: String = BuildConfig.APPLICATION_ID
-    const val CURRENT_PHASE = "Phase 4 — Advanced Cube Solver & Automated Builds"
-    const val NEXT_PLANNED_VERSION = "V1-AP-0.5 Testing"
+    const val CURRENT_PHASE = "Phase 5 — Interactive Method Book"
+    const val NEXT_PLANNED_VERSION = "V1-AP-0.6 Testing"
 }

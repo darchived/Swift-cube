@@ -136,6 +136,15 @@ data class AssistantContextSnapshot(
     val solverCurrentStep: Int = 0,
     val solverCurrentMoveText: String? = null,
     val solverExplanationMode: String? = null,
+    // Phase 5 live Method Book context (strictly real runtime state)
+    val methodBookCurrentMethod: String? = null,
+    val methodBookCurrentLessonTitle: String? = null,
+    val methodBookCurrentStage: String? = null,
+    val methodBookMasteredCount: Int = 0,
+    val methodBookTotalLessons: Int = 0,
+    val methodBookNeedsReviewTitle: String? = null,
+    val methodBookInChallenge: Boolean = false,
+    val methodBookChallengeObjective: String? = null,
 )
 
 data class AssistantReply(

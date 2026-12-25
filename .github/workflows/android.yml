@@ -53,15 +53,15 @@ jobs:
       - name: Compute monotonic version metadata
         id: versioning
         run: |
-          BASE_VERSION_CODE=6
+          BASE_VERSION_CODE=7
           RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
           CI_VERSION_CODE=$((BASE_VERSION_CODE + RUN_NUM))
           if [ "$CI_VERSION_CODE" -ge 2100000000 ]; then
             echo "Computed versionCode exceeds Play maximum ($CI_VERSION_CODE)" >&2
             exit 1
           fi
-          CI_VERSION_NAME="1.0-ap-0.4-testing.${RUN_NUM}"
-          CI_DISPLAY_VERSION="V1-AP-0.4 Testing #${RUN_NUM}"
+          CI_VERSION_NAME="1.0-ap-0.5-testing.${RUN_NUM}"
+          CI_DISPLAY_VERSION="V1-AP-0.5 Testing #${RUN_NUM}"
           BUILD_DATE_UTC="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
 
           echo "CI_VERSION_CODE=${CI_VERSION_CODE}" >> "$GITHUB_ENV"
@@ -133,10 +133,10 @@ jobs:
           RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
           if [ "${{ steps.signing.outputs.signing_status }}" = "release_signed" ] && [ -s "app/build/outputs/apk/release/app-release.apk" ]; then
             SOURCE_APK="app/build/outputs/apk/release/app-release.apk"
-            DEST_NAME="SWIFT-CUBE-V1-AP-0.4-Testing-build-${RUN_NUM}-signed.apk"
+            DEST_NAME="SWIFT-CUBE-V1-AP-0.5-Testing-build-${RUN_NUM}-signed.apk"
           else
             SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
-            DEST_NAME="SWIFT-CUBE-V1-AP-0.4-Testing-build-${RUN_NUM}-debug.apk"
+            DEST_NAME="SWIFT-CUBE-V1-AP-0.5-Testing-build-${RUN_NUM}-debug.apk"
           fi
           test -s "$SOURCE_APK"
           cp "$SOURCE_APK" "release-artifacts/${DEST_NAME}"
@@ -182,8 +182,8 @@ jobs:
         run: |
           set -euo pipefail
           RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
-          TAG="swift-cube-v1.0-ap-0.4-testing-build-${RUN_NUM}"
-          TITLE="SWIFT CUBE 0.4 Testing — Build ${RUN_NUM}"
+          TAG="swift-cube-v1.0-ap-0.5-testing-build-${RUN_NUM}"
+          TITLE="SWIFT CUBE 0.5 Testing — Build ${RUN_NUM}"
           APK_PATH="release-artifacts/${APK_FILENAME}"
           test -s "$APK_PATH"
 
@@ -205,17 +205,17 @@ jobs:
           - **APK artifact:** \`${APK_FILENAME}\`
           - **Signing status:** ${SIGNING_LINE}
 
-          ### Included in Phase 4
-          - Genuine **2×2 Optimal BFS** (≤ 11 HTM) and **3×3 Kociemba Two-Phase** (`cs.min2phase.Search`, GPL-3.0) solving engines
-          - Strict mathematical cube-state validator rejecting impossible piece sets, twists, flips, and parity mismatches
-          - Mandatory move-by-move verification on a fresh copy before displaying or saving any solution
-          - Interactive manual sticker painter, CameraX guided 6-face scanner with HSV classification & uncertain-cell confirmation, step-by-step playback, and DataStore solution history
-          - Bidirectional **3D Playground ↔ Cube Solver** transfer & Phase 4 **SWIFT AI Assistant (Offline Help Mode)** guidance
+          ### Included in Phase 5
+          - **Interactive Method Book**: Beginner Layer-by-Layer, CFOP (Cross, F2L, OLL, PLL), Roux, ZZ, Petrus, and Ortega (2×2)
+          - **4-Stage Learning System**: Stage A (Watch & Understand 3D animation + per-move purpose), Stage B (Guided Practice with real move validation & error explanations), Stage C (Independent Challenge on varied cube states with zero answer spoilers + progressive hints), and Stage D (Deterministic Understanding Check + offline SWIFT Coach)
+          - **Evidence-Gated Mastery Tracking**: Requires Guided Practice, >= 2 varied Independent Challenges, and Understanding Check—never awarded for passive watching
+          - **Verified Algorithm Library & Practice**: Search, method/stage/favorites filters, 3D playback, interactive move drills, Daily Challenge, skill achievements, and persistent DataStore progress
+          - Preserves Phase 1–4 foundations (Auth UI, Precision Timer + TNoodle + Room + Stats, 3D Playground, and 2×2/3×3 Cube Solver)
 
           ### Known Limitations
-          - 4×4+ cube solving is deferred to a future phase (shows honest unsupported message)
-          - CameraX scanning accuracy depends on physical lighting and device optics; tap \`?\` tiles to confirm uncertain stickers
-          - Online AI, authentication backend, and cloud sync remain postponed until Phase 7
+          - Roux, ZZ, and Petrus ship as clearly labeled core-foundation tracks rather than complete full-case lookup tables
+          - CameraX scanner hardware optics and remote GitHub Actions execution depend on physical device / GitHub repository push
+          - Online AI, authentication backend, and cloud sync remain deferred until Phase 7
           EOF
 
           if gh release view "$TAG" >/dev/null 2>&1; then

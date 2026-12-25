@@ -5,6 +5,8 @@ import com.example.assistant.AssistantHistoryRepository
 import com.example.assistant.DataStoreAssistantHistoryRepository
 import com.example.auth.AuthRepository
 import com.example.auth.UnconfiguredAuthRepository
+import com.example.methodbook.DataStoreMethodBookPreferencesRepository
+import com.example.methodbook.MethodBookPreferencesRepository
 import com.example.personalization.AppThemePreferencesRepository
 import com.example.personalization.DataStoreAppThemePreferencesRepository
 import com.example.playground.DataStorePlaygroundPreferencesRepository
@@ -20,7 +22,7 @@ import com.example.timer.scramble.ScrambleService
 
 /**
  * Lightweight manual dependency container for SWIFT CUBE.
- * Prepared to grow with 3D/solver modules (Phases 3-4) and Firebase services (Phase 7)
+ * Prepared to grow with 3D/solver modules (Phases 3-5) and Firebase services (Phase 7)
  * without introducing a heavy DI framework before it is needed.
  */
 interface AppContainer {
@@ -31,6 +33,7 @@ interface AppContainer {
     val assistantHistoryRepository: AssistantHistoryRepository
     val playgroundPreferencesRepository: PlaygroundPreferencesRepository
     val solverPreferencesRepository: SolverPreferencesRepository
+    val methodBookPreferencesRepository: MethodBookPreferencesRepository
     val solveRepository: SolveRepository
     val scrambleService: ScrambleService
     val backupManager: BackupManager
@@ -65,6 +68,10 @@ class DefaultAppContainer(context: Context) : AppContainer {
 
     override val solverPreferencesRepository: SolverPreferencesRepository by lazy {
         DataStoreSolverPreferencesRepository.create(appContext)
+    }
+
+    override val methodBookPreferencesRepository: MethodBookPreferencesRepository by lazy {
+        DataStoreMethodBookPreferencesRepository.create(appContext)
     }
 
     private val database: SwiftCubeDatabase by lazy {

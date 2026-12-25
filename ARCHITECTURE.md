@@ -5,7 +5,7 @@
 - **Language**: Kotlin (`2.4.21`)
 - **UI**: Jetpack Compose (`Compose BOM 2026.06.01`) + Material 3
 - **Navigation**: `androidx.navigation:navigation-compose` (`2.8.9`) + state-driven `SwiftCubeRootRouter`
-- **Preferences**: `androidx.datastore:datastore-preferences` (`1.1.7`) — separate stores for core prefs, timer settings, global app theme (`swift_cube_app_theme`), assistant history (`swift_cube_assistant`), 3D playground (`swift_cube_playground`), and solver (`swift_cube_solver`)
+- **Preferences**: `androidx.datastore:datastore-preferences` (`1.1.7`) — separate stores for core prefs, timer settings, global app theme (`swift_cube_app_theme`), assistant history (`swift_cube_assistant`), 3D playground (`swift_cube_playground`), solver (`swift_cube_solver`), and Method Book progress (`swift_cube_method_book`)
 - **Local database**: `androidx.room:room-runtime` & `room-ktx` (`2.7.0`) via KSP (`2.3.14`)
 - **Scramble & 3×3 Solve engine**: `org.worldcubeassociation.tnoodle:lib-scrambles` (`0.19.2`, GPL-3.0, includes `cs.min2phase.Search`) with `TnoodleSecureRandomProvider`
 - **Camera**: `androidx.camera:camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view` (`1.5.0`)
@@ -16,9 +16,9 @@
 
 - `applicationId`: `com.stardevs.swiftcube`
 - `namespace`: `com.example` (kept unchanged so generated `R`/`BuildConfig` and paths remain stable)
-- `versionCode`: `6` (supports optional `CI_VERSION_CODE` override bounded `< 2_100_000_000`)
-- `versionName`: `"1.0-ap-0.4-testing"` (supports optional `CI_VERSION_NAME` override)
-- `BuildConfig.DISPLAY_VERSION`: `"V1-AP-0.4 Testing"` (supports optional `CI_DISPLAY_VERSION` override)
+- `versionCode`: `7` (monotonic progression from Phase 4 `6`; supports optional `CI_VERSION_CODE` override bounded `< 2_100_000_000`)
+- `versionName`: `"1.0-ap-0.5-testing"` (supports optional `CI_VERSION_NAME` override)
+- `BuildConfig.DISPLAY_VERSION`: `"V1-AP-0.5 Testing"` (supports optional `CI_DISPLAY_VERSION` override)
 
 ## First-Launch & Auth Flow Architecture
 
@@ -39,6 +39,22 @@ Loading
                                                       └── Continue as Guest -> Guest Dashboard
 ```
 
+## Method Book Mastery & Stage Engine (Phase 5)
+
+```text
+Stage A (Watch & Understand) ──> LEARNING
+        │
+        ▼ (execute every move physically on 3D cube / controls)
+Stage B (Guided Practice)    ──> PRACTICING
+        │
+        ▼ (solve >= 2 distinct challenge variants without demo)
+Stage C (Independent Challenge) ──> DEMONSTRATING_UNDERSTANDING
+        │
+        ├── Fail Understanding Quiz (< 100%) ──> NEEDS_REVIEW
+        ▼ Pass Understanding Check (100%)
+Stage D (Understanding Check)   ──> MASTERED (only when Stage B + >= 2 Stage C variants + Stage D all met)
+```
+
 ## Package Layout
 
 ```text
@@ -46,8 +62,8 @@ app/src/main/java/com/example/
 ├── MainActivity.kt                  # Edge-to-edge host wiring live global AppThemeConfig + ViewModels
 ├── SwiftCubeApplication.kt          # Installs TNoodle SecureRandom bridge & AppContainer
 ├── assistant/
-│   ├── AssistantModels.kt           # AssistantProvider contract, message, action, live Timer/Playground/Solver snapshot
-│   ├── OfflineSpeedcubingAssistantProvider.kt # Honest Offline Help Mode provider
+│   ├── AssistantModels.kt           # AssistantProvider contract + Timer/Playground/Solver/MethodBook snapshot
+│   ├── OfflineSpeedcubingAssistantProvider.kt # Honest Offline Help Mode + Zero-Spoiler Challenge Coach
 │   ├── AssistantRepository.kt       # DataStore bounded conversation history (<= 120 messages)
 │   ├── AssistantViewModel.kt        # Chat state & provider orchestration
 │   └── AssistantScreen.kt           # Offline badge, real shortcuts, copy, clear confirm, quick prefs
@@ -56,9 +72,21 @@ app/src/main/java/com/example/
 │   ├── AuthRepository.kt            # AuthRepository contract + honest UnconfiguredAuthRepository
 │   └── AuthValidators.kt            # Pure Kotlin email, username (<=8), password (8-16) & strength
 ├── core/
-│   ├── AppContainer.kt              # Manual DI (prefs, auth, timer, theme, assistant, playground, solver, scramble, backup)
+│   ├── AppContainer.kt              # Manual DI (prefs, auth, timer, theme, assistant, playground, solver, methodBook, scramble, backup)
 │   ├── AppVersion.kt                # BuildConfig-backed version metadata
 │   └── PreferencesRepository.kt     # DataStore (themeMode, onboarding, sessionMode, language, defaults)
+├── methodbook/
+│   ├── MethodBookModels.kt          # Methods, 4 stages, MasteryStatus, LessonProgressRecord, JSON persistence
+│   ├── CubeGoalEvaluator.kt         # Mathematical state evaluators (Cross, Layer 1, F2L, OLL, Roux/Petrus blocks, EO, Ortega)
+│   ├── MethodBookCatalog.kt         # 6 methods, 19 4-stage lessons, 21 verified algorithms, 6 mixed challenges, 8 achievements
+│   ├── MethodBookPreferencesRepository.kt # DataStore persistence (swift_cube_method_book)
+│   ├── MethodBookViewModel.kt       # Stage A/B/C/D state machine, Before/After, wrong-move undo, hints, quiz, achievements
+│   ├── MethodBookScreen.kt          # Top-level Method Book hub (Methods, Algorithms, Challenges & Stats)
+│   ├── MethodBookMethodsTab.kt      # Method selector, honest scope notes, mastery bars, review alerts, lesson cards
+│   ├── MethodBookLessonScreen.kt    # Adaptive split/stacked 3D/2D viewport, Orbit/Turn toggle, Playground handoff
+│   ├── MethodBookLessonStagesUi.kt  # Stage A Watch, Stage B Guided, Stage C Independent, Stage D Check UI
+│   ├── MethodBookAlgorithmsTab.kt   # Algorithm search, method/stage/favorites filters, detail 3D demo & move practice
+│   └── MethodBookChallengesStatsTab.kt # Optional Daily Challenge, personal stats, Mixed Challenges, Achievements, History
 ├── playground/
 │   ├── PlaygroundModels.kt          # Appearance config, 5 built-in presets, JSON import/export, SavedAlgorithm
 │   ├── MoveHistoryController.kt     # Single-source-of-truth undo/redo/jump/branch timeline
@@ -81,7 +109,7 @@ app/src/main/java/com/example/
 │   ├── SolverPlaybackAndHistoryTabs.kt # Step playback, Beginner/Concise tips, clickable move chips, Saved history
 │   └── SolverScreen.kt              # Adaptive Solver workspace (wide split / phone stacked) + 3D/2D face highlighting
 ├── model/
-│   ├── AppDestination.kt            # 15-module registry + timer/theme/assistant/playground/solver routes
+│   ├── AppDestination.kt            # 15-module registry + timer/theme/assistant/playground/solver/method_book routes
 │   ├── CubingDefaults.kt            # Event/method preference options
 │   └── ThemeMode.kt                 # LIGHT, DARK, SYSTEM enum
 ├── personalization/

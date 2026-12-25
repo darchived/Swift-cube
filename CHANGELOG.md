@@ -1,5 +1,26 @@
 # Changelog — SWIFT CUBE
 
+## V1-AP-0.5 Testing (`versionCode = 7`, `versionName = "1.0-ap-0.5-testing"`) — Phase 5: Interactive Method Book
+
+### Added
+- **Interactive Method Book Package (`com.example.methodbook`)**:
+  - **6 Method Tracks & 19 Interactive Lessons (`MethodBookCatalog`)**: Beginner Layer-by-Layer (5 lessons), CFOP (5 lessons across Cross, F2L ×2, OLL, PLL), Roux (3 foundation lessons), ZZ (2 foundation lessons), Petrus (2 foundation lessons), and Ortega 2×2 (2 lessons) with prerequisites, difficulty labels, and honest scope disclosures.
+  - **Four-Stage Concept-First Learning Engine (`MethodBookViewModel`, `MethodBookLessonScreen`, `MethodBookLessonStagesUi`)**:
+    - **Stage A — Watch & Understand**: Live 3D/2D cube viewport with Play/Pause/Prev/Next/Replay, `0.5×`/`1×`/`2×` speed, camera orbit/reset, `Before`/`After` toggle, and clickable step-by-step explanations of *why* each turn works.
+    - **Stage B — Guided Practice**: Execute moves via touch buttons or 3D `Turn` mode with move validation, wrong-move diagnosis + Undo Mistake recovery, demo jump, and optional hints.
+    - **Stage C — Independent Challenge**: Hides all demos/algorithms/move strips; tests 2+ varied cube states per lesson against pure-Kotlin mathematical `CubeGoalEvaluator` rules with 3-tier hints that never disclose the solution moves.
+    - **Stage D — Understanding Check**: Conceptual quiz with explanations, evidence checklist, failure -> `Needs Review` flagging, and direct offline SWIFT Coach access.
+  - **Evidence-Gated Mastery & Persistence (`MethodBookModels`, `MethodBookPreferencesRepository`)**: Persists `NOT_STARTED`, `LEARNING`, `PRACTICING`, `NEEDS_REVIEW`, `DEMONSTRATING_UNDERSTANDING`, and `MASTERED` in DataStore (`swift_cube_method_book`); never marks passive viewing as mastered.
+  - **Algorithm Library, Mixed & Daily Challenges & Achievements (`MethodBookAlgorithmsTab`, `MethodBookChallengesStatsTab`)**: 21 verified algorithms with search/method/stage/favorite filters, 3D playback & guided move practice; 6 Mixed Practice challenges; deterministic rotating Optional Daily Challenge; personal stats; review recommendations; Learning History; and 8 evidence-gated Skill Achievements.
+- **Offline SWIFT Assistant Phase 5 Coaching**: Added live Method Book context (`AssistantContextSnapshot`), concept explanations, review prompts, and a strict Zero-Spoiler Policy during Stage C challenges.
+- **Tests**: Added `SwiftCubePhase5Test` validating mathematical solvability of all 19 lessons (plus 38+ variants), 21 algorithms, and mixed challenges, mastery evidence gates, DataStore/JSON persistence, offline assistant anti-spoiler rules, and Method Book Compose UI flows.
+
+### Changed
+- **Version bumped** monotonically from `versionCode = 6` (`1.0-ap-0.4-testing` / `V1-AP-0.4 Testing`) to `versionCode = 7` (`1.0-ap-0.5-testing` / `V1-AP-0.5 Testing`) in `app/build.gradle.kts`, `AppVersion.kt`, and `.github/workflows/android.yml`.
+- Marked `method_book` active (`ROUTE_METHOD_BOOK`) across `AppDestination`, `HomeScreen`, `LearnHubScreen`, `SettingsScreen`, and `strings.xml`.
+
+---
+
 ## V1-AP-0.4 Testing (`versionCode = 6`, `versionName = "1.0-ap-0.4-testing"`) — Phase 4: Advanced Cube Solver & Automated GitHub Builds
 
 ### Added

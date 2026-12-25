@@ -13,13 +13,14 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
     override val isCloudConnected: Boolean = false
 
     val suggestedTopics: List<String> = listOf(
+        "Coach me on Method Book",
+        "What should I review?",
         "Explain solver steps",
         "Why is my cube invalid?",
-        "Camera scanner tips",
         "Break down my scramble",
         "Check my 3D cube state",
         "Analyze my stats",
-        "Explain F2L, OLL & PLL",
+        "Explain triggers & conjugates",
         "App status & backup",
     )
 
@@ -36,6 +37,17 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
             q.contains("invalid") || q.contains("parity") || q.contains("twist") || q.contains("flip") ||
                 q.contains("impossible") || q.contains("validat") || q.contains("can't solve") || q.contains("cannot solve") ->
                 solverValidationReply(context)
+
+            context.methodBookInChallenge && (
+                q.contains("answer") || q.contains("give me") || q.contains("tell me the moves") ||
+                    q.contains("cheat") || q.contains("solve challenge") || q.contains("solution")
+                ) ->
+                challengeAntiSpoilerCoachReply(context)
+
+            q.contains("method book") || q.contains("coach") || q.contains("lesson") || q.contains("review") ||
+                q.contains("mastery") || q.contains("trigger") || q.contains("conjugate") || q.contains("sune") ||
+                q.contains("petrus") || q.contains("zz") || q.contains("ortega") || q.contains("eoline") ->
+                methodBookCoachReply(context, q)
 
             q.contains("solver") || q.contains("camera") || q.contains("scan") || q.contains("step-by-step") ||
                 q.contains("solution") || q.contains("solve my") || q.contains("solve cube") || q.contains("explain solver") ->
@@ -73,7 +85,8 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
                     ),
                 )
 
-            q.contains("backup") || q.contains("export") || q.contains("import") || q.contains("data") || q.contains("loss") ->
+            (q.contains("backup") || q.contains("export") || q.contains("import") || q.contains("data") || q.contains("loss")) &&
+                !q.contains("status") && !q.contains("version") ->
                 AssistantReply(
                     text = "Your solves and sessions are saved locally on this device in Room. To back them up, open Timer Settings and export a JSON backup (swift_cube_backup_v1). Cloud sync is planned for Phase 7–8 and is not connected yet.",
                     actions = listOf(
@@ -109,9 +122,11 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
                         "• Scramble engine: Official TNoodle (13 WCA events).\n" +
                         "• Interactive 3D Playground: Active for 2×2 through 7×7 cubes with Orbit/Turn separation, scramble playback, algorithm workspace, move history, and cube appearance customization.\n" +
                         "• Cube Solver (Phase 4): Active for 2×2 (optimal BFS <= 11 HTM) and 3×3 (Kociemba Two-Phase), with strict mathematical validation, mandatory move-verification, manual sticker editor, CameraX guided 6-face scanner, step-by-step playback, and saved history. 4×4+ solving stays reserved for a future update.\n" +
-                        "• Local storage: Room DB for solves/sessions, DataStore for theme, playground, solver history, saved algorithms & assistant history.\n" +
+                        "• Interactive Method Book (Phase 5): Active with 4-stage learning (Watch & Understand, Guided Practice, Independent Challenge, Understanding Check), verified Algorithm Library, Daily Challenges, Skill Achievements, and evidence-gated Mastery tracking (${context.methodBookMasteredCount}/${context.methodBookTotalLessons.coerceAtLeast(1)} mastered).\n" +
+                        "• Local storage: Room DB for solves/sessions, DataStore for theme, playground, solver, method book & assistant history.\n" +
                         "• Online AI & cloud backend: Postponed until Phase 7 (not connected yet).",
                     actions = listOf(
+                        AssistantAction("Open Method Book", PlatformModules.ROUTE_METHOD_BOOK),
                         AssistantAction("Open Cube Solver", PlatformModules.ROUTE_SOLVER),
                         AssistantAction("Open 3D Playground", PlatformModules.ROUTE_PLAYGROUND),
                     ),
@@ -373,6 +388,73 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
             AssistantAction("Open 3D Playground", PlatformModules.ROUTE_PLAYGROUND),
         ),
     )
+
+    private fun challengeAntiSpoilerCoachReply(ctx: AssistantContextSnapshot): AssistantReply {
+        val lessonName = ctx.methodBookCurrentLessonTitle ?: "this Independent Challenge"
+        val variantLabel = ctx.methodBookChallengeObjective ?: "the active variant"
+        return AssistantReply(
+            text = "Independent Challenge Coaching (Zero Spoiler Policy):\n" +
+                "I will NOT reveal the exact move sequence for $lessonName ($variantLabel), because mastery comes from spotting the pattern yourself.\n\n" +
+                "Ask yourself these guiding questions instead:\n" +
+                "1. Which fixed centers define the target positions for your pieces?\n" +
+                "2. Does the top layer need an alignment (AUF) turn before opening the working column?\n" +
+                "3. Whenever you open a solved lower layer (like R or F), which inverse turn closes it safely afterward?",
+            actions = listOf(
+                AssistantAction("Return to Challenge", PlatformModules.ROUTE_METHOD_BOOK),
+            ),
+        )
+    }
+
+    private fun methodBookCoachReply(ctx: AssistantContextSnapshot, query: String): AssistantReply {
+        val progressSummary = if (ctx.methodBookTotalLessons > 0) {
+            "Progress: ${ctx.methodBookMasteredCount}/${ctx.methodBookTotalLessons} lessons mastered."
+        } else {
+            "Open Method Book to explore Beginner LBL, CFOP, Roux, ZZ, Petrus, and Ortega (2×2)."
+        }
+
+        val reviewLine = if (!ctx.methodBookNeedsReviewTitle.isNullOrBlank()) {
+            "\nRecommended next review: \"${ctx.methodBookNeedsReviewTitle}\" — try solving a fresh Stage C variant and checking why each move returns your lower layers intact."
+        } else {
+            ""
+        }
+
+        val conceptBlock = when {
+            query.contains("trigger") || query.contains("conjugate") || query.contains("sune") ->
+                "How triggers & conjugates work:\n" +
+                    "• Bracket triggers like R U R' U' lift a slot up, swap what is inside U, and close R' down so solved lower layers survive.\n" +
+                    "• Wrapping a trigger inside X ... X' (a conjugate, like F (R U R' U') F') tilts pieces temporarily into position without permanently breaking F2L.\n" +
+                    "• Sune (R U R' U R U2 R') simply lifts the FR F2L pair out, pushes it away, and sweeps it back home via U2."
+            query.contains("zz") || query.contains("eoline") ->
+                "ZZ Edge Orientation intuition:\n" +
+                    "• Turning R, U, L, or D NEVER flips an edge between GOOD and BAD—only 90° turns on F or B flip 4 edges at once.\n" +
+                    "• Gather 4 bad edges onto F (or B), turn once, and finish F2L rotationlessly!"
+            query.contains("petrus") ->
+                "Petrus blockbuilding intuition:\n" +
+                    "• Grow a compact 2×2×2 corner-edge anchor first, expand to 2×2×3, orient remaining bad edges mid-solve, then finish F2L cleanly with <R, U>."
+            query.contains("ortega") ->
+                "Ortega (2×2) intuition:\n" +
+                    "• Make any solid first face without worrying about side bar matching, orient the opposite face with 2×2 OLL triggers, then swap both layers together in PBL (R2 U' B2 U2 R2 U' R2 or R2 F2 R2)."
+            query.contains("review") ->
+                "Mastery & Review Coaching:\n" +
+                    "• Watching Stage A alone only marks a lesson 'Learning'. True 'Mastered' status requires Guided Execution + 2+ varied Stage C Independent solves + 100% on the Understanding Check."
+            else -> {
+                val activeLessonInfo = if (!ctx.methodBookCurrentLessonTitle.isNullOrBlank()) {
+                    "Currently open: ${ctx.methodBookCurrentLessonTitle} (${ctx.methodBookCurrentStage ?: "Method Book"})."
+                } else {
+                    "Follow the 4-stage loop: Stage A (Watch & Understand) -> Stage B (Guided Practice) -> Stage C (Independent Challenge on varied states) -> Stage D (Understanding Check)."
+                }
+                "$activeLessonInfo\nTip: Practice recognizing piece pairs by centers & headlights rather than memorizing isolated letters."
+            }
+        }
+
+        return AssistantReply(
+            text = "$conceptBlock\n\n$progressSummary$reviewLine",
+            actions = listOf(
+                AssistantAction("Open Method Book", PlatformModules.ROUTE_METHOD_BOOK),
+                AssistantAction("Open 3D Playground", PlatformModules.ROUTE_PLAYGROUND),
+            ),
+        )
+    }
 
     private fun explainShortToken(token: String): String {
         val base = token.replace("'", "").replace("2", "")
