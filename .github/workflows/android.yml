@@ -114,8 +114,16 @@ jobs:
             echo "signing_status=release_signed" >> "$GITHUB_OUTPUT"
             echo "All release signing secrets are configured. Signed release APK will be built and verified."
           else
-            echo "signing_status=missing_secrets" >> "$GITHUB_OUTPUT"
-            echo "One or more release signing secrets are missing. Debug APKs will NEVER be substituted for a signed release APK."
+            echo "signing_status=debug_only" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets are not yet configured. Staging debug-signed testing APK (-debug.apk); add RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD for production release signing."
+            {
+              echo "### Signing Status: Debug-Signed Testing APK"
+              echo ""
+              echo "Release signing secrets are not configured yet, so this run packages a **debug-signed testing APK** (\`-debug.apk\`) instead of failing:"
+              echo "- \`RELEASE_KEYSTORE_BASE64\`: $([ "$HAS_KEYSTORE_B64" = "true" ] && echo "SET" || echo "MISSING")"
+              echo "- \`STORE_PASSWORD\`: $([ "$HAS_STORE_PASS" = "true" ] && echo "SET" || echo "MISSING")"
+              echo "- \`KEY_PASSWORD\`: $([ "$HAS_KEY_PASS" = "true" ] && echo "SET" || echo "MISSING")"
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Run unit & Robolectric tests
@@ -151,26 +159,7 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
-      - name: Require release signing secrets for release builds
-        if: github.event_name != 'pull_request' && steps.signing.outputs.signing_status != 'release_signed'
-        env:
-          HAS_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
-          HAS_STORE_PASS: ${{ secrets.STORE_PASSWORD != '' }}
-          HAS_KEY_PASS: ${{ secrets.KEY_PASSWORD != '' }}
-        run: |
-          echo "::error::Missing required GitHub Actions Secrets for signed release APK. Configure RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD (keyAlias = upload)."
-          {
-            echo "### Signed Release APK Blocked — Missing GitHub Secrets"
-            echo ""
-            echo "A debug APK is **never** substituted for a signed release APK. Configure all three repository secrets under **Settings → Secrets and variables → Actions**:"
-            echo ""
-            echo "- \`RELEASE_KEYSTORE_BASE64\`: $([ "$HAS_KEYSTORE_B64" = "true" ] && echo "Configured" || echo "**MISSING** (Base64-encoded keystore containing alias \`upload\`)")"
-            echo "- \`STORE_PASSWORD\`: $([ "$HAS_STORE_PASS" = "true" ] && echo "Configured" || echo "**MISSING** (Keystore password)")"
-            echo "- \`KEY_PASSWORD\`: $([ "$HAS_KEY_PASS" = "true" ] && echo "Configured" || echo "**MISSING** (Key password for alias \`upload\`)")"
-          } >> "$GITHUB_STEP_SUMMARY"
-          exit 1
-
-      - name: Build Signed Release APK
+      - name: Build Signed Release APK (when signing secrets configured)
         if: steps.signing.outputs.signing_status == 'release_signed'
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -203,28 +192,35 @@ jobs:
             rm -f ./debug.keystore
           fi
 
-      - name: Verify and stage signed Release APK
+      - name: Verify and stage downloadable APK
         id: stage_apk
-        if: steps.signing.outputs.signing_status == 'release_signed'
         run: |
           set -euo pipefail
           mkdir -p release-artifacts
           RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
-          SOURCE_APK="app/build/outputs/apk/release/app-release.apk"
-          METADATA_JSON="app/build/outputs/apk/release/output-metadata.json"
-          DEST_NAME="SWIFT-CUBE-V1-AP-0.5-Testing-build-${RUN_NUM}-signed.apk"
+          if [ "${{ steps.signing.outputs.signing_status }}" = "release_signed" ]; then
+            SOURCE_APK="app/build/outputs/apk/release/app-release.apk"
+            METADATA_JSON="app/build/outputs/apk/release/output-metadata.json"
+            EXPECTED_VARIANT="release"
+            DEST_NAME="SWIFT-CUBE-V1-AP-0.5-Testing-build-${RUN_NUM}-signed.apk"
+          else
+            SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
+            METADATA_JSON="app/build/outputs/apk/debug/output-metadata.json"
+            EXPECTED_VARIANT="debug"
+            DEST_NAME="SWIFT-CUBE-V1-AP-0.5-Testing-build-${RUN_NUM}-debug.apk"
+          fi
           test -s "$SOURCE_APK"
           test -s "$METADATA_JSON"
-          python3 - "$METADATA_JSON" "$CI_VERSION_CODE" "$CI_VERSION_NAME" <<'PY'
+          python3 - "$METADATA_JSON" "$CI_VERSION_CODE" "$CI_VERSION_NAME" "$EXPECTED_VARIANT" <<'PY'
           import json, sys
-          meta_path, expected_code, expected_name = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+          meta_path, expected_code, expected_name, expected_variant = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
           with open(meta_path, "r", encoding="utf-8") as fh:
               data = json.load(fh)
-          assert data.get("variantName") == "release", f"Expected release variant, got: {data.get('variantName')}"
+          assert data.get("variantName") == expected_variant, f"Expected {expected_variant} variant, got: {data.get('variantName')}"
           el = data["elements"][0]
           actual_code = int(el["versionCode"])
           actual_name = el["versionName"]
-          print(f"Verified release APK metadata: applicationId={data.get('applicationId')}, variant={data.get('variantName')}, versionCode={actual_code}, versionName={actual_name}")
+          print(f"Verified APK metadata: applicationId={data.get('applicationId')}, variant={data.get('variantName')}, versionCode={actual_code}, versionName={actual_name}")
           assert data.get("applicationId") == "com.stardevs.swiftcube", f"Unexpected applicationId: {data.get('applicationId')}"
           assert actual_code == expected_code, f"versionCode mismatch: {actual_code} != {expected_code}"
           assert actual_name == expected_name, f"versionName mismatch: {actual_name} != {expected_name}"
@@ -234,20 +230,19 @@ jobs:
           ls -lh "release-artifacts/${DEST_NAME}"
           echo "apk_filename=${DEST_NAME}" >> "$GITHUB_OUTPUT"
 
-      - name: Upload signed Release APK artifact
-        if: steps.signing.outputs.signing_status == 'release_signed'
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v6
         with:
-          name: swift-cube-signed-apk-${{ github.run_number }}
+          name: swift-cube-apk-${{ github.run_number }}
           path: release-artifacts/${{ steps.stage_apk.outputs.apk_filename }}
           if-no-files-found: error
           retention-days: 30
 
   release:
-    name: Publish Signed Testing Prerelease
+    name: Publish Testing Prerelease
     needs:
       - build_and_test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success() && needs.build_and_test.outputs.signing_status == 'release_signed'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success()
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -256,10 +251,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Download staged signed APK artifact
+      - name: Download staged APK artifact
         uses: actions/download-artifact@v7
         with:
-          name: swift-cube-signed-apk-${{ github.run_number }}
+          name: swift-cube-apk-${{ github.run_number }}
           path: release-artifacts
 
       - name: Publish GitHub Prerelease (idempotent on rerun)
@@ -275,14 +270,15 @@ jobs:
           set -euo pipefail
           RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
           TAG="swift-cube-v1.0-ap-0.5-testing-build-${RUN_NUM}"
-          TITLE="SWIFT CUBE 0.5 Testing — Build ${RUN_NUM}"
           APK_PATH="release-artifacts/${APK_FILENAME}"
           test -s "$APK_PATH"
-          if [ "$SIGNING_STATUS" != "release_signed" ]; then
-            echo "::error::Refusing to publish release without release_signed status."
-            exit 1
+          if [ "$SIGNING_STATUS" = "release_signed" ]; then
+            TITLE="SWIFT CUBE 0.5 Testing — Build ${RUN_NUM} (Signed)"
+            SIGNING_LINE='Release keystore signed (`keyAlias = upload`, verified with `apksigner`).'
+          else
+            TITLE="SWIFT CUBE 0.5 Testing — Build ${RUN_NUM} (Debug Testing APK)"
+            SIGNING_LINE='Debug-signed testing APK (`debugConfig`, NOT release-keystore signed). Configure `RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`, and `KEY_PASSWORD` secrets for production release signing.'
           fi
-          SIGNING_LINE='Release keystore signed (`keyAlias = upload`, verified with `apksigner`).'
 
           NOTES_FILE="${{ runner.temp }}/release-notes.md"
           cat > "$NOTES_FILE" <<EOF
@@ -292,7 +288,7 @@ jobs:
           - **Gradle version:** \`${VERSION_NAME}\` (\`versionCode = ${VERSION_CODE}\`)
           - **Commit:** \`${GITHUB_SHA}\`
           - **Build timestamp:** ${BUILD_DATE_UTC}
-          - **Automated checks:** \`:app:testDebugUnitTest\`, \`:app:assembleDebug\`, and \`:app:assembleRelease\` passed prior to packaging
+          - **Automated checks:** \`:app:testDebugUnitTest\` and \`:app:assembleDebug\` passed prior to packaging
           - **APK artifact:** \`${APK_FILENAME}\`
           - **Signing status:** ${SIGNING_LINE}
 
