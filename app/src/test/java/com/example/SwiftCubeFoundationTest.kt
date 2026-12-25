@@ -119,9 +119,20 @@ class SwiftCubeFoundationTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals("Swift Cube", context.getString(R.string.app_name))
         assertEquals("com.stardevs.swiftcube", AppVersion.applicationId)
-        assertEquals(7, AppVersion.versionCode)
-        assertEquals("1.0-ap-0.5-testing", AppVersion.versionName)
-        assertEquals("V1-AP-0.5 Testing", AppVersion.displayVersion)
+
+        val expectedVersionCode = System.getenv("CI_VERSION_CODE")?.toIntOrNull()
+            ?.takeIf { it in 7..2_100_000_000 } ?: 7
+        val expectedVersionName = System.getenv("CI_VERSION_NAME")?.takeIf { it.isNotBlank() }
+            ?: "1.0-ap-0.5-testing"
+        val expectedDisplayVersion = System.getenv("CI_DISPLAY_VERSION")?.takeIf { it.isNotBlank() }
+            ?.replace("\"", "") ?: "V1-AP-0.5 Testing"
+
+        assertEquals(expectedVersionCode, AppVersion.versionCode)
+        assertEquals(expectedVersionName, AppVersion.versionName)
+        assertEquals(expectedDisplayVersion, AppVersion.displayVersion)
+        assertTrue(AppVersion.versionCode >= 7)
+        assertTrue(AppVersion.versionName.startsWith("1.0-ap-0.5-testing"))
+        assertTrue(AppVersion.displayVersion.startsWith("V1-AP-0.5 Testing"))
     }
 
     @Test
@@ -304,7 +315,7 @@ class SwiftCubeFoundationTest {
         composeTestRule.onNodeWithTag("settings_theme_dark").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertEquals(ThemeMode.DARK, selectedTheme)
-        composeTestRule.onNodeWithText("V1-AP-0.5 Testing").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText(AppVersion.displayVersion).performScrollTo().assertIsDisplayed()
     }
 
     @Test

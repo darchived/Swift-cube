@@ -17,27 +17,29 @@ This document explains how `.github/workflows/android.yml` builds, tests, packag
 
 ## 2. Automated Versioning
 
-`app/build.gradle.kts` reads optional CI environment overrides on top of the Phase 4 baseline (`versionCode = 6`, `versionName = "1.0-ap-0.4-testing"`, `DISPLAY_VERSION = "V1-AP-0.4 Testing"`):
+`app/build.gradle.kts` reads optional CI environment overrides on top of the Phase 5 baseline (`versionCode = 7`, `versionName = "1.0-ap-0.5-testing"`, `DISPLAY_VERSION = "V1-AP-0.5 Testing"`):
 
-- `CI_VERSION_CODE = 6 + github.run_number` (strictly monotonic, guarded below `2_100_000_000`)
-- `CI_VERSION_NAME = "1.0-ap-0.4-testing.<run_number>"`
-- `CI_DISPLAY_VERSION = "V1-AP-0.4 Testing #<run_number>"`
+- `CI_VERSION_CODE = 7 + github.run_number` (strictly monotonic, guarded below `2_100_000_000`)
+- `CI_VERSION_NAME = "1.0-ap-0.5-testing.<run_number>"`
+- `CI_DISPLAY_VERSION = "V1-AP-0.5 Testing #<run_number>"`
 
-Local developer and AI Studio preview builds keep `versionCode = 6` (`V1-AP-0.4 Testing`) when those env vars are unset.
+Local developer and AI Studio preview builds keep `versionCode = 7` (`V1-AP-0.5 Testing`) when those env vars are unset. The workflow validates built APK `output-metadata.json` (`applicationId`, `versionCode`, and `versionName`) before staging any artifact or release.
 
 ---
 
-## 3. APK Artifacts & GitHub Prereleases
+## 3. Toolchain, SDK & APK Releases
 
+- **Java & Actions Runtime**: JDK 21 (Temurin) with Node 24-compatible GitHub Actions (`actions/checkout@v6`, `actions/setup-java@v5`, `android-actions/setup-android@v4`, `gradle/actions/setup-gradle@v6`, `actions/upload-artifact@v6`, `actions/download-artifact@v7`).
+- **Android SDK**: `android-actions/setup-android@v4` plus explicit `sdkmanager` license acceptance and installation of `platform-tools`, `platforms;android-37.0` (with fallback to `platforms;android-37`), and `build-tools;37.0.0`.
 - Every workflow run stages a downloadable APK named:
-  - `SWIFT-CUBE-V1-AP-0.4-Testing-build-<run_number>-signed.apk` (when release signing secrets are configured)
-  - `SWIFT-CUBE-V1-AP-0.4-Testing-build-<run_number>-debug.apk` (when signing secrets are not yet configured)
+  - `SWIFT-CUBE-V1-AP-0.5-Testing-build-<run_number>-signed.apk` (when release signing secrets are configured)
+  - `SWIFT-CUBE-V1-AP-0.5-Testing-build-<run_number>-debug.apk` (when signing secrets are not yet configured)
 - Artifacts remain downloadable from the workflow summary page for **30 days** (`swift-cube-apk-<run_number>`).
 - Test reports (`swift-cube-test-reports-<run_number>`) are uploaded even if a test fails (`14 days` retention).
-- On pushes to `main` (only after tests pass), the `release` job creates or idempotently updates a **Prerelease**:
-  - Tag: `swift-cube-v1.0-ap-0.4-testing-build-<run_number>`
-  - Title: `SWIFT CUBE 0.4 Testing — Build <run_number>`
-  - Notes: automatically include display version, `versionName`, `versionCode`, commit SHA, UTC timestamp, test status, APK filename, Phase 4 highlights, signing status, and known limitations.
+- On pushes to `main` (only after `build_and_test` succeeds), the `release` job creates or idempotently updates a **Prerelease**:
+  - Tag: `swift-cube-v1.0-ap-0.5-testing-build-<run_number>`
+  - Title: `SWIFT CUBE 0.5 Testing — Build <run_number>`
+  - Notes: automatically include display version, `versionName`, `versionCode`, commit SHA, UTC timestamp, test status, APK filename, Phase 5 highlights, signing status, and known limitations.
 
 ---
 
