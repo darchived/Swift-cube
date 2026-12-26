@@ -167,7 +167,7 @@ jobs:
           path: ./debug.keystore
           key: swift-cube-debug-keystore-v1
 
-      - name: Ensure ephemeral CI debug keystore
+      - name: Ensure persistent CI debug keystore
         run: |
           set -euo pipefail
           if [ ! -f ./debug.keystore ]; then
@@ -182,11 +182,11 @@ jobs:
               -storepass android \
               -keypass android \
               -dname "CN=Android Debug,O=Android,C=US"
-            echo "EPHEMERAL_DEBUG_KEYSTORE=true" >> "$GITHUB_ENV"
+            echo "CI_DEBUG_KEYSTORE_CREATED=true" >> "$GITHUB_ENV"
             {
               echo "### APK Update Signing Warning"
               echo ""
-              echo "This run generated a **fresh ephemeral \`debug.keystore\`** because no persistent signing keystore was present. Android rejects in-place updates for \`com.stardevs.swiftcube\` when signing certificates differ. Configure persistent signing secrets (\`RELEASE_KEYSTORE_BASE64\`, \`STORE_PASSWORD\`, \`KEY_PASSWORD\`) so every future build updates smoothly without losing local data."
+              echo "This run generated the initial CI testing key. The workflow cache preserves it for subsequent testing builds. This is separate from ST3RLIGHT production signing."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
@@ -243,9 +243,6 @@ jobs:
         if: always()
         run: |
           rm -f "${{ runner.temp }}/swift-cube-release.jks"
-          if [ "${EPHEMERAL_DEBUG_KEYSTORE:-false}" = "true" ]; then
-            rm -f ./debug.keystore
-          fi
 
       - name: Verify and stage downloadable artifacts & checksums
         id: stage_apk
