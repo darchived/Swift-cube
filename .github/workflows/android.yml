@@ -159,7 +159,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Ensure ephemeral CI debug keystore
+      # Keep one stable debug certificate across CI runs so testing APKs can update
+      # in place. The cache key is intentionally versioned; rotate it only deliberately.
+      - name: Restore persistent CI debug keystore
+        uses: actions/cache@v4
+        with:
+          path: ./debug.keystore
+          key: swift-cube-debug-keystore-v1
+
+      - name: Ensure persistent CI debug keystore
         run: |
           set -euo pipefail
           if [ ! -f ./debug.keystore ]; then
@@ -174,16 +182,19 @@ jobs:
               -storepass android \
               -keypass android \
               -dname "CN=Android Debug,O=Android,C=US"
-            echo "EPHEMERAL_DEBUG_KEYSTORE=true" >> "$GITHUB_ENV"
+            echo "CI_DEBUG_KEYSTORE_CREATED=true" >> "$GITHUB_ENV"
             {
               echo "### APK Update Signing Warning"
               echo ""
-              echo "This run generated a **fresh ephemeral \`debug.keystore\`** because no persistent signing keystore was present. Android rejects in-place updates for \`com.stardevs.swiftcube\` when signing certificates differ. Configure persistent signing secrets (\`RELEASE_KEYSTORE_BASE64\`, \`STORE_PASSWORD\`, \`KEY_PASSWORD\`) so every future build updates smoothly without losing local data."
+              echo "This run generated the initial CI testing key. The workflow cache preserves it for subsequent testing builds. This is separate from ST3RLIGHT production signing."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Build Side-by-Side Diagnostic APK
+        run: ./gradlew :app:assembleDiagnostic --stacktrace
 
       - name: Build Signed Release APK & AAB (when signing secrets configured)
         if: steps.signing.outputs.signing_status == 'release_signed'
@@ -235,9 +246,6 @@ jobs:
         if: always()
         run: |
           rm -f "${{ runner.temp }}/swift-cube-release.jks"
-          if [ "${EPHEMERAL_DEBUG_KEYSTORE:-false}" = "true" ]; then
-            rm -f ./debug.keystore
-          fi
 
       - name: Verify and stage downloadable artifacts & checksums
         id: stage_apk
@@ -277,6 +285,23 @@ jobs:
           assert actual_name == expected_name, f"versionName mismatch: {actual_name} != {expected_name}"
           PY
           cp "$SOURCE_APK" "release-artifacts/${DEST_NAME}"
+          DIAGNOSTIC_APK="app/build/outputs/apk/diagnostic/app-diagnostic.apk"
+          DIAGNOSTIC_METADATA="app/build/outputs/apk/diagnostic/output-metadata.json"
+          test -s "$DIAGNOSTIC_APK"
+          test -s "$DIAGNOSTIC_METADATA"
+          python3 - "$DIAGNOSTIC_METADATA" "$CI_VERSION_CODE" "$CI_VERSION_NAME" <<'PY'
+          import json, sys
+          meta_path, expected_code, expected_name = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+          with open(meta_path, "r", encoding="utf-8") as fh:
+              data = json.load(fh)
+          assert data.get("applicationId") == "com.stardevs.swiftcube.diagnostic", f"Unexpected diagnostic applicationId: {data.get('applicationId')}"
+          assert data.get("variantName") == "diagnostic", f"Unexpected diagnostic variant: {data.get('variantName')}"
+          element = data["elements"][0]
+          assert int(element["versionCode"]) == expected_code, f"Diagnostic versionCode mismatch: {element['versionCode']}"
+          assert element["versionName"] == expected_name, f"Diagnostic versionName mismatch: {element['versionName']}"
+          print(f"Verified side-by-side diagnostic APK: {data.get('applicationId')} {element['versionName']} ({element['versionCode']})")
+          PY
+          cp "$DIAGNOSTIC_APK" "release-artifacts/SWIFT-CUBE-v1.0.0-build-${RUN_NUM}-diagnostic-side-by-side.apk"
           if [ -n "$SOURCE_AAB" ] && [ -s "$SOURCE_AAB" ]; then
             cp "$SOURCE_AAB" "release-artifacts/${DEST_AAB}"
           fi

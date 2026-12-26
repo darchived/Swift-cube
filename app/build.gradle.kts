@@ -62,6 +62,13 @@ android {
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
     }
+    // Side-by-side test build: can be installed without replacing the user's existing app.
+    create("diagnostic") {
+      initWith(getByName("debug"))
+      applicationIdSuffix = ".diagnostic"
+      matchingFallbacks += listOf("debug")
+      signingConfig = signingConfigs.getByName("debugConfig")
+    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
