@@ -10,7 +10,6 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
-import com.example.R
 import com.example.cloud.CloudUserProfile
 import com.example.cloud.SwiftCubeCloudRepository
 import com.example.cloud.formatFirestoreUserMessage
@@ -118,7 +117,7 @@ class FirebaseAuthRepository(
                 currentUser()?.let { AuthResult.Authenticated(it) }
             }
         }
-        val clientId = runCatching { appContext.getString(R.string.default_web_client_id) }.getOrNull()
+        val clientId = resolveDefaultWebClientId()
             ?: return null
         return try {
             val option = GetGoogleIdOption.Builder()
@@ -153,13 +152,10 @@ class FirebaseAuthRepository(
      * existing Firestore profile or triggers first-time username/profile registration.
      */
     suspend fun signInWithGoogleInteractive(activity: Activity): InteractiveGoogleAuthOutcome {
-        val clientId = try {
-            appContext.getString(R.string.default_web_client_id)
-        } catch (_: Exception) {
-            return InteractiveGoogleAuthOutcome.Failure(
+        val clientId = resolveDefaultWebClientId()
+            ?: return InteractiveGoogleAuthOutcome.Failure(
                 "Google Sign-In configuration missing: default_web_client_id not found.",
             )
-        }
         val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
         val request = GetCredentialRequest.Builder()
             .addCredentialOption(signInOption)
@@ -375,6 +371,12 @@ class FirebaseAuthRepository(
             emailVerified = emailVerified,
             provider = AuthProviderType.GOOGLE,
         )
+    }
+
+    private fun resolveDefaultWebClientId(): String? {
+        val resId = appContext.resources.getIdentifier("default_web_client_id", "string", appContext.packageName)
+        if (resId == 0) return null
+        return runCatching { appContext.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 }
 
