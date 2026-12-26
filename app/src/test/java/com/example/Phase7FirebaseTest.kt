@@ -31,11 +31,13 @@ import com.example.ui.theme.SwiftCubeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -46,6 +48,18 @@ class Phase7FirebaseTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+
+
+    @Test
+    fun mainActivity_launchesWithoutFirebaseConfiguration() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            assertNotNull(controller.get())
+            assertFalse("MainActivity must remain open in local-only mode", controller.get().isFinishing)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
 
     @Test
     fun appContainer_withoutFirebaseConfiguration_usesLocalOnlyServices() {
