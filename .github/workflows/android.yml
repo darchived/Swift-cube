@@ -193,6 +193,9 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
 
+      - name: Build Side-by-Side Diagnostic APK
+        run: ./gradlew :app:assembleDiagnostic --stacktrace
+
       - name: Build Signed Release APK & AAB (when signing secrets configured)
         if: steps.signing.outputs.signing_status == 'release_signed'
         env:
@@ -282,6 +285,23 @@ jobs:
           assert actual_name == expected_name, f"versionName mismatch: {actual_name} != {expected_name}"
           PY
           cp "$SOURCE_APK" "release-artifacts/${DEST_NAME}"
+          DIAGNOSTIC_APK="app/build/outputs/apk/diagnostic/app-diagnostic.apk"
+          DIAGNOSTIC_METADATA="app/build/outputs/apk/diagnostic/output-metadata.json"
+          test -s "$DIAGNOSTIC_APK"
+          test -s "$DIAGNOSTIC_METADATA"
+          python3 - "$DIAGNOSTIC_METADATA" "$CI_VERSION_CODE" "$CI_VERSION_NAME" <<'PY'
+          import json, sys
+          meta_path, expected_code, expected_name = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+          with open(meta_path, "r", encoding="utf-8") as fh:
+              data = json.load(fh)
+          assert data.get("applicationId") == "com.stardevs.swiftcube.diagnostic", f"Unexpected diagnostic applicationId: {data.get('applicationId')}"
+          assert data.get("variantName") == "diagnostic", f"Unexpected diagnostic variant: {data.get('variantName')}"
+          element = data["elements"][0]
+          assert int(element["versionCode"]) == expected_code, f"Diagnostic versionCode mismatch: {element['versionCode']}"
+          assert element["versionName"] == expected_name, f"Diagnostic versionName mismatch: {element['versionName']}"
+          print(f"Verified side-by-side diagnostic APK: {data.get('applicationId')} {element['versionName']} ({element['versionCode']})")
+          PY
+          cp "$DIAGNOSTIC_APK" "release-artifacts/SWIFT-CUBE-v1.0.0-build-${RUN_NUM}-diagnostic-side-by-side.apk"
           if [ -n "$SOURCE_AAB" ] && [ -s "$SOURCE_AAB" ]; then
             cp "$SOURCE_AAB" "release-artifacts/${DEST_AAB}"
           fi
