@@ -159,6 +159,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # Keep one stable debug certificate across CI runs so testing APKs can update
+      # in place. The cache key is intentionally versioned; rotate it only deliberately.
+      - name: Restore persistent CI debug keystore
+        uses: actions/cache@v4
+        with:
+          path: ./debug.keystore
+          key: swift-cube-debug-keystore-v1
+
       - name: Ensure ephemeral CI debug keystore
         run: |
           set -euo pipefail
