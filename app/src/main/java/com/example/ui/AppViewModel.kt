@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.app.Activity
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -47,6 +48,7 @@ private data class TransientAuthState(
     val step: AuthScreenStep = AuthScreenStep.NONE,
     val returnToDashboardOnBack: Boolean = false,
     val replayOnboarding: Boolean = false,
+    val replayHomeTour: Boolean = false,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val infoMessage: String? = null,
@@ -69,6 +71,12 @@ data class AppUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val onboardingCompleted: Boolean = false,
     val showOnboardingReplay: Boolean = false,
+    val homeTourPrompted: Boolean = false,
+    val homeTourCompleted: Boolean = false,
+    val replayHomeTourRequested: Boolean = false,
+    val profileAvatarPath: String? = null,
+    val cloudSyncEnabled: Boolean = true,
+    val offlineOnlyAssistant: Boolean = false,
     val sessionMode: SessionMode = SessionMode.LOGGED_OUT,
     val preferredLanguage: String = RegistrationLanguages.DEFAULT_CODE,
     val preferredEvent: String = "3×3×3",
@@ -199,6 +207,12 @@ class AppViewModel(
             themeMode = prefs.themeMode,
             onboardingCompleted = prefs.onboardingCompleted,
             showOnboardingReplay = transient.replayOnboarding,
+            homeTourPrompted = prefs.homeTourPrompted,
+            homeTourCompleted = prefs.homeTourCompleted,
+            replayHomeTourRequested = transient.replayHomeTour,
+            profileAvatarPath = prefs.profileAvatarPath,
+            cloudSyncEnabled = prefs.cloudSyncEnabled,
+            offlineOnlyAssistant = prefs.offlineOnlyAssistant,
             sessionMode = effectiveSessionMode,
             preferredLanguage = prefs.preferredLanguage,
             preferredEvent = prefs.preferredEvent,
@@ -215,7 +229,7 @@ class AppViewModel(
             recoveryInstructions = transient.recoveryInstructions,
             recoveryUsername = transient.recoveryUsername,
             profileDisplayName = transient.profileDisplayName.ifBlank { activeProfile?.username.orEmpty() },
-            notificationsEnabled = transient.notificationsEnabled,
+            notificationsEnabled = if (activeProfile != null) transient.notificationsEnabled else prefs.localNotificationsEnabled,
             isCloudOnline = transient.isCloudOnline,
             isSyncing = transient.isSyncing,
             syncStatusMessage = transient.syncStatusMessage,
@@ -252,6 +266,59 @@ class AppViewModel(
     fun setPreferredLanguage(languageCode: String) {
         viewModelScope.launch {
             preferencesRepository.setPreferredLanguage(languageCode)
+        }
+    }
+
+    // ---- Phase 8: First-Time Guided Tour, Avatar, Privacy & Sync Controls ----
+
+    fun completeHomeTour() {
+        transientState.value = transientState.value.copy(replayHomeTour = false)
+        viewModelScope.launch {
+            preferencesRepository.setHomeTourState(prompted = true, completed = true)
+        }
+    }
+
+    fun declineHomeTour() {
+        transientState.value = transientState.value.copy(replayHomeTour = false)
+        viewModelScope.launch {
+            preferencesRepository.setHomeTourState(prompted = true, completed = true)
+        }
+    }
+
+    fun requestReplayHomeTour() {
+        transientState.value = transientState.value.copy(replayHomeTour = true)
+    }
+
+    fun updateProfileAvatar(uri: Uri) {
+        viewModelScope.launch {
+            val savedPath = preferencesRepository.copyProfileAvatarFromUri(uri)
+            transientState.value = if (savedPath != null) {
+                transientState.value.copy(infoMessage = "Profile photo updated on this device.", errorMessage = null)
+            } else {
+                transientState.value.copy(errorMessage = "Could not load selected photo.", infoMessage = null)
+            }
+        }
+    }
+
+    fun removeProfileAvatar() {
+        viewModelScope.launch {
+            preferencesRepository.clearProfileAvatar()
+            transientState.value = transientState.value.copy(infoMessage = "Profile photo removed.", errorMessage = null)
+        }
+    }
+
+    fun setCloudSyncEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setCloudSyncEnabled(enabled)
+            transientState.value = transientState.value.copy(
+                syncStatusMessage = if (enabled) "Cloud sync enabled." else "Cloud sync paused (local-only until re-enabled).",
+            )
+        }
+    }
+
+    fun setOfflineOnlyAssistant(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setOfflineOnlyAssistant(enabled)
         }
     }
 
@@ -903,14 +970,18 @@ class AppViewModel(
     }
 
     fun toggleNotifications(enabled: Boolean) {
-        val fbAuth = authRepository as? FirebaseAuthRepository ?: return
         transientState.value = transientState.value.copy(notificationsEnabled = enabled)
         viewModelScope.launch {
-            fbAuth.updateNotificationsEnabled(enabled).onFailure { err ->
-                transientState.value = transientState.value.copy(
-                    notificationsEnabled = !enabled,
-                    errorMessage = err.localizedMessage ?: "Failed to save notification preference.",
-                )
+            preferencesRepository.setLocalNotificationsEnabled(enabled)
+            val fbAuth = authRepository as? FirebaseAuthRepository ?: return@launch
+            if (fbAuth.currentUser() != null) {
+                fbAuth.updateNotificationsEnabled(enabled).onFailure { err ->
+                    transientState.value = transientState.value.copy(
+                        notificationsEnabled = !enabled,
+                        errorMessage = err.localizedMessage ?: "Failed to save notification preference.",
+                    )
+                    preferencesRepository.setLocalNotificationsEnabled(!enabled)
+                }
             }
         }
     }

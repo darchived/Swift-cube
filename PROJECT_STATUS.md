@@ -1,10 +1,28 @@
 # SWIFT CUBE — Project Status
 
-**Current version:** `SWIFT CUBE V1-AP-0.7.1 Testing` (Phase 7: Firebase Backend, Google Sign-In Accounts, Cloud Firestore Sync & Online Gemini AI Assistant)  
-**Gradle values:** `versionCode = 12` · `versionName = "1.0-ap-0.7.1-testing"` (monotonic bump from `versionCode = 11`)  
+**Current version:** `SWIFT CUBE v1.0.0` (Phase 8: Production Release Candidate & App Completion — versions `0.9` and `0.10` intentionally skipped)  
+**Gradle values:** `versionCode = 13` · `versionName = "1.0.0"` (`displayVersion = "v1.0.0"`)  
+**Publisher:** ST3RLIGHT · **Team:** STARDEVS  
 **Package ID (`applicationId`):** `com.stardevs.swiftcube` (Kotlin `namespace` remains `com.example`)  
 **Platform:** Native Android (Kotlin + Jetpack Compose + Material 3)  
-**Current phase:** Phase 7 ACTIVE — all supported Firebase services built, hardened, deployed & tested; external Console/billing/signing/device blockers remain (Phase 8 NOT started)
+**Current phase:** Phase 8 — **Release Gate Pending** (code, tests, and debug packaging prepared; ST3RLIGHT production keystore, encrypted backup, and physical Android install/upgrade verification remain `BLOCKED` in this cloud container). Phase 9 NOT started.
+
+## Phase 8 — `v1.0.0` Release Candidate (`versionCode = 13`)
+
+- **Release Identity & Signing Tooling**:
+  - Updated `app/build.gradle.kts` (`baseVersionCode = 13`, `baseVersionName = "1.0.0"`, `baseDisplayVersion = "v1.0.0"`) without modifying `signingConfigs` or `debug.keystore`.
+  - Updated `AppVersion.kt`, `strings.xml`, `metadata.json`, `RELEASE_NOTES_v1.0.0.md`, `CHANGELOG.md`, and `.github/workflows/android.yml` (`:app:bundleRelease`, `apksigner verify`, optional `EXPECTED_CERT_SHA256` pin, `jarsigner -verify`, `SHA256SUMS.txt`).
+  - Added `/scripts/generate-release-keystore.sh` and `/RELEASE_SIGNING.md` so ST3RLIGHT can generate and control the permanent PKCS12 RSA-4096 upload keystore locally.
+  - **BLOCKED**: Only `debug.keystore` exists inside this cloud environment; no production keystore, encrypted off-device backup, Play App Signing setup, or physical-device/ADB install & upgrade test can be performed here.
+- **First-Time Adaptive Home Guided Tour (`HomeGuidedTour.kt`, `HomeScreen.kt`)**:
+  - Added real-bounds Canvas spotlight cutout tour asking **"Want a tour?"** (**Yes** / **No**) on first Home visit, covering Workspace, Timer, Play & Solve, Learn & Train, AI Assistant, and Theme Editor with **Previous** / **Next** / **Skip**, `BackHandler`, **Tour Complete** (**Done**), and **Replay guided tour** in Settings → General.
+- **Account Safety, Zero-Permission Avatar & Privacy Controls (`AccountDangerDialog.kt`, `AccountManagementScreen.kt`)**:
+  - Added `DeleteAccountConfirmationDialog` requiring exact (case-insensitive trimmed) display name or username match before enabling permanent deletion.
+  - Added zero-permission Android Photo Picker (`PickVisualMedia.ImageOnly`) local avatar storage (`filesDir/profile_avatar.jpg`), Account ID row, `Cloud sync enabled`, `Offline-only AI Assistant`, and local/synced notifications switches.
+- **Organized 16-Section Advanced Settings (`SettingsScreen.kt`, `SettingsComponents.kt`, `AssistantViewModel.kt`)**:
+  - Reorganized Settings into 16 working sections (Account, General, Timer/Inspection/Scramble, Cube, Appearance & Personalization, AI Assistant Online/Offline, Notifications/Cloud Sync/Privacy, Accessibility, Storage and Cache, About with ST3RLIGHT/STARDEVS/`v1.0.0`/`versionCode 13`).
+  - Wired `AssistantViewModel.setOfflineOnlyMode(Boolean)` to enforce offline-only local coaching and skip cloud writes when toggled on.
+- **Play Policy Check**: `AndroidManifest.xml` declares zero broad storage permissions (`READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`).
 
 ## Completed in `V1-AP-0.7.1 Testing` (`versionCode = 12`)
 

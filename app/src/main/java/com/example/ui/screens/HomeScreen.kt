@@ -38,6 +38,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -57,6 +63,11 @@ import com.example.ui.components.StatusTag
 import com.example.ui.components.SwiftCubeBrandMark
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.SwiftCubeSpacing
+import com.example.ui.tour.GuidedTourStage
+import com.example.ui.tour.HomeGuidedTourOverlay
+import com.example.ui.tour.HomeTourCatalog
+import com.example.ui.tour.rememberTourTargetRegistry
+import com.example.ui.tour.tourTarget
 
 @Composable
 fun HomeScreen(
@@ -64,7 +75,37 @@ fun HomeScreen(
     onNavigate: (String) -> Unit,
     modifier: Modifier = Modifier,
     timerState: TimerUiState? = null,
+    onCompleteHomeTour: () -> Unit = {},
+    onDeclineHomeTour: () -> Unit = {},
 ) {
+    val tourRegistry = rememberTourTargetRegistry()
+    val scrollState = rememberScrollState()
+    var tourStage by remember { mutableStateOf(GuidedTourStage.HIDDEN) }
+    var tourStepIndex by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(uiState.isLoaded, uiState.homeTourPrompted, uiState.homeTourCompleted, uiState.replayHomeTourRequested) {
+        when {
+            uiState.replayHomeTourRequested -> {
+                tourStepIndex = 0
+                tourStage = GuidedTourStage.ACTIVE
+            }
+            uiState.isLoaded && !uiState.homeTourPrompted && !uiState.homeTourCompleted && tourStage == GuidedTourStage.HIDDEN -> {
+                tourStepIndex = 0
+                tourStage = GuidedTourStage.PROMPT
+            }
+        }
+    }
+
+    LaunchedEffect(tourStage, tourStepIndex) {
+        if (tourStage == GuidedTourStage.ACTIVE) {
+            val stepId = HomeTourCatalog.steps.getOrNull(tourStepIndex)?.targetId
+            if (stepId == "assistant" || stepId == "theme") {
+                scrollState.animateScrollTo(scrollState.maxValue)
+            } else if (stepId == "workspace" || stepId == "timer") {
+                scrollState.animateScrollTo(0)
+            }
+        }
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -81,7 +122,7 @@ fun HomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
                     .padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Lg),
                 verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xl),
             ) {
@@ -119,7 +160,10 @@ fun HomeScreen(
                 }
 
                 // Workspace overview panel (strictly honest values — zero fake PBs or averages)
-                Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                    modifier = Modifier.tourTarget(tourRegistry, "workspace"),
+                ) {
                     SectionHeader(
                         title = stringResource(R.string.home_section_overview),
                         trailing = "${uiState.preferredEvent} · ${uiState.preferredMethod}",
@@ -217,21 +261,21 @@ fun HomeScreen(
                     )
                     if (isWide) {
                         Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md)) {
-                            QuickModuleTile(tiles[0], onNavigate, Modifier.weight(1f))
-                            QuickModuleTile(tiles[1], onNavigate, Modifier.weight(1f))
+                            QuickModuleTile(tiles[0], onNavigate, Modifier.weight(1f).tourTarget(tourRegistry, "timer"))
+                            QuickModuleTile(tiles[1], onNavigate, Modifier.weight(1f).tourTarget(tourRegistry, "play"))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md)) {
-                            QuickModuleTile(tiles[2], onNavigate, Modifier.weight(1f))
+                            QuickModuleTile(tiles[2], onNavigate, Modifier.weight(1f).tourTarget(tourRegistry, "learn"))
                             QuickModuleTile(tiles[3], onNavigate, Modifier.weight(1f))
                         }
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
-                                QuickModuleTile(tiles[0], onNavigate, Modifier.weight(1f))
-                                QuickModuleTile(tiles[1], onNavigate, Modifier.weight(1f))
+                                QuickModuleTile(tiles[0], onNavigate, Modifier.weight(1f).tourTarget(tourRegistry, "timer"))
+                                QuickModuleTile(tiles[1], onNavigate, Modifier.weight(1f).tourTarget(tourRegistry, "play"))
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
-                                QuickModuleTile(tiles[2], onNavigate, Modifier.weight(1f))
+                                QuickModuleTile(tiles[2], onNavigate, Modifier.weight(1f).tourTarget(tourRegistry, "learn"))
                                 QuickModuleTile(tiles[3], onNavigate, Modifier.weight(1f))
                             }
                         }
@@ -283,10 +327,11 @@ fun HomeScreen(
                     HomeCompactRow(
                         icon = Icons.Outlined.AutoAwesome,
                         title = "SWIFT AI Assistant",
-                        trailing = "Offline help",
+                        trailing = if (uiState.offlineOnlyAssistant) "Offline only" else "Online + Offline",
                         onClick = { onNavigate(PlatformModules.ROUTE_ASSISTANT) },
                         testTag = "home_row_assistant",
                         showDivider = true,
+                        modifier = Modifier.tourTarget(tourRegistry, "assistant"),
                     )
                     HomeCompactRow(
                         icon = Icons.Outlined.Palette,
@@ -295,6 +340,7 @@ fun HomeScreen(
                         onClick = { onNavigate(PlatformModules.ROUTE_THEME_EDITOR) },
                         testTag = "home_row_theme_editor",
                         showDivider = true,
+                        modifier = Modifier.tourTarget(tourRegistry, "theme"),
                     )
                     HomeCompactRow(
                         icon = Icons.Outlined.Map,
@@ -350,6 +396,38 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(SwiftCubeSpacing.Sm))
             }
         }
+
+        HomeGuidedTourOverlay(
+            stage = tourStage,
+            stepIndex = tourStepIndex,
+            registry = tourRegistry,
+            onAcceptTour = {
+                tourStepIndex = 0
+                tourStage = GuidedTourStage.ACTIVE
+            },
+            onDeclineTour = {
+                tourStage = GuidedTourStage.HIDDEN
+                onDeclineHomeTour()
+            },
+            onPrevious = {
+                if (tourStepIndex > 0) tourStepIndex--
+            },
+            onNext = {
+                if (tourStepIndex < HomeTourCatalog.steps.lastIndex) {
+                    tourStepIndex++
+                } else {
+                    tourStage = GuidedTourStage.COMPLETE
+                }
+            },
+            onSkip = {
+                tourStage = GuidedTourStage.HIDDEN
+                onCompleteHomeTour()
+            },
+            onFinish = {
+                tourStage = GuidedTourStage.HIDDEN
+                onCompleteHomeTour()
+            },
+        )
     }
 }
 
@@ -454,8 +532,9 @@ private fun HomeCompactRow(
     onClick: () -> Unit,
     testTag: String,
     showDivider: Boolean,
+    modifier: Modifier = Modifier,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

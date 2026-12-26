@@ -464,8 +464,12 @@ class SwiftCubePhase1AuthTest {
         }
         composeTestRule.onNodeWithText("Choose how to enter.").assertIsDisplayed()
 
-        // 6. Continue as Guest opens Dashboard
+        // 6. Continue as Guest opens Dashboard and shows first-time "Want a tour?" prompt
         composeTestRule.onNodeWithTag("auth_entry_guest_button").performScrollTo().performClick()
+        testDispatcher.scheduler.advanceUntilIdle()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("tour_prompt_title").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("tour_prompt_no_button").performClick()
         testDispatcher.scheduler.advanceUntilIdle()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("SWIFT CUBE").assertIsDisplayed()

@@ -121,18 +121,19 @@ class SwiftCubeFoundationTest {
         assertEquals("com.stardevs.swiftcube", AppVersion.applicationId)
 
         val expectedVersionCode = System.getenv("CI_VERSION_CODE")?.toIntOrNull()
-            ?.takeIf { it in 12..2_100_000_000 } ?: 12
+            ?.takeIf { it in 13..2_100_000_000 } ?: 13
         val expectedVersionName = System.getenv("CI_VERSION_NAME")?.takeIf { it.isNotBlank() }
-            ?: "1.0-ap-0.7.1-testing"
+            ?: "1.0.0"
         val expectedDisplayVersion = System.getenv("CI_DISPLAY_VERSION")?.takeIf { it.isNotBlank() }
-            ?.replace("\"", "") ?: "V1-AP-0.7.1 Testing"
+            ?.replace("\"", "") ?: "v1.0.0"
 
         assertEquals(expectedVersionCode, AppVersion.versionCode)
         assertEquals(expectedVersionName, AppVersion.versionName)
         assertEquals(expectedDisplayVersion, AppVersion.displayVersion)
-        assertTrue(AppVersion.versionCode >= 12)
-        assertTrue(AppVersion.versionName.startsWith("1.0-ap-0.7.1-testing"))
-        assertTrue(AppVersion.displayVersion.startsWith("V1-AP-0.7.1 Testing"))
+        assertTrue(AppVersion.versionCode >= 13)
+        assertTrue(AppVersion.versionName.startsWith("1.0.0"))
+        assertFalse(AppVersion.versionName.contains("0.9") || AppVersion.versionName.contains("0.10"))
+        assertTrue(AppVersion.displayVersion.startsWith("v1.0.0"))
     }
 
     @Test
@@ -284,6 +285,7 @@ class SwiftCubeFoundationTest {
                         isLoaded = true,
                         themeMode = ThemeMode.LIGHT,
                         onboardingCompleted = true,
+                        homeTourPrompted = true,
                         preferredEvent = "3×3×3",
                         preferredMethod = "Beginner",
                     ),
@@ -354,6 +356,7 @@ class SwiftCubeFoundationTest {
                         isLoaded = true,
                         themeMode = ThemeMode.LIGHT,
                         onboardingCompleted = true,
+                        homeTourPrompted = true,
                     ),
                     onSelectThemeMode = {},
                     onSelectPreferredEvent = {},
@@ -399,6 +402,7 @@ class SwiftCubeFoundationTest {
                         isLoaded = true,
                         themeMode = ThemeMode.DARK,
                         onboardingCompleted = true,
+                        homeTourPrompted = true,
                     ),
                     onSelectThemeMode = {},
                     onSelectPreferredEvent = {},
@@ -426,6 +430,7 @@ class SwiftCubeFoundationTest {
                         isLoaded = true,
                         themeMode = ThemeMode.DARK,
                         onboardingCompleted = true,
+                        homeTourPrompted = true,
                     ),
                     onSelectThemeMode = {},
                     onSelectPreferredEvent = {},

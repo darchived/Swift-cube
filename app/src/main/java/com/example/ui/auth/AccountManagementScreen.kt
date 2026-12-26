@@ -1,8 +1,15 @@
 package com.example.ui.auth
 
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,12 +17,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -23,6 +30,7 @@ import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -48,6 +56,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.auth.AuthValidators
@@ -57,6 +68,7 @@ import com.example.ui.components.HairlinePanel
 import com.example.ui.components.KeyValueRow
 import com.example.ui.components.SectionHeader
 import com.example.ui.theme.SwiftCubeSpacing
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,6 +91,10 @@ fun AccountManagementScreen(
     onClearMessages: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onPickAvatar: (Uri) -> Unit = {},
+    onRemoveAvatar: () -> Unit = {},
+    onToggleCloudSync: (Boolean) -> Unit = {},
+    onToggleOfflineOnlyAi: (Boolean) -> Unit = {},
 ) {
     val profile = uiState.accountProfile
     var editedDisplayName by remember(displayName) { mutableStateOf(displayName) }
@@ -87,6 +103,23 @@ fun AccountManagementScreen(
     var displayNameError by remember { mutableStateOf<String?>(null) }
     var confirmMigrateDialog by remember { mutableStateOf(false) }
     var confirmDeleteDialog by remember { mutableStateOf(false) }
+
+    val avatarPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            onPickAvatar(uri)
+        }
+    }
+
+    val avatarBitmap = remember(uiState.profileAvatarPath) {
+        val path = uiState.profileAvatarPath
+        if (path.isNullOrBlank()) null
+        else runCatching {
+            val file = File(path)
+            if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
+        }.getOrNull()
+    }
 
     BackHandler(onBack = onBack)
 
@@ -100,7 +133,7 @@ fun AccountManagementScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         TopAppBar(
-            title = { Text("Account & Cloud Sync", style = MaterialTheme.typography.titleMedium) },
+            title = { Text("Profile & Account", style = MaterialTheme.typography.titleMedium) },
             navigationIcon = {
                 IconButton(
                     onClick = onBack,
@@ -132,6 +165,88 @@ fun AccountManagementScreen(
                     AuthMessageBanner(message = uiState.authInfo, isError = false)
                 }
 
+                // Profile photo (zero-permission Android Photo Picker, saved in app storage)
+                Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
+                    SectionHeader(title = "Profile Picture")
+                    HairlinePanel {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(SwiftCubeSpacing.Base),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Base),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (avatarBitmap != null) {
+                                    Image(
+                                        bitmap = avatarBitmap.asImageBitmap(),
+                                        contentDescription = "Profile photo",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Person,
+                                        contentDescription = "Default avatar",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(30.dp),
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xs),
+                            ) {
+                                Text(
+                                    text = displayName.ifBlank { profile?.username.orEmpty().ifBlank { "Cuber" } },
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Text(
+                                    text = "Stored locally via Android Photo Picker. No broad storage permissions or Firebase Storage required.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            avatarPicker.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                            )
+                                        },
+                                        shape = MaterialTheme.shapes.small,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                        modifier = Modifier
+                                            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                                            .testTag("account_pick_avatar_button"),
+                                    ) {
+                                        Text(
+                                            if (avatarBitmap != null) "Change" else "Choose Photo",
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                    if (avatarBitmap != null) {
+                                        TextButton(
+                                            onClick = onRemoveAvatar,
+                                            modifier = Modifier
+                                                .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                                                .testTag("account_remove_avatar_button"),
+                                        ) {
+                                            Text("Remove", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Identity summary
                 Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
                     SectionHeader(title = "Verified Account")
@@ -149,7 +264,11 @@ fun AccountManagementScreen(
                         )
                         KeyValueRow(
                             label = "Username",
-                            value = "@${profile?.username.orEmpty()}",
+                            value = if (profile != null) "@${profile.username}" else "—",
+                        )
+                        KeyValueRow(
+                            label = "Account ID",
+                            value = profile?.uid?.take(12)?.plus("…") ?: "—",
                             showDivider = false,
                         )
                     }
@@ -247,16 +366,16 @@ fun AccountManagementScreen(
                                 horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
                             ) {
                                 Icon(
-                                    imageVector = if (isCloudOnline) Icons.Outlined.CloudDone else Icons.Outlined.CloudOff,
+                                    imageVector = if (isCloudOnline && uiState.cloudSyncEnabled) Icons.Outlined.CloudDone else Icons.Outlined.CloudOff,
                                     contentDescription = if (isCloudOnline) "Online" else "Offline",
                                     tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(20.dp),
                                 )
                                 Text(
-                                    text = if (isCloudOnline) {
-                                        "Cloud Firestore connected (offline cache enabled)"
-                                    } else {
-                                        "Offline — changes queue locally until reconnected"
+                                    text = when {
+                                        !uiState.cloudSyncEnabled -> "Cloud sync paused — local-only until re-enabled"
+                                        isCloudOnline -> "Cloud Firestore connected (offline cache enabled)"
+                                        else -> "Offline — changes queue locally until reconnected"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -280,7 +399,7 @@ fun AccountManagementScreen(
 
                             Button(
                                 onClick = onSyncNow,
-                                enabled = !isSyncing,
+                                enabled = !isSyncing && uiState.cloudSyncEnabled,
                                 shape = MaterialTheme.shapes.small,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.primary,
@@ -307,7 +426,7 @@ fun AccountManagementScreen(
                             if (guestDataSummary.hasAnyData) {
                                 OutlinedButton(
                                     onClick = { confirmMigrateDialog = true },
-                                    enabled = !isSyncing,
+                                    enabled = !isSyncing && uiState.cloudSyncEnabled,
                                     shape = MaterialTheme.shapes.small,
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                                     modifier = Modifier
@@ -328,30 +447,32 @@ fun AccountManagementScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
                     SectionHeader(title = "Preferences & Privacy")
                     HairlinePanel {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Md),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text("Account notifications", style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    text = "Saves preference in Firestore. Push delivery (FCM) is not enabled in this build.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(
-                                checked = notificationsEnabled,
-                                onCheckedChange = onToggleNotifications,
-                                modifier = Modifier.testTag("account_notifications_switch"),
-                            )
-                        }
+                        AccountSwitchRow(
+                            title = "Cloud sync enabled",
+                            subtitle = "Pause to keep solves strictly on this device.",
+                            checked = uiState.cloudSyncEnabled,
+                            onCheckedChange = onToggleCloudSync,
+                            testTag = "account_cloud_sync_switch",
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        AccountSwitchRow(
+                            title = "Offline-only AI Assistant",
+                            subtitle = "Never send prompts to cloud AI; use built-in coaching only.",
+                            checked = uiState.offlineOnlyAssistant,
+                            onCheckedChange = onToggleOfflineOnlyAi,
+                            testTag = "account_offline_ai_switch",
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        AccountSwitchRow(
+                            title = "Account notifications",
+                            subtitle = "Saves preference in Firestore. Push delivery (FCM) is not enabled in this build.",
+                            checked = notificationsEnabled,
+                            onCheckedChange = onToggleNotifications,
+                            testTag = "account_notifications_switch",
+                        )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text(
-                            text = "Privacy: Your profile, sessions, solves, snapshots, and AI history are strictly scoped to your user ID via zero-trust Firestore rules. Other users cannot read or write your data.",
+                            text = "Zero-trust isolation: Your profile, sessions, solves, snapshots, and AI history are strictly scoped to your UID via Firestore security rules.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(SwiftCubeSpacing.Base),
@@ -434,31 +555,45 @@ fun AccountManagementScreen(
     }
 
     if (confirmDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { confirmDeleteDialog = false },
-            title = { Text("Permanently delete account?") },
-            text = {
-                Text(
-                    "This deletes your cloud profile, username reservation, synced sessions, solves, snapshots, and AI history, then deletes your Firebase Auth user. Local data on this device stays intact.",
-                )
+        DeleteAccountConfirmationDialog(
+            expectedDisplayName = displayName,
+            expectedUsername = profile?.username.orEmpty(),
+            onConfirmDelete = {
+                confirmDeleteDialog = false
+                onDeleteAccount()
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        confirmDeleteDialog = false
-                        onDeleteAccount()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.testTag("account_confirm_delete_button"),
-                ) {
-                    Text("Delete Permanently", color = MaterialTheme.colorScheme.onError)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDeleteDialog = false }) {
-                    Text("Cancel")
-                }
-            },
+            onDismiss = { confirmDeleteDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun AccountSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTag),
         )
     }
 }

@@ -38,6 +38,8 @@ class AssistantViewModel(
 
     private var activeUserId: String? = null
     private var cloudObserverJob: Job? = null
+    private var offlineOnlyMode: Boolean = false
+    private val offlineFallback = OfflineSpeedcubingAssistantProvider()
 
     private val _uiState = MutableStateFlow(
         AssistantUiState(
@@ -60,6 +62,19 @@ class AssistantViewModel(
                 _uiState.value = _uiState.value.copy(messages = saved)
             }
         }
+    }
+
+    fun setOfflineOnlyMode(offlineOnly: Boolean) {
+        if (offlineOnlyMode == offlineOnly) return
+        offlineOnlyMode = offlineOnly
+        _uiState.value = _uiState.value.copy(
+            providerModeLabel = if (offlineOnly) {
+                "Offline-Only Mode (set in Settings → Privacy)"
+            } else {
+                provider.modeLabel
+            },
+            activeModelTag = if (offlineOnly) "offline" else if (provider.isCloudConnected) "gemini" else "offline",
+        )
     }
 
     /**
@@ -120,11 +135,11 @@ class AssistantViewModel(
 
         viewModelScope.launch {
             val isAuthed = !activeUserId.isNullOrBlank()
-            if (isAuthed) {
+            if (isAuthed && !offlineOnlyMode) {
                 cloudRepository?.saveAssistantMessage(userMsg, modelTag = "user")
             }
 
-            if (provider is FirebaseAiAssistantProvider) {
+            if (!offlineOnlyMode && provider is FirebaseAiAssistantProvider) {
                 val outcome = provider.respondStreaming(
                     prompt = trimmed,
                     context = context,
@@ -157,7 +172,11 @@ class AssistantViewModel(
                     cloudRepository?.saveAssistantMessage(botMsg, modelTag = outcome.modelTag)
                 }
             } else {
-                val reply = provider.respond(trimmed, context)
+                val reply = if (offlineOnlyMode) {
+                    offlineFallback.respond(trimmed, context)
+                } else {
+                    provider.respond(trimmed, context)
+                }
                 val botMsg = AssistantMessage(
                     id = UUID.randomUUID().toString(),
                     role = AssistantRole.ASSISTANT,

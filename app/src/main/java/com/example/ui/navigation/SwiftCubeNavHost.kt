@@ -1,5 +1,6 @@
 package com.example.ui.navigation
 
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -176,6 +177,13 @@ fun SwiftCubeAppShell(
     onMigrateGuestData: () -> Unit = {},
     onDeleteAccount: () -> Unit = {},
     onClearAuthMessages: () -> Unit = {},
+    onCompleteHomeTour: () -> Unit = {},
+    onDeclineHomeTour: () -> Unit = {},
+    onReplayHomeTour: () -> Unit = {},
+    onPickAvatar: (Uri) -> Unit = {},
+    onRemoveAvatar: () -> Unit = {},
+    onToggleCloudSync: (Boolean) -> Unit = {},
+    onToggleOfflineOnlyAi: (Boolean) -> Unit = {},
     timerViewModel: TimerViewModel? = null,
     themeViewModel: ThemeViewModel? = null,
     assistantViewModel: AssistantViewModel? = null,
@@ -314,6 +322,16 @@ fun SwiftCubeAppShell(
                     onMigrateGuestData = onMigrateGuestData,
                     onDeleteAccount = onDeleteAccount,
                     onClearAuthMessages = onClearAuthMessages,
+                    onCompleteHomeTour = onCompleteHomeTour,
+                    onDeclineHomeTour = onDeclineHomeTour,
+                    onReplayHomeTour = {
+                        onReplayHomeTour()
+                        navigateTopLevel(PlatformModules.ROUTE_HOME)
+                    },
+                    onPickAvatar = onPickAvatar,
+                    onRemoveAvatar = onRemoveAvatar,
+                    onToggleCloudSync = onToggleCloudSync,
+                    onToggleOfflineOnlyAi = onToggleOfflineOnlyAi,
                     onFullscreenChanged = { timerFullscreen = it },
                     modifier = Modifier.weight(1f),
                 )
@@ -406,6 +424,16 @@ fun SwiftCubeAppShell(
                     onMigrateGuestData = onMigrateGuestData,
                     onDeleteAccount = onDeleteAccount,
                     onClearAuthMessages = onClearAuthMessages,
+                    onCompleteHomeTour = onCompleteHomeTour,
+                    onDeclineHomeTour = onDeclineHomeTour,
+                    onReplayHomeTour = {
+                        onReplayHomeTour()
+                        navigateTopLevel(PlatformModules.ROUTE_HOME)
+                    },
+                    onPickAvatar = onPickAvatar,
+                    onRemoveAvatar = onRemoveAvatar,
+                    onToggleCloudSync = onToggleCloudSync,
+                    onToggleOfflineOnlyAi = onToggleOfflineOnlyAi,
                     onFullscreenChanged = { timerFullscreen = it },
                     modifier = Modifier.padding(innerPadding).let {
                         if (hideChrome) it.windowInsetsPadding(WindowInsets.navigationBars) else it
@@ -453,6 +481,13 @@ private fun SwiftCubeNavHost(
     onMigrateGuestData: () -> Unit,
     onDeleteAccount: () -> Unit,
     onClearAuthMessages: () -> Unit,
+    onCompleteHomeTour: () -> Unit,
+    onDeclineHomeTour: () -> Unit,
+    onReplayHomeTour: () -> Unit,
+    onPickAvatar: (Uri) -> Unit,
+    onRemoveAvatar: () -> Unit,
+    onToggleCloudSync: (Boolean) -> Unit,
+    onToggleOfflineOnlyAi: (Boolean) -> Unit,
     onFullscreenChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -465,6 +500,8 @@ private fun SwiftCubeNavHost(
             HomeScreen(
                 uiState = uiState,
                 timerState = timerUiState,
+                onCompleteHomeTour = onCompleteHomeTour,
+                onDeclineHomeTour = onDeclineHomeTour,
                 onNavigate = { route ->
                     if (route in topLevelItems.map { it.route }) {
                         navController.navigate(route) {
@@ -821,9 +858,27 @@ private fun SwiftCubeNavHost(
                 onSelectPreferredEvent = onSelectPreferredEvent,
                 onSelectPreferredMethod = onSelectPreferredMethod,
                 onReplayOnboarding = onReplayOnboarding,
+                onReplayHomeTour = onReplayHomeTour,
                 onOpenSignIn = onOpenSignIn,
                 onOpenSignUp = onOpenSignUp,
                 onSignOut = onSignOut,
+                onToggleNotifications = onToggleNotifications,
+                onToggleCloudSync = onToggleCloudSync,
+                onToggleOfflineOnlyAi = onToggleOfflineOnlyAi,
+                reducedMotion = themeUiState?.config?.reducedMotion ?: false,
+                onToggleReducedMotion = { reduced ->
+                    themeViewModel?.updateConfig { it.copy(reducedMotion = reduced) }
+                },
+                fontScale = themeUiState?.config?.fontScale ?: 1f,
+                onSelectFontScale = { scale ->
+                    themeViewModel?.updateConfig { it.copy(fontScale = scale) }
+                },
+                timerInspectionEnabled = timerUiState?.settings?.inspectionEnabled ?: false,
+                timerInspectionSeconds = timerUiState?.settings?.inspectionDurationSec ?: 15,
+                onClearAssistantCache = { assistantViewModel?.clearConversation() },
+                assistantMessageCount = assistantUiState?.messages?.size ?: 0,
+                solveCount = timerUiState?.stats?.totalCount ?: 0,
+                sessionCount = timerUiState?.sessions?.size ?: 0,
                 onNavigate = { route -> navController.navigate(route) },
             )
         }
@@ -845,6 +900,10 @@ private fun SwiftCubeNavHost(
                 onSignOut = onSignOut,
                 onDeleteAccount = onDeleteAccount,
                 onClearMessages = onClearAuthMessages,
+                onPickAvatar = onPickAvatar,
+                onRemoveAvatar = onRemoveAvatar,
+                onToggleCloudSync = onToggleCloudSync,
+                onToggleOfflineOnlyAi = onToggleOfflineOnlyAi,
                 onBack = { navController.popBackStack() },
             )
         }

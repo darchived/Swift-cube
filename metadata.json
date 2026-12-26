@@ -1,6 +1,6 @@
 {
   "name": "Swift Cube",
-  "description": "Monochrome Android-first speedcubing platform (V1-AP-0.1 Testing). Phase 1 foundation: design system, adaptive navigation, onboarding, theme settings, and architecture.",
+  "description": "Precision Android speedcubing platform by ST3RLIGHT / STARDEVS (v1.0.0): timer, WCA scrambles, 3D playground, solver, Method Book, Training Lab, Firebase sync, and AI Assistant.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

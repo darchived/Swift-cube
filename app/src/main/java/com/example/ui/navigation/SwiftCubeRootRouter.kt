@@ -201,6 +201,13 @@ fun SwiftCubeRootRouter(
                     onMigrateGuestData = { viewModel.syncCloudData(pullFromCloud = false) },
                     onDeleteAccount = viewModel::deleteAccount,
                     onClearAuthMessages = viewModel::clearAuthMessages,
+                    onCompleteHomeTour = viewModel::completeHomeTour,
+                    onDeclineHomeTour = viewModel::declineHomeTour,
+                    onReplayHomeTour = viewModel::requestReplayHomeTour,
+                    onPickAvatar = viewModel::updateProfileAvatar,
+                    onRemoveAvatar = viewModel::removeProfileAvatar,
+                    onToggleCloudSync = viewModel::setCloudSyncEnabled,
+                    onToggleOfflineOnlyAi = viewModel::setOfflineOnlyAssistant,
                 )
             }
         }

@@ -541,29 +541,37 @@ class SwiftCubePhase6Test {
 
     @Test
     fun cube3DRenderBenchmark_showsSubstantialSpeedupAcross2x2To7x7() {
-        val results = Cube3DRenderBenchmark.runBenchmarkSuite()
+        val runs = (1..3).map { Cube3DRenderBenchmark.runBenchmarkSuite() }
+        val results = runs.first()
         assertTrue("Expected >= 11 benchmark workloads", results.size >= 11)
 
-        println("=== Phase 6 Cube3DRenderBenchmark (JVM CPU Geometry/Lighting/Projection/Sort) ===")
-        results.forEach { r ->
+        println("=== Phase 6 Cube3DRenderBenchmark (JVM CPU Median of 3 Runs) ===")
+        var totalLegacy = 0.0
+        var totalOptimized = 0.0
+        results.indices.forEach { idx ->
+            val name = results[idx].workloadName
+            val frames = results[idx].framesMeasured
+            val medianLegacy = runs.map { it[idx].legacyAvgFrameMs }.sorted()[1]
+            val medianOptimized = runs.map { it[idx].optimizedAvgFrameMs }.sorted()[1]
+            val speedup = medianLegacy / medianOptimized.coerceAtLeast(0.0001)
+            totalLegacy += runs.map { it[idx].legacyTotalMs }.sorted()[1]
+            totalOptimized += runs.map { it[idx].optimizedTotalMs }.sorted()[1]
             println(
                 String.format(
                     java.util.Locale.US,
                     "%-32s | legacy=%.3f ms/f | optimized=%.3f ms/f | speedup=%.2fx",
-                    r.workloadName,
-                    r.legacyAvgFrameMs,
-                    r.optimizedAvgFrameMs,
-                    r.speedupFactor,
+                    name,
+                    medianLegacy,
+                    medianOptimized,
+                    speedup,
                 ),
             )
-            assertTrue("${r.workloadName} frames must be > 0", r.framesMeasured > 0)
+            assertTrue("$name frames must be > 0", frames > 0)
             assertTrue(
-                "${r.workloadName} optimized pipeline (${r.optimizedAvgFrameMs}ms) should be faster than legacy (${r.legacyAvgFrameMs}ms)",
-                r.optimizedAvgFrameMs < r.legacyAvgFrameMs,
+                "$name median optimized pipeline (${medianOptimized}ms) should be faster than legacy (${medianLegacy}ms)",
+                medianOptimized < medianLegacy,
             )
         }
-        val totalLegacy = results.sumOf { it.legacyTotalMs }
-        val totalOptimized = results.sumOf { it.optimizedTotalMs }
         val overallSpeedup = totalLegacy / totalOptimized.coerceAtLeast(0.0001)
         println(String.format(java.util.Locale.US, "OVERALL SUITE SPEEDUP: %.2fx (%.2fms -> %.2fms)", overallSpeedup, totalLegacy, totalOptimized))
         assertTrue("Expected overall suite speedup > 1.2x, was $overallSpeedup", overallSpeedup > 1.2)

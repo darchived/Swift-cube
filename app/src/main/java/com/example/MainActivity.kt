@@ -116,6 +116,9 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(uiState.accountProfile?.uid) {
                 assistantViewModel.bindAuthenticatedUser(uiState.accountProfile?.uid)
             }
+            LaunchedEffect(uiState.offlineOnlyAssistant) {
+                assistantViewModel.setOfflineOnlyMode(uiState.offlineOnlyAssistant)
+            }
 
             SwiftCubeTheme(
                 themeMode = uiState.themeMode,

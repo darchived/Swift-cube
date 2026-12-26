@@ -14,9 +14,10 @@
     <string name="action_skip">Skip</string>
     <string name="action_skip_tour">Skip Tour</string>
     <string name="action_finish">Finish</string>
-    <string name="action_replay_onboarding">View onboarding again</string>
+    <string name="action_replay_onboarding">Replay onboarding</string>
+    <string name="action_replay_tour">Replay guided tour</string>
     <string name="action_view_roadmap">Platform map</string>
-    <string name="status_foundation">Phase 6 · Active</string>
+    <string name="status_foundation">ST3RLIGHT · STARDEVS</string>
     <string name="status_planned">Planned</string>
     <string name="cd_brand_mark">Swift Cube isometric emblem</string>
     <string name="cd_open_module">Open %1$s</string>
@@ -47,7 +48,7 @@
     <string name="home_section_recent">Recent activity</string>
     <string name="home_empty_solves_title">No solves recorded yet</string>
     <string name="home_empty_solves_body">Open the Timer tab to start your first solve. Recorded solves are saved locally on your device.</string>
-    <string name="home_guest_note">Local guest workspace · Accounts arrive in Phase 7</string>
+    <string name="home_guest_note">Local guest workspace · Sign in anytime to sync</string>
     <string name="home_card_timer_label">Timer</string>
     <string name="home_card_pb_label">Best single</string>
     <string name="home_card_ao5_label">Current Ao5</string>
@@ -65,17 +66,17 @@
     <string name="settings_title">Settings</string>
     <string name="settings_section_appearance">Appearance</string>
     <string name="settings_section_preferences">Cubing defaults</string>
-    <string name="settings_section_planned">Upcoming sections</string>
-    <string name="settings_section_about">About build</string>
+    <string name="settings_section_planned">Additional modules</string>
+    <string name="settings_section_about">About</string>
     <string name="settings_theme_label">Theme mode</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_theme_system">System</string>
     <string name="settings_dynamic_color_note">Brand monochrome mode active (system wallpaper tint off).</string>
     <string name="settings_build_version">Version</string>
-    <string name="settings_package_id">Package ID</string>
-    <string name="settings_phase">Current phase</string>
-    <string name="settings_signing_note">Distributable releases use the environment-driven release keystore. Preview builds run on the debug preview config.</string>
+    <string name="settings_package_id">Application ID</string>
+    <string name="settings_phase">Release track</string>
+    <string name="settings_signing_note">Production releases require ST3RLIGHT\'s private upload keystore (keyAlias = upload) configured via CI/build environment variables. Unconfigured builds use debug signing and are NOT production-ready.</string>
 
     <!-- Destinations / Module directory -->
     <string name="dest_module_status_label">Development status</string>

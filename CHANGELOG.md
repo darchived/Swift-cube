@@ -1,5 +1,21 @@
 # Changelog — SWIFT CUBE
 
+## v1.0.0 (`versionCode = 13`, `versionName = "1.0.0"`) — Phase 8: Production Release Candidate & App Completion
+*(Versions `0.9` and `0.10` intentionally skipped.)*
+
+### Added & Changed
+- **Official Version `v1.0.0`**: Bumped `baseVersionCode = 13`, `baseVersionName = "1.0.0"`, `baseDisplayVersion = "v1.0.0"` across Gradle, `AppVersion`, `metadata.json`, About screen, and CI.
+- **Production Signing Tooling & CI Gate**: Added `scripts/generate-release-keystore.sh`, `RELEASE_SIGNING.md`, and upgraded `.github/workflows/android.yml` to build & verify both signed release APK and AAB (`:app:bundleRelease`), enforce `com.stardevs.swiftcube`, check monotonic `versionCode >= 13`, validate optional `EXPECTED_CERT_SHA256`, and generate `.sha256` checksums.
+- **First-Time Spotlight Guided Tour**: Replaced the legacy prompt with an adaptive real-bounds spotlight overlay on Home ("Want a tour?" → Yes/No, Previous/Next/Skip, completion summary, Replay from Settings).
+- **Complete Profile Management & Danger Area**: Added zero-permission Photo Picker profile picture (stored locally inside internal app storage), cloud sync & offline-AI privacy controls, and name-typed confirmation gate for permanent account deletion.
+- **Organized Advanced Settings & Release Cleanup**: Reorganized Settings into 16 functional sections with working DataStore/Theme/Firestore controls (`offlineOnlyAssistant`, `cloudSyncEnabled`, `reducedMotion`, `fontScale`, local cache clearing, JSON backup/export), and removed obsolete Phase 6/7 testing strings.
+
+### Release Gate Disclosures
+- Production upload keystore is not stored in this environment; generated artifacts remain debug-signed until ST3RLIGHT configures `RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`, and `EXPECTED_CERT_SHA256`.
+- Physical device fresh-install and production-upgrade tests remain **BLOCKED** inside the cloud container (no emulator/ADB available).
+
+---
+
 ## V1-AP-0.7.0 Testing (`versionCode = 11`, `versionName = "1.0-ap-0.7.0-testing"`) — Phase 7: Firebase, Google Sign-In, Cloud Sync & Online AI
 
 ### Added

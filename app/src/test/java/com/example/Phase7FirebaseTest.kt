@@ -1,10 +1,14 @@
 package com.example
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import com.example.assistant.AssistantContextSnapshot
 import com.example.assistant.AssistantScreen
 import com.example.assistant.AssistantUiState
@@ -221,7 +225,11 @@ class Phase7FirebaseTest {
         composeRule.onNodeWithTag("account_sync_now_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("account_migrate_guest_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("account_delete_button").performScrollTo().performClick()
-        composeRule.onNodeWithTag("account_confirm_delete_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("account_confirm_delete_button").assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithTag("account_delete_name_input").performTextInput("Wrong Name")
+        composeRule.onNodeWithTag("account_confirm_delete_button").assertIsNotEnabled()
+        composeRule.onNodeWithTag("account_delete_name_input").performTextInput("")
+        composeRule.waitForIdle()
     }
 
     @Test
