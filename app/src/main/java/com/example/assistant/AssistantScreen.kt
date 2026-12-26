@@ -25,9 +25,11 @@ import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -70,6 +72,7 @@ fun AssistantScreen(
     onNavigate: (String) -> Unit,
     onUpdateAssistantPrefs: ((AppThemeConfig) -> AppThemeConfig) -> Unit,
     onBack: () -> Unit,
+    onRetryOnline: (AssistantContextSnapshot) -> Unit = {},
 ) {
     val themeCfg = LocalAppThemeConfig.current
     val clipboard = LocalClipboardManager.current
@@ -80,9 +83,10 @@ fun AssistantScreen(
     var pendingAction by remember { mutableStateOf<AssistantAction?>(null) }
     var copiedNotice by remember { mutableStateOf(false) }
 
-    LaunchedEffect(uiState.messages.size) {
+    LaunchedEffect(uiState.messages.size, uiState.streamingText.length) {
         if (uiState.messages.isNotEmpty()) {
-            listState.animateScrollToItem(uiState.messages.lastIndex)
+            val target = if (uiState.isResponding) uiState.messages.size else uiState.messages.lastIndex
+            listState.animateScrollToItem(target.coerceAtLeast(0))
         }
     }
 
@@ -99,7 +103,13 @@ fun AssistantScreen(
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
-                        text = if (uiState.isCloudConnected) "Cloud AI connected" else "Offline Help Mode",
+                        text = if (uiState.isCloudConnected && uiState.fallbackNotice == null) {
+                            "ONLINE · GEMINI"
+                        } else if (uiState.isCloudConnected) {
+                            "OFFLINE FALLBACK"
+                        } else {
+                            "OFFLINE HELP"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -132,7 +142,7 @@ fun AssistantScreen(
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-        // Honest provider mode banner
+        // Honest provider mode & quota banner
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier.fillMaxWidth().testTag("assistant_mode_banner"),
@@ -151,13 +161,42 @@ fun AssistantScreen(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = uiState.providerModeLabel.ifBlank { "Offline Help Mode · No cloud AI model connected" },
+                    text = uiState.fallbackNotice
+                        ?: uiState.providerModeLabel.ifBlank { "Offline Help Mode · No cloud AI model connected" },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
+                uiState.dailyUsed?.let { used ->
+                    Text(
+                        text = "$used/${uiState.dailyLimit}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("assistant_quota_label"),
+                    )
+                }
                 if (copiedNotice) {
                     Text("Copied", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        if (uiState.fallbackNotice != null && uiState.lastUserPrompt != null && !uiState.isResponding) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(horizontal = SwiftCubeSpacing.Base, vertical = 4.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(
+                    onClick = { onRetryOnline(contextSnapshot) },
+                    modifier = Modifier
+                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                        .testTag("assistant_retry_online_button"),
+                ) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text("Retry Online")
                 }
             }
         }
@@ -184,11 +223,15 @@ fun AssistantScreen(
                             verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
                         ) {
                             Text(
-                                text = "Local Speedcubing Helper",
+                                text = if (uiState.isCloudConnected) "SWIFT AI Speedcubing Coach" else "Local Speedcubing Helper",
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             Text(
-                                text = "Reads your real active event (${contextSnapshot.eventLabel}), session (${contextSnapshot.sessionName}), scramble, and recorded solves (${contextSnapshot.totalSolves}). No cloud AI model is connected in Phase 2, and stats are never fabricated.",
+                                text = if (uiState.isCloudConnected) {
+                                    "Powered by Firebase AI Logic (Gemini) with automatic offline fallback. Reads your real event (${contextSnapshot.eventLabel}), session (${contextSnapshot.sessionName}), scramble, and recorded solves (${contextSnapshot.totalSolves}). Zero Spoiler Policy stays active during challenges."
+                                } else {
+                                    "Reads your real active event (${contextSnapshot.eventLabel}), session (${contextSnapshot.sessionName}), scramble, and recorded solves (${contextSnapshot.totalSolves}). Running in Offline Help Mode."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -208,7 +251,7 @@ fun AssistantScreen(
                                 label = topic,
                                 selected = false,
                                 onClick = { onSendMessage(topic, contextSnapshot) },
-                                testTag = "assistant_topic_${topic.lowercase().replace(" ", "_").take(18)}",
+                                testTag = "assistant_topic_${topic.lowercase().replace(Regex("[^a-z0-9]+"), "_").take(20)}",
                             )
                         }
                     }
@@ -251,7 +294,7 @@ fun AssistantScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Text(
-                                                text = if (msg.isOfflineReply) "OFFLINE HELP" else "CLOUD AI",
+                                                text = if (msg.isOfflineReply) "OFFLINE HELP" else "ONLINE · GEMINI",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -295,6 +338,45 @@ fun AssistantScreen(
                             }
                         }
                     }
+
+                    if (uiState.isResponding) {
+                        item(key = "streaming_indicator") {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier.widthIn(max = 520.dp).testTag("assistant_streaming_bubble"),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    if (uiState.streamingText.isNotEmpty()) {
+                                        Text(
+                                            text = uiState.streamingText,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(14.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                        Text(
+                                            text = if (uiState.isCloudConnected) "Streaming from Gemini…" else "Thinking locally…",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     item { Spacer(modifier = Modifier.height(8.dp)) }
                 }
             }
@@ -344,7 +426,7 @@ fun AssistantScreen(
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("Clear conversation?") },
-            text = { Text("Delete all locally saved assistant messages from this device?") },
+            text = { Text("Delete all assistant messages from this device (and synced cloud history if signed in)?") },
             confirmButton = {
                 OutlinedButton(onClick = {
                     onClearConversation()

@@ -1,19 +1,27 @@
 package com.example.ui
 
+import android.app.Activity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.auth.AccountDeletionOutcome
 import com.example.auth.AccountProfile
 import com.example.auth.ActivationLinkStatus
 import com.example.auth.AppFlowState
 import com.example.auth.AuthRepository
 import com.example.auth.AuthResult
 import com.example.auth.AuthValidators
+import com.example.auth.FirebaseAuthRepository
 import com.example.auth.GoogleIdentity
 import com.example.auth.GoogleSelectionResult
+import com.example.auth.InteractiveGoogleAuthOutcome
 import com.example.auth.RegistrationLanguages
 import com.example.auth.SessionMode
 import com.example.auth.UnconfiguredAuthRepository
+import com.example.cloud.ConnectivityObserver
+import com.example.cloud.GuestDataMigrationManager
+import com.example.cloud.GuestDataSummary
+import com.example.cloud.MigrationResult
 import com.example.core.PreferencesRepository
 import com.example.core.UserPreferences
 import com.example.model.ThemeMode
@@ -48,6 +56,12 @@ private data class TransientAuthState(
     val pendingGoogleIdentity: GoogleIdentity? = null,
     val recoveryInstructions: String? = null,
     val recoveryUsername: String? = null,
+    val profileDisplayName: String = "",
+    val notificationsEnabled: Boolean = false,
+    val isCloudOnline: Boolean = false,
+    val isSyncing: Boolean = false,
+    val syncStatusMessage: String? = null,
+    val guestDataSummary: GuestDataSummary = GuestDataSummary(),
 )
 
 data class AppUiState(
@@ -70,6 +84,12 @@ data class AppUiState(
     val activationStatus: ActivationLinkStatus = ActivationLinkStatus.PENDING,
     val recoveryInstructions: String? = null,
     val recoveryUsername: String? = null,
+    val profileDisplayName: String = "",
+    val notificationsEnabled: Boolean = false,
+    val isCloudOnline: Boolean = false,
+    val isSyncing: Boolean = false,
+    val syncStatusMessage: String? = null,
+    val guestDataSummary: GuestDataSummary = GuestDataSummary(),
 ) {
     val isGuest: Boolean
         get() = flowState is AppFlowState.Guest
@@ -84,11 +104,59 @@ data class AppUiState(
 class AppViewModel(
     private val preferencesRepository: PreferencesRepository,
     private val authRepository: AuthRepository = UnconfiguredAuthRepository(),
+    private val guestDataMigrationManager: GuestDataMigrationManager? = null,
+    private val connectivityObserver: ConnectivityObserver? = null,
 ) : ViewModel() {
 
     private val transientState = MutableStateFlow(
-        TransientAuthState(verifiedProfile = authRepository.currentUser()),
+        TransientAuthState(
+            verifiedProfile = authRepository.currentUser(),
+            profileDisplayName = authRepository.currentUser()?.username.orEmpty(),
+            isCloudOnline = connectivityObserver?.isOnlineNow() ?: false,
+        ),
     )
+
+    private var removeAuthListener: (() -> Unit)? = null
+    private var silentSignInAttempted = false
+
+    init {
+        val fbAuth = authRepository as? FirebaseAuthRepository
+        if (fbAuth != null) {
+            removeAuthListener = fbAuth.observeAuthState { profile ->
+                transientState.value = transientState.value.copy(
+                    verifiedProfile = profile,
+                    profileDisplayName = fbAuth.currentCloudProfile()?.displayName
+                        ?: profile?.username.orEmpty(),
+                    notificationsEnabled = fbAuth.currentCloudProfile()?.notificationsEnabled ?: false,
+                )
+            }
+            if (fbAuth.currentUser() != null) {
+                viewModelScope.launch {
+                    val cloud = fbAuth.refreshCloudProfile()
+                    if (cloud != null) {
+                        transientState.value = transientState.value.copy(
+                            verifiedProfile = cloud.toAccountProfile(),
+                            profileDisplayName = cloud.displayName,
+                            notificationsEnabled = cloud.notificationsEnabled,
+                        )
+                    }
+                }
+            }
+        }
+        connectivityObserver?.let { observer ->
+            viewModelScope.launch {
+                observer.isOnline.collect { online ->
+                    transientState.value = transientState.value.copy(isCloudOnline = online)
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        removeAuthListener?.invoke()
+        removeAuthListener = null
+        super.onCleared()
+    }
 
     val uiState: StateFlow<AppUiState> = combine(
         preferencesRepository.preferences,
@@ -146,6 +214,12 @@ class AppViewModel(
             activationStatus = transient.activationStatus,
             recoveryInstructions = transient.recoveryInstructions,
             recoveryUsername = transient.recoveryUsername,
+            profileDisplayName = transient.profileDisplayName.ifBlank { activeProfile?.username.orEmpty() },
+            notificationsEnabled = transient.notificationsEnabled,
+            isCloudOnline = transient.isCloudOnline,
+            isSyncing = transient.isSyncing,
+            syncStatusMessage = transient.syncStatusMessage,
+            guestDataSummary = transient.guestDataSummary,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -387,7 +461,74 @@ class AppViewModel(
         }
     }
 
-    fun submitGoogleSignIn() {
+    fun attemptSilentSignIn(activity: Activity?) {
+        if (silentSignInAttempted || activity == null) return
+        val fbAuth = authRepository as? FirebaseAuthRepository ?: return
+        silentSignInAttempted = true
+        viewModelScope.launch {
+            val result = fbAuth.attemptSilentGoogleSignIn(activity)
+            if (result is AuthResult.Authenticated) {
+                val cloud = fbAuth.currentCloudProfile()
+                transientState.value = transientState.value.copy(
+                    verifiedProfile = result.profile,
+                    profileDisplayName = cloud?.displayName ?: result.profile.username,
+                    notificationsEnabled = cloud?.notificationsEnabled ?: false,
+                )
+            }
+        }
+    }
+
+    fun submitGoogleSignIn(activity: Activity? = null) {
+        val fbAuth = authRepository as? FirebaseAuthRepository
+        if (fbAuth != null && activity != null) {
+            viewModelScope.launch {
+                transientState.value = transientState.value.copy(
+                    isLoading = true,
+                    errorMessage = null,
+                    infoMessage = null,
+                )
+                when (val outcome = fbAuth.signInWithGoogleInteractive(activity)) {
+                    is InteractiveGoogleAuthOutcome.SignedIn -> {
+                        preferencesRepository.setSessionMode(SessionMode.LOGGED_OUT)
+                        val cloud = fbAuth.currentCloudProfile()
+                        transientState.value = transientState.value.copy(
+                            isLoading = false,
+                            verifiedProfile = outcome.profile,
+                            profileDisplayName = cloud?.displayName ?: outcome.profile.username,
+                            notificationsEnabled = cloud?.notificationsEnabled ?: false,
+                            step = AuthScreenStep.NONE,
+                            returnToDashboardOnBack = false,
+                            errorMessage = null,
+                            infoMessage = "Signed in with Google.",
+                        )
+                        refreshGuestDataSummary()
+                    }
+                    is InteractiveGoogleAuthOutcome.NeedsProfileSetup -> {
+                        transientState.value = transientState.value.copy(
+                            isLoading = false,
+                            pendingGoogleIdentity = outcome.identity,
+                            step = AuthScreenStep.GOOGLE_REGISTRATION,
+                            errorMessage = null,
+                            infoMessage = null,
+                        )
+                    }
+                    InteractiveGoogleAuthOutcome.Cancelled -> {
+                        transientState.value = transientState.value.copy(
+                            isLoading = false,
+                            infoMessage = "Google Sign-In was cancelled.",
+                        )
+                    }
+                    is InteractiveGoogleAuthOutcome.Failure -> {
+                        transientState.value = transientState.value.copy(
+                            isLoading = false,
+                            errorMessage = outcome.message,
+                        )
+                    }
+                }
+            }
+            return
+        }
+
         viewModelScope.launch {
             transientState.value = transientState.value.copy(
                 isLoading = true,
@@ -703,6 +844,9 @@ class AppViewModel(
             preferencesRepository.setSessionMode(SessionMode.LOGGED_OUT)
             transientState.value = transientState.value.copy(
                 verifiedProfile = null,
+                profileDisplayName = "",
+                notificationsEnabled = false,
+                syncStatusMessage = null,
                 step = AuthScreenStep.AUTH_ENTRY,
                 returnToDashboardOnBack = false,
                 errorMessage = null,
@@ -712,16 +856,150 @@ class AppViewModel(
         }
     }
 
+    // ---- Account Management & Cloud Sync ----
+
+    fun updateDisplayName(newName: String) {
+        val fbAuth = authRepository as? FirebaseAuthRepository ?: return
+        viewModelScope.launch {
+            transientState.value = transientState.value.copy(isLoading = true, errorMessage = null, infoMessage = null)
+            fbAuth.updateDisplayName(newName).fold(
+                onSuccess = { saved ->
+                    transientState.value = transientState.value.copy(
+                        isLoading = false,
+                        profileDisplayName = saved,
+                        infoMessage = "Display name updated.",
+                    )
+                },
+                onFailure = { err ->
+                    transientState.value = transientState.value.copy(
+                        isLoading = false,
+                        errorMessage = err.localizedMessage ?: "Failed to update display name.",
+                    )
+                },
+            )
+        }
+    }
+
+    fun changeUsername(newUsername: String) {
+        val fbAuth = authRepository as? FirebaseAuthRepository ?: return
+        viewModelScope.launch {
+            transientState.value = transientState.value.copy(isLoading = true, errorMessage = null, infoMessage = null)
+            fbAuth.changeUsername(newUsername).fold(
+                onSuccess = { updated ->
+                    transientState.value = transientState.value.copy(
+                        isLoading = false,
+                        verifiedProfile = fbAuth.currentUser(),
+                        infoMessage = "Username changed to @$updated.",
+                    )
+                },
+                onFailure = { err ->
+                    transientState.value = transientState.value.copy(
+                        isLoading = false,
+                        errorMessage = err.localizedMessage ?: "Could not change username.",
+                    )
+                },
+            )
+        }
+    }
+
+    fun toggleNotifications(enabled: Boolean) {
+        val fbAuth = authRepository as? FirebaseAuthRepository ?: return
+        transientState.value = transientState.value.copy(notificationsEnabled = enabled)
+        viewModelScope.launch {
+            fbAuth.updateNotificationsEnabled(enabled).onFailure { err ->
+                transientState.value = transientState.value.copy(
+                    notificationsEnabled = !enabled,
+                    errorMessage = err.localizedMessage ?: "Failed to save notification preference.",
+                )
+            }
+        }
+    }
+
+    fun deleteAccount() {
+        val fbAuth = authRepository as? FirebaseAuthRepository ?: return
+        viewModelScope.launch {
+            transientState.value = transientState.value.copy(isLoading = true, errorMessage = null, infoMessage = null)
+            when (val outcome = fbAuth.deleteCurrentAccount()) {
+                AccountDeletionOutcome.Deleted -> {
+                    preferencesRepository.setSessionMode(SessionMode.LOGGED_OUT)
+                    transientState.value = transientState.value.copy(
+                        isLoading = false,
+                        verifiedProfile = null,
+                        profileDisplayName = "",
+                        step = AuthScreenStep.AUTH_ENTRY,
+                        infoMessage = "Account and cloud data deleted. Local device data preserved.",
+                    )
+                }
+                is AccountDeletionOutcome.RecentLoginRequired -> {
+                    transientState.value = transientState.value.copy(
+                        isLoading = false,
+                        errorMessage = outcome.message,
+                    )
+                }
+                is AccountDeletionOutcome.Failure -> {
+                    transientState.value = transientState.value.copy(
+                        isLoading = false,
+                        errorMessage = outcome.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun refreshGuestDataSummary() {
+        val mgr = guestDataMigrationManager ?: return
+        viewModelScope.launch {
+            val summary = mgr.inspectLocalGuestData()
+            transientState.value = transientState.value.copy(guestDataSummary = summary)
+        }
+    }
+
+    fun syncCloudData(pullFromCloud: Boolean = true) {
+        val mgr = guestDataMigrationManager ?: return
+        if (transientState.value.isSyncing) return
+        viewModelScope.launch {
+            transientState.value = transientState.value.copy(
+                isSyncing = true,
+                syncStatusMessage = "Syncing with Cloud Firestore…",
+                errorMessage = null,
+            )
+            when (val result = mgr.syncAndMigrate(pullFromCloud = pullFromCloud)) {
+                is MigrationResult.Success -> {
+                    val refreshed = mgr.inspectLocalGuestData()
+                    transientState.value = transientState.value.copy(
+                        isSyncing = false,
+                        guestDataSummary = refreshed,
+                        syncStatusMessage = result.message,
+                    )
+                }
+                is MigrationResult.Failure -> {
+                    transientState.value = transientState.value.copy(
+                        isSyncing = false,
+                        syncStatusMessage = result.message,
+                        errorMessage = result.message,
+                    )
+                }
+            }
+        }
+    }
+
     class Factory(
         private val preferencesRepository: PreferencesRepository,
         private val authRepository: AuthRepository = UnconfiguredAuthRepository(),
+        private val guestDataMigrationManager: GuestDataMigrationManager? = null,
+        private val connectivityObserver: ConnectivityObserver? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(AppViewModel::class.java)) {
                 "Unknown ViewModel class: ${modelClass.name}"
             }
-            return AppViewModel(preferencesRepository, authRepository) as T
+            return AppViewModel(
+                preferencesRepository = preferencesRepository,
+                authRepository = authRepository,
+                guestDataMigrationManager = guestDataMigrationManager,
+                connectivityObserver = connectivityObserver,
+            ) as T
         }
     }
 }

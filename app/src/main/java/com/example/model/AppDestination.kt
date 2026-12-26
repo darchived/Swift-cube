@@ -45,6 +45,7 @@ object PlatformModules {
     const val ROUTE_PLAY = "play"
     const val ROUTE_LEARN = "learn"
     const val ROUTE_SETTINGS = "settings"
+    const val ROUTE_ACCOUNT = "account"
     const val ROUTE_SOCIAL = "social"
     const val ROUTE_ROADMAP = "roadmap"
     const val ROUTE_TIMER_HISTORY = "timer/history"

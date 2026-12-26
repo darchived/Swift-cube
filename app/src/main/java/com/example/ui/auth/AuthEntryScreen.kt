@@ -19,10 +19,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.auth.findActivity
 import com.example.ui.components.HairlinePanel
 import com.example.ui.components.SwiftCubeBrandMark
 import com.example.ui.theme.MonoCodeStyle
@@ -36,11 +38,20 @@ fun AuthEntryScreen(
     onCreateAccount: () -> Unit,
     onContinueAsGuest: () -> Unit,
     modifier: Modifier = Modifier,
+    onGoogleSignIn: (android.app.Activity?) -> Unit = {},
+    isLoading: Boolean = false,
+    errorMessage: String? = null,
+    infoMessage: String? = null,
 ) {
+    val context = LocalContext.current
     AuthScreenScaffold(
         eyebrow = "ACCOUNT ENTRY",
         title = "Choose how to enter.",
-        subtitle = "Sign in to sync once cloud accounts are connected, or continue locally as a guest.",
+        subtitle = if (isBackendConfigured) {
+            "Continue with Google for cloud sync and online AI quota tracking, or continue locally as a guest."
+        } else {
+            "Sign in to sync once cloud accounts are connected, or continue locally as a guest."
+        },
         onBack = null,
         modifier = modifier,
     ) {
@@ -60,7 +71,7 @@ fun AuthEntryScreen(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = if (isBackendConfigured) "Online accounts connected" else "Local guest access active",
+                    text = if (isBackendConfigured) "Google Sign-In · Firebase connected" else "Local guest access active",
                     style = MonoCodeStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -70,23 +81,59 @@ fun AuthEntryScreen(
         if (!isBackendConfigured) {
             AuthBackendNoticeBanner(notice = backendNotice)
         }
+        if (errorMessage != null) {
+            AuthMessageBanner(message = errorMessage, isError = true)
+        }
+        if (infoMessage != null) {
+            AuthMessageBanner(message = infoMessage, isError = false)
+        }
 
         Spacer(modifier = Modifier.height(SwiftCubeSpacing.Sm))
 
         Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md)) {
-            Button(
-                onClick = onSignIn,
-                shape = MaterialTheme.shapes.small,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
-                    .testTag("auth_entry_sign_in_button"),
-            ) {
-                Text("Sign In")
+            if (isBackendConfigured) {
+                Button(
+                    onClick = { onGoogleSignIn(context.findActivity()) },
+                    enabled = !isLoading,
+                    shape = MaterialTheme.shapes.small,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                        .testTag("auth_entry_google_button"),
+                ) {
+                    Text(if (isLoading) "Connecting to Google…" else "Continue with Google")
+                }
+
+                OutlinedButton(
+                    onClick = onSignIn,
+                    shape = MaterialTheme.shapes.small,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                        .testTag("auth_entry_sign_in_button"),
+                ) {
+                    Text("Sign In Options", color = MaterialTheme.colorScheme.onSurface)
+                }
+            } else {
+                Button(
+                    onClick = onSignIn,
+                    shape = MaterialTheme.shapes.small,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                        .testTag("auth_entry_sign_in_button"),
+                ) {
+                    Text("Sign In")
+                }
             }
 
             OutlinedButton(
@@ -118,7 +165,7 @@ fun AuthEntryScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "Use local features without an account. Your solves and settings stay on this device after restarts and can be merged into an account when cloud sync arrives.",
+                    text = "Use local features without an account. Your solves and settings stay on this device after restarts and can be merged safely into your Google account at any time.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

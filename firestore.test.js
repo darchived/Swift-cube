@@ -1,0 +1,301 @@
+const {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} = require("@firebase/rules-unit-testing");
+const { test, before, after, beforeEach } = require("node:test");
+const fs = require("node:fs");
+
+let testEnv;
+const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
+const ALICE_UID = "alice_swift_1";
+const BOB_UID = "bob_swift_2";
+const DB_ID = "ai-studio-android-swiftcub-0a70c02d-3eec-4480-ac20-3697b3301d41";
+
+const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
+const emulatorPort = parseInt(emulatorPortStr, 10);
+
+function pastTime(msAgo = 2000) {
+  return new Date(Date.now() - msAgo);
+}
+
+before(async () => {
+  const rules = fs.readFileSync("./firestore.rules", "utf8");
+  testEnv = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      rules,
+      host: emulatorHost,
+      port: emulatorPort,
+    },
+  });
+});
+
+after(async () => {
+  if (testEnv) {
+    await testEnv.cleanup();
+  }
+});
+
+beforeEach(async () => {
+  if (testEnv) {
+    await testEnv.clearFirestore();
+  }
+});
+
+test("Unauthenticated users are denied all access", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore(DB_ID);
+  const ts = pastTime();
+  await assertFails(unauthDb.collection("usernames").doc("cuber1").get());
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).get());
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("solves").get());
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("solves").doc("s1").set({
+      eventId: "333",
+      sessionKey: "main_333",
+      rawTimeMs: 12340,
+      penalty: "ok",
+      scramble: "R U R' U'",
+      timestampMs: Date.now(),
+      deleted: false,
+      clientUpdatedAtMs: Date.now(),
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+});
+
+test("Atomic username reservation + user profile creation enforces ownership and uniqueness", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore(DB_ID);
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore(DB_ID);
+  const ts = pastTime();
+
+  // Profile creation without username reservation must fail (existsAfter gate)
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      username: "Alice_1",
+      usernameLower: "alice_1",
+      displayName: "Alice",
+      email: "alice@example.com",
+      emailVerified: true,
+      languageCode: "en",
+      preferredEvent: "333",
+      preferredMethod: "CFOP",
+      themeMode: "system",
+      provider: "GOOGLE",
+      notificationsEnabled: true,
+      lastActiveAt: ts,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Batch reserve username + create profile succeeds
+  const batch = aliceDb.batch();
+  batch.set(aliceDb.collection("usernames").doc("alice_1"), {
+    uid: ALICE_UID,
+    username: "Alice_1",
+    createdAt: ts,
+  });
+  batch.set(aliceDb.collection("users").doc(ALICE_UID), {
+    userId: ALICE_UID,
+    username: "Alice_1",
+    usernameLower: "alice_1",
+    displayName: "Alice",
+    email: "alice@example.com",
+    emailVerified: true,
+    languageCode: "en",
+    preferredEvent: "333",
+    preferredMethod: "CFOP",
+    themeMode: "system",
+    provider: "GOOGLE",
+    notificationsEnabled: true,
+    lastActiveAt: ts,
+    createdAt: ts,
+    updatedAt: ts,
+  });
+  await assertSucceeds(batch.commit());
+
+  // Bob can check username existence (get) without reading Alice's profile/email
+  await assertSucceeds(bobDb.collection("usernames").doc("alice_1").get());
+  await assertFails(bobDb.collection("usernames").get()); // list blocked
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).get()); // PII blocked
+  await assertFails(bobDb.collection("users").get()); // list blocked
+
+  // Bob cannot hijack or delete Alice's username
+  await assertFails(
+    bobDb.collection("usernames").doc("alice_1").delete()
+  );
+
+  // Shadow update with ghost field rejected
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      displayName: "Alice Cuber",
+      isAdmin: true,
+      updatedAt: pastTime(500),
+    })
+  );
+
+  // Valid partial update succeeds
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      displayName: "Alice Cuber",
+      updatedAt: pastTime(500),
+    })
+  );
+
+  // Future timestamp rejected
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      displayName: "Alice Future",
+      updatedAt: new Date(Date.now() + 60000),
+    })
+  );
+});
+
+test("User-scoped sessions, solves, snapshots, and assistant messages enforce isolation", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore(DB_ID);
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore(DB_ID);
+  const ts = pastTime(5000);
+
+  // Create session & solve
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("sessions").doc("sess_1").set({
+      name: "3x3 Main",
+      eventId: "333",
+      createdAtMs: 1700000000000,
+      defaultSession: true,
+      deleted: false,
+      clientUpdatedAtMs: 1700000000000,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("solves").doc("solve_1").set({
+      eventId: "333",
+      sessionKey: "sess_1",
+      rawTimeMs: 11420,
+      penalty: "ok",
+      scramble: "R U R' U' F2 D",
+      timestampMs: 1700000005000,
+      note: "smooth cross",
+      deleted: false,
+      clientUpdatedAtMs: 1700000005000,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Extra @DocumentId 'id' field must fail
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("solves").doc("solve_bad").set({
+      id: "solve_bad",
+      eventId: "333",
+      sessionKey: "sess_1",
+      rawTimeMs: 11420,
+      penalty: "ok",
+      scramble: "R U",
+      timestampMs: 1700000005000,
+      deleted: false,
+      clientUpdatedAtMs: 1700000005000,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Update solve preserves createdAt & eventId
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("solves").doc("solve_1").update({
+      penalty: "plus_two",
+      clientUpdatedAtMs: 1700000009000,
+      updatedAt: pastTime(500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("solves").doc("solve_1").update({
+      eventId: "222",
+      updatedAt: pastTime(500),
+    })
+  );
+
+  // Owner list succeeds on empty & non-empty subcollections
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("solves").get());
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("sessions").get());
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("snapshots").get());
+
+  // Cross-user read & write blocked
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("solves").doc("solve_1").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("solves").get());
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("solves").doc("solve_1").update({
+      note: "hacked",
+      updatedAt: pastTime(500),
+    })
+  );
+
+  // Module snapshot validation
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("snapshots").doc("timer_settings").set({
+      moduleKey: "timer_settings",
+      schemaVersion: 1,
+      clientUpdatedAtMs: 1700000010000,
+      data: { inspectionEnabled: true, precision: "CENTISECONDS" },
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("snapshots").doc("invalid_key").set({
+      moduleKey: "invalid_key",
+      schemaVersion: 1,
+      clientUpdatedAtMs: 1700000010000,
+      data: {},
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Assistant messages
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("assistant_messages").doc("msg_1").set({
+      role: "user",
+      text: "Explain why F R U R' U' F' works.",
+      timestampMs: 1700000012000,
+      offlineReply: false,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Assistant daily usage increment enforced to +1
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("assistant_usage").doc("2026-12-25").set({
+      dateKey: "2026-12-25",
+      requestCount: 1,
+      maxDailyLimit: 30,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("assistant_usage").doc("2026-12-25").update({
+      requestCount: 2,
+      updatedAt: pastTime(500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("assistant_usage").doc("2026-12-25").update({
+      requestCount: 10,
+      updatedAt: pastTime(500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("assistant_usage").doc("2026-12-25").update({
+      requestCount: 0,
+      updatedAt: pastTime(500),
+    })
+  );
+});

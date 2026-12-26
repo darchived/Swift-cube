@@ -2,11 +2,16 @@ package com.example.core
 
 import android.content.Context
 import com.example.assistant.AssistantHistoryRepository
+import com.example.assistant.AssistantProvider
 import com.example.assistant.DataStoreAssistantHistoryRepository
+import com.example.assistant.FirebaseAiAssistantProvider
 import com.example.auth.AuthRepository
-import com.example.auth.UnconfiguredAuthRepository
+import com.example.auth.FirebaseAuthRepository
 import com.example.cameratimer.CameraSolveRepository
 import com.example.cameratimer.DataStoreCameraSolveRepository
+import com.example.cloud.ConnectivityObserver
+import com.example.cloud.GuestDataMigrationManager
+import com.example.cloud.SwiftCubeCloudRepository
 import com.example.externaltimer.DataStoreExternalTimerRepository
 import com.example.externaltimer.ExternalTimerManager
 import com.example.externaltimer.ExternalTimerRepository
@@ -29,12 +34,16 @@ import com.example.training.TrainingPreferencesRepository
 
 /**
  * Lightweight manual dependency container for SWIFT CUBE.
- * Prepared to grow with 3D/solver modules (Phases 3-5) and Firebase services (Phase 7)
- * without introducing a heavy DI framework before it is needed.
+ * Provides lazy local repositories alongside Phase 7 Firebase Auth, Cloud Firestore,
+ * Guest Data Migration, Connectivity, and Firebase AI Logic assistant services.
  */
 interface AppContainer {
     val preferencesRepository: PreferencesRepository
     val authRepository: AuthRepository
+    val cloudRepository: SwiftCubeCloudRepository
+    val connectivityObserver: ConnectivityObserver
+    val guestDataMigrationManager: GuestDataMigrationManager
+    val assistantProvider: AssistantProvider
     val timerPreferencesRepository: TimerPreferencesRepository
     val themePreferencesRepository: AppThemePreferencesRepository
     val assistantHistoryRepository: AssistantHistoryRepository
@@ -57,8 +66,26 @@ class DefaultAppContainer(context: Context) : AppContainer {
         DataStorePreferencesRepository.create(appContext)
     }
 
+    override val connectivityObserver: ConnectivityObserver by lazy {
+        ConnectivityObserver(appContext)
+    }
+
+    override val cloudRepository: SwiftCubeCloudRepository by lazy {
+        SwiftCubeCloudRepository(appContext)
+    }
+
     override val authRepository: AuthRepository by lazy {
-        UnconfiguredAuthRepository()
+        FirebaseAuthRepository(
+            context = appContext,
+            cloudRepository = cloudRepository,
+        )
+    }
+
+    override val assistantProvider: AssistantProvider by lazy {
+        FirebaseAiAssistantProvider(
+            connectivityObserver = connectivityObserver,
+            cloudRepository = cloudRepository,
+        )
     }
 
     override val timerPreferencesRepository: TimerPreferencesRepository by lazy {
@@ -107,6 +134,15 @@ class DefaultAppContainer(context: Context) : AppContainer {
 
     override val solveRepository: SolveRepository by lazy {
         SolveRepository(database.timerDao())
+    }
+
+    override val guestDataMigrationManager: GuestDataMigrationManager by lazy {
+        GuestDataMigrationManager(
+            solveRepository = solveRepository,
+            assistantHistoryRepository = assistantHistoryRepository,
+            preferencesRepository = preferencesRepository,
+            cloudRepository = cloudRepository,
+        )
     }
 
     override val scrambleService: ScrambleService by lazy {

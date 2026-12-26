@@ -100,6 +100,7 @@ import com.example.training.TrainingScreen
 import com.example.training.TrainingUiState
 import com.example.training.TrainingViewModel
 import com.example.ui.AppUiState
+import com.example.ui.auth.AccountManagementScreen
 import com.example.ui.components.SwiftCubeBrandMark
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LearnHubScreen
@@ -167,6 +168,14 @@ fun SwiftCubeAppShell(
     onOpenSignIn: () -> Unit = {},
     onOpenSignUp: () -> Unit = {},
     onSignOut: () -> Unit = {},
+    onRefreshGuestSummary: () -> Unit = {},
+    onSaveDisplayName: (String) -> Unit = {},
+    onChangeUsername: (String) -> Unit = {},
+    onToggleNotifications: (Boolean) -> Unit = {},
+    onSyncNow: () -> Unit = {},
+    onMigrateGuestData: () -> Unit = {},
+    onDeleteAccount: () -> Unit = {},
+    onClearAuthMessages: () -> Unit = {},
     timerViewModel: TimerViewModel? = null,
     themeViewModel: ThemeViewModel? = null,
     assistantViewModel: AssistantViewModel? = null,
@@ -204,7 +213,8 @@ fun SwiftCubeAppShell(
         currentRoute == PlatformModules.ROUTE_PLAYGROUND_APPEARANCE ||
         currentRoute == PlatformModules.ROUTE_SOLVER ||
         currentRoute == PlatformModules.ROUTE_METHOD_BOOK ||
-        currentRoute == PlatformModules.ROUTE_TRAINING
+        currentRoute == PlatformModules.ROUTE_TRAINING ||
+        currentRoute == PlatformModules.ROUTE_ACCOUNT
 
     fun navigateTopLevel(route: String) {
         navController.navigate(route) {
@@ -296,6 +306,14 @@ fun SwiftCubeAppShell(
                     onOpenSignIn = onOpenSignIn,
                     onOpenSignUp = onOpenSignUp,
                     onSignOut = onSignOut,
+                    onRefreshGuestSummary = onRefreshGuestSummary,
+                    onSaveDisplayName = onSaveDisplayName,
+                    onChangeUsername = onChangeUsername,
+                    onToggleNotifications = onToggleNotifications,
+                    onSyncNow = onSyncNow,
+                    onMigrateGuestData = onMigrateGuestData,
+                    onDeleteAccount = onDeleteAccount,
+                    onClearAuthMessages = onClearAuthMessages,
                     onFullscreenChanged = { timerFullscreen = it },
                     modifier = Modifier.weight(1f),
                 )
@@ -380,6 +398,14 @@ fun SwiftCubeAppShell(
                     onOpenSignIn = onOpenSignIn,
                     onOpenSignUp = onOpenSignUp,
                     onSignOut = onSignOut,
+                    onRefreshGuestSummary = onRefreshGuestSummary,
+                    onSaveDisplayName = onSaveDisplayName,
+                    onChangeUsername = onChangeUsername,
+                    onToggleNotifications = onToggleNotifications,
+                    onSyncNow = onSyncNow,
+                    onMigrateGuestData = onMigrateGuestData,
+                    onDeleteAccount = onDeleteAccount,
+                    onClearAuthMessages = onClearAuthMessages,
                     onFullscreenChanged = { timerFullscreen = it },
                     modifier = Modifier.padding(innerPadding).let {
                         if (hideChrome) it.windowInsetsPadding(WindowInsets.navigationBars) else it
@@ -419,6 +445,14 @@ private fun SwiftCubeNavHost(
     onOpenSignIn: () -> Unit,
     onOpenSignUp: () -> Unit,
     onSignOut: () -> Unit,
+    onRefreshGuestSummary: () -> Unit,
+    onSaveDisplayName: (String) -> Unit,
+    onChangeUsername: (String) -> Unit,
+    onToggleNotifications: (Boolean) -> Unit,
+    onSyncNow: () -> Unit,
+    onMigrateGuestData: () -> Unit,
+    onDeleteAccount: () -> Unit,
+    onClearAuthMessages: () -> Unit,
     onFullscreenChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -667,6 +701,7 @@ private fun SwiftCubeNavHost(
                     onUpdateAssistantPrefs = { transform ->
                         themeViewModel?.updateConfig(transform)
                     },
+                    onRetryOnline = assistantViewModel::retryOnline,
                     onBack = { navController.popBackStack() },
                 )
             }
@@ -790,6 +825,27 @@ private fun SwiftCubeNavHost(
                 onOpenSignUp = onOpenSignUp,
                 onSignOut = onSignOut,
                 onNavigate = { route -> navController.navigate(route) },
+            )
+        }
+        composable(PlatformModules.ROUTE_ACCOUNT) {
+            AccountManagementScreen(
+                uiState = uiState,
+                displayName = uiState.profileDisplayName,
+                notificationsEnabled = uiState.notificationsEnabled,
+                guestDataSummary = uiState.guestDataSummary,
+                isCloudOnline = uiState.isCloudOnline,
+                isSyncing = uiState.isSyncing,
+                syncStatusMessage = uiState.syncStatusMessage,
+                onRefreshSummary = onRefreshGuestSummary,
+                onSaveDisplayName = onSaveDisplayName,
+                onChangeUsername = onChangeUsername,
+                onToggleNotifications = onToggleNotifications,
+                onSyncNow = onSyncNow,
+                onMigrateGuestData = onMigrateGuestData,
+                onSignOut = onSignOut,
+                onDeleteAccount = onDeleteAccount,
+                onClearMessages = onClearAuthMessages,
+                onBack = { navController.popBackStack() },
             )
         }
         composable(PlatformModules.ROUTE_SOCIAL) {

@@ -16,9 +16,9 @@ android {
     applicationId = "com.stardevs.swiftcube"
     minSdk = 24
     targetSdk = 37
-    val baseVersionCode = 10
-    val baseVersionName = "1.0-ap-0.6.2-testing"
-    val baseDisplayVersion = "V1-AP-0.6.2 Testing"
+    val baseVersionCode = 11
+    val baseVersionName = "1.0-ap-0.7.0-testing"
+    val baseDisplayVersion = "V1-AP-0.7.0 Testing"
     val ciVersionCode = System.getenv("CI_VERSION_CODE")?.toIntOrNull()?.takeIf { it in baseVersionCode..2_100_000_000 }
     val ciVersionName = System.getenv("CI_VERSION_NAME")?.takeIf { it.isNotBlank() }
     val ciDisplayVersion = System.getenv("CI_DISPLAY_VERSION")?.takeIf { it.isNotBlank() }?.replace("\"", "")
@@ -92,7 +92,7 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // This makes it easy to add them back in the future if needed.
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
-  // implementation(platform(libs.firebase.bom)) // Phase 7: Firebase & Accounts
+  implementation(platform(libs.firebase.bom)) // Phase 7: Firebase & Accounts
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.camera.camera2)
@@ -117,18 +117,14 @@ dependencies {
   implementation(libs.tnoodle.min2phase)
   // implementation(libs.coil.compose)
   // implementation(libs.converter.moshi) // Deferred until network APIs are required
-  // implementation(libs.firebase.ai) // Not used in Phase 1
-  // Uncomment in Phase 7 for Firestore:
-  // implementation(libs.firebase.firestore)
-
-  // Uncomment ALL FOUR of the following dependencies together in Phase 7 for Firebase Auth and
-  // Google Sign-In via Credential Manager:
-  // implementation(libs.firebase.auth)
-  // implementation(libs.androidx.credentials)
-  // implementation(libs.androidx.credentials.play.services)
-  // implementation(libs.googleid)
-  // implementation(libs.firebase.appcheck.recaptcha) // Phase 7
-  // implementation(libs.firebase.appcheck.debug) // Phase 7
+  implementation(libs.firebase.ai)
+  implementation(libs.firebase.firestore)
+  implementation(libs.firebase.auth)
+  implementation(libs.androidx.credentials)
+  implementation(libs.androidx.credentials.play.services)
+  implementation(libs.googleid)
+  implementation(libs.firebase.appcheck.recaptcha)
+  implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   // implementation(libs.logging.interceptor) // Deferred until network APIs are required

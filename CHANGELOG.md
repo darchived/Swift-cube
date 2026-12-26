@@ -1,5 +1,19 @@
 # Changelog — SWIFT CUBE
 
+## V1-AP-0.7.0 Testing (`versionCode = 11`, `versionName = "1.0-ap-0.7.0-testing"`) — Phase 7: Firebase, Google Sign-In, Cloud Sync & Online AI
+
+### Added
+- **Firebase Backend & Security Rules**: Provisioned named Cloud Firestore database (`ai-studio-android-swiftcub-0a70c02d-3eec-4480-ac20-3697b3301d41`), Firebase Auth (Google Sign-In), Firebase AI Logic, and App Check in `gen-lang-client-0230227005`. Verified `/firestore.rules` with `/firestore.test.js` (3/3 passed against local port `8085` emulator) and deployed via `fax.DeployRules`.
+- **Google Sign-In & Account Management**: Added `FirebaseAuthRepository` (Jetpack `CredentialManager` interactive + silent Google Sign-In, `NonCancellable` sign-out, atomic username reservation/change, account deletion handling `FirebaseAuthRecentLoginRequiredException`) and `AccountManagementScreen` (`ROUTE_ACCOUNT`) with `key(uid)` scoping.
+- **Cloud Sync & Guest Migration**: Added `com.example.cloud` (`FirestoreErrorHandler`, `CloudModels`, `ConnectivityObserver`, `SwiftCubeCloudRepository`, `GuestDataMigrationManager`) with offline cache, deterministic dedup keys, newest-wins conflict resolution, and non-destructive Guest-to-Cloud migration.
+- **Online AI Assistant + App Check**: Added `configureAppCheck(this, intent)` in `MainActivity.onCreate()` before `setContent` and `FirebaseAiAssistantProvider` (`gemini-4-hydrogen` `ThinkingLevel.LOW` 25s → transient failover `gemini-3.5-flash-lite` `ThinkingLevel.MINIMAL` 35s, streaming, daily quota guard, automatic `OfflineSpeedcubingAssistantProvider` fallback, Retry Online UI).
+- **Tests**: Added `Phase7FirebaseTest.kt` (9 unit + Compose Robolectric tests). Updated `SwiftCubeFoundationTest.kt` and `.github/workflows/android.yml` to `versionCode = 11`.
+
+### Honest Scope Disclosures
+- Email/Password Auth, SMTP verification/reset emails, Cloud Functions, Firebase Storage, and FCM push delivery are not provisioned in this environment.
+
+---
+
 ## V1-AP-0.6.2 Testing (`versionCode = 10`, `versionName = "1.0-ap-0.6.2-testing"`) — Phase 6 Master Implementation
 
 ### Added

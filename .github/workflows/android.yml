@@ -78,15 +78,15 @@ jobs:
       - name: Compute monotonic version metadata
         id: versioning
         run: |
-          BASE_VERSION_CODE=10
+          BASE_VERSION_CODE=11
           RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
           CI_VERSION_CODE=$((BASE_VERSION_CODE + RUN_NUM))
           if [ "$CI_VERSION_CODE" -ge 2100000000 ]; then
             echo "Computed versionCode exceeds Play maximum ($CI_VERSION_CODE)" >&2
             exit 1
           fi
-          CI_VERSION_NAME="1.0-ap-0.6.2-testing.${RUN_NUM}"
-          CI_DISPLAY_VERSION="V1-AP-0.6.2 Testing #${RUN_NUM}"
+          CI_VERSION_NAME="1.0-ap-0.7.0-testing.${RUN_NUM}"
+          CI_DISPLAY_VERSION="V1-AP-0.7.0 Testing #${RUN_NUM}"
           BUILD_DATE_UTC="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
 
           echo "CI_VERSION_CODE=${CI_VERSION_CODE}" >> "$GITHUB_ENV"
@@ -207,12 +207,12 @@ jobs:
             SOURCE_APK="app/build/outputs/apk/release/app-release.apk"
             METADATA_JSON="app/build/outputs/apk/release/output-metadata.json"
             EXPECTED_VARIANT="release"
-            DEST_NAME="SWIFT-CUBE-V1-AP-0.6.2-Testing-build-${RUN_NUM}-signed.apk"
+            DEST_NAME="SWIFT-CUBE-V1-AP-0.7.0-Testing-build-${RUN_NUM}-signed.apk"
           else
             SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
             METADATA_JSON="app/build/outputs/apk/debug/output-metadata.json"
             EXPECTED_VARIANT="debug"
-            DEST_NAME="SWIFT-CUBE-V1-AP-0.6.2-Testing-build-${RUN_NUM}-debug.apk"
+            DEST_NAME="SWIFT-CUBE-V1-AP-0.7.0-Testing-build-${RUN_NUM}-debug.apk"
           fi
           test -s "$SOURCE_APK"
           test -s "$METADATA_JSON"
@@ -274,14 +274,14 @@ jobs:
         run: |
           set -euo pipefail
           RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
-          TAG="swift-cube-v1.0-ap-0.6.2-testing-build-${RUN_NUM}"
+          TAG="swift-cube-v1.0-ap-0.7.0-testing-build-${RUN_NUM}"
           APK_PATH="release-artifacts/${APK_FILENAME}"
           test -s "$APK_PATH"
           if [ "$SIGNING_STATUS" = "release_signed" ]; then
-            TITLE="SWIFT CUBE 0.6.2 Testing — Build ${RUN_NUM} (Signed)"
+            TITLE="SWIFT CUBE 0.7.0 Testing — Build ${RUN_NUM} (Signed)"
             SIGNING_LINE='Release keystore signed (`keyAlias = upload`, verified with `apksigner`).'
           else
-            TITLE="SWIFT CUBE 0.6.2 Testing — Build ${RUN_NUM} (Debug Testing APK)"
+            TITLE="SWIFT CUBE 0.7.0 Testing — Build ${RUN_NUM} (Debug Testing APK)"
             SIGNING_LINE='Debug-signed testing APK (`debugConfig`, ephemeral CI key when persistent secrets are absent). Installing over an app signed by a different key causes an Android package signature conflict; export a JSON backup first or configure `RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`, and `KEY_PASSWORD`.'
           fi
 
@@ -297,15 +297,16 @@ jobs:
           - **APK artifact:** \`${APK_FILENAME}\`
           - **Signing status:** ${SIGNING_LINE}
 
-          ### Included in Phase 6
-          - **Training & Performance Lab**: Training Dashboard (real Room PBs/Ao5/Ao12/consistency, daily/weekly goals, weak areas & adaptive recommendations), Optimal 3×3 Cross Trainer (exact <= 8 HTM BFS solver + multi-solution verification), F2L & OLL/PLL Recognition/Practice/Challenge Trainers, Algorithm Execution Timing Lab, Inspection & Planning Trainer (strictly isolated from Timer DB), Personalized Training Plans, Canvas Progress Chart, and SWIFT Training Coach
-          - **3D Cube Performance Optimization**: Precomputed static mesh templates (`CubeMeshTemplate`), pooled zero-allocation `CubeRenderFrameBuffer`, local vsync `Animatable` slice turns (no ViewModel 16ms StateFlow tick loops), draw-phase orbit/zoom updates, and reproducible `Cube3DRenderBenchmark` across `2×2`–`7×7`
-          - Preserves Phase 1–5 foundations (Auth UI, Precision Timer + TNoodle + Room + Stats, 3D Playground, 2×2/3×3 Cube Solver, and Interactive Method Book)
+          ### Included in Phase 7
+          - **Firebase Backend (`gen-lang-client-0230227005`)**: Provisioned named Cloud Firestore database (`ai-studio-android-swiftcub-0a70c02d-3eec-4480-ac20-3697b3301d41`), deployed zero-trust `firestore.rules` (verified against local emulator), and enabled Firebase AI Logic + App Check
+          - **Real Google Sign-In & Account Management**: Jetpack `CredentialManager` (`GetSignInWithGoogleOption` interactive + `GetGoogleIdOption` silent auto sign-in), atomic unique `/usernames/{usernameLower}` reservation, Account Management screen (edit display name, change username, notifications toggle, Sign Out, Delete Account), Guest Mode preserved
+          - **Cloud Sync & Safe Guest Migration**: Offline cache enabled, deterministic dedup keys, newest-wins conflict resolution, non-destructive `GuestDataMigrationManager`
+          - **Online AI Assistant (Gemini + Offline Fallback)**: `Firebase.ai` with App Check (`configureAppCheck(this, intent)`), `gemini-4-hydrogen` (`ThinkingLevel.LOW`, 25s) -> transient failover `gemini-3.5-flash-lite` (`ThinkingLevel.MINIMAL`, 35s), streaming replies, daily quota meter, automatic fallback to `OfflineSpeedcubingAssistantProvider`
+          - Preserves Phases 1–6
 
           ### Known Limitations
-          - `Cube3DRenderBenchmark` measures host-JVM CPU render-pipeline preparation rather than physical device GPU rasterization
-          - CameraX scanner hardware optics and remote GitHub Actions execution depend on physical device / GitHub repository push
-          - Online AI, authentication backend, and cloud sync remain deferred until Phase 7
+          - Email/Password Auth, SMTP email verification/reset, Cloud Functions, Firebase Storage, and FCM push delivery are not provisioned in this environment
+          - Physical device Google Sign-In, CameraX, BLE timer hardware, and GPU rasterization remain unverified on JVM/Robolectric
           EOF
 
           if gh release view "$TAG" >/dev/null 2>&1; then

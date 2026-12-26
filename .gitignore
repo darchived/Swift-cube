@@ -25,3 +25,5 @@ debug.keystore.base64
 *.pepk
 key.properties
 .android-preview/
+*-debug.log
+

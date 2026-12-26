@@ -56,7 +56,7 @@ fun SignInScreen(
         onBack = onBack,
         modifier = modifier,
     ) {
-        if (!isBackendConfigured) {
+        if (backendNotice.isNotBlank()) {
             AuthBackendNoticeBanner(notice = backendNotice)
         }
         if (errorMessage != null) {

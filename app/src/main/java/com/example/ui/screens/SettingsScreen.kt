@@ -104,8 +104,15 @@ fun SettingsScreen(
                             monoValue = false,
                         )
                         SettingsActionRow(
+                            title = "Manage Account & Cloud Sync",
+                            trailing = "Cloud",
+                            onClick = { onNavigate(PlatformModules.ROUTE_ACCOUNT) },
+                            testTag = "settings_open_account",
+                            showDivider = true,
+                        )
+                        SettingsActionRow(
                             title = "Sign out",
-                            trailing = "Local session",
+                            trailing = "Google session",
                             onClick = onSignOut,
                             testTag = "settings_sign_out_button",
                             showDivider = false,
@@ -118,7 +125,7 @@ fun SettingsScreen(
                         )
                         KeyValueRow(
                             label = "Online auth",
-                            value = if (uiState.isAuthBackendConfigured) "Connected" else "Not connected yet",
+                            value = if (uiState.isAuthBackendConfigured) "Google Sign-In · Connected" else "Not connected yet",
                             monoValue = false,
                         )
                         SettingsActionRow(
@@ -265,7 +272,7 @@ fun SettingsScreen(
                 )
                 SettingsActionRow(
                     title = "SWIFT AI Assistant",
-                    trailing = "Offline help",
+                    trailing = "Online + Offline",
                     onClick = { onNavigate(PlatformModules.ROUTE_ASSISTANT) },
                     testTag = "settings_open_assistant",
                     showDivider = true,

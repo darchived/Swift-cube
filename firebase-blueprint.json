@@ -1,0 +1,145 @@
+{
+  "entities": {
+    "UsernameReservation": {
+      "title": "UsernameReservation",
+      "description": "Public atomic reservation mapping a normalized lowercase SWIFT username to the owning UID. Never contains email or PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID that owns this username." },
+        "username": { "type": "string", "description": "Display-case SWIFT username (1-8 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["uid", "username", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile document. Strictly owner-only.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Matches Firebase Auth UID." },
+        "username": { "type": "string", "description": "Chosen SWIFT username (1-8 chars)." },
+        "usernameLower": { "type": "string", "description": "Lowercase normalized username matching /usernames/{usernameLower}." },
+        "displayName": { "type": "string", "description": "User display name (1-40 chars)." },
+        "email": { "type": "string", "description": "Optional owner-only email address from Google identity." },
+        "emailVerified": { "type": "boolean", "description": "Whether email is verified by the identity provider." },
+        "languageCode": { "type": "string", "description": "Preferred ISO language code." },
+        "preferredEvent": { "type": "string", "description": "Preferred cubing event." },
+        "preferredMethod": { "type": "string", "description": "Preferred solving method." },
+        "themeMode": { "type": "string", "description": "LIGHT, DARK, or SYSTEM." },
+        "provider": { "type": "string", "description": "Authentication provider identifier (GOOGLE)." },
+        "notificationsEnabled": { "type": "boolean", "description": "Configurable account notification preference." },
+        "lastActiveAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last activity." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Immutable account creation server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp." }
+      },
+      "required": ["userId", "username", "usernameLower", "displayName", "emailVerified", "provider", "createdAt", "updatedAt"]
+    },
+    "TimerSession": {
+      "title": "TimerSession",
+      "description": "Synced cubing timer session belonging to a user.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Session display name (1-80 chars)." },
+        "eventId": { "type": "string", "description": "WCA event ID (e.g. 333, 222)." },
+        "createdAtMs": { "type": "integer", "description": "Client creation epoch ms." },
+        "defaultSession": { "type": "boolean", "description": "Whether this is the default session for the event." },
+        "deleted": { "type": "boolean", "description": "Soft-delete tombstone for safe cross-device sync." },
+        "clientUpdatedAtMs": { "type": "integer", "description": "Client modification timestamp for conflict resolution." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": ["name", "eventId", "createdAtMs", "defaultSession", "deleted", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "TimerSolve": {
+      "title": "TimerSolve",
+      "description": "Synced cubing solve record belonging to a user.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "description": "WCA event ID." },
+        "sessionKey": { "type": "string", "description": "Cloud session document ID." },
+        "rawTimeMs": { "type": "integer", "description": "Raw solve time in milliseconds (> 0)." },
+        "penalty": { "type": "string", "description": "Penalty enum: OK, PLUS_TWO, or DNF." },
+        "scramble": { "type": "string", "description": "TNoodle scramble notation." },
+        "timestampMs": { "type": "integer", "description": "Solve completion epoch ms." },
+        "note": { "type": "string", "description": "Optional user note." },
+        "deleted": { "type": "boolean", "description": "Soft-delete tombstone for safe cross-device sync." },
+        "clientUpdatedAtMs": { "type": "integer", "description": "Client modification epoch ms for conflict resolution." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": ["eventId", "sessionKey", "rawTimeMs", "penalty", "scramble", "timestampMs", "deleted", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    },
+    "ModuleSnapshot": {
+      "title": "ModuleSnapshot",
+      "description": "Synced user preferences and module state snapshot stored as a native map.",
+      "type": "object",
+      "properties": {
+        "moduleKey": { "type": "string", "description": "Module identifier (timer_settings, theme_config, playground_appearance, method_book, training)." },
+        "schemaVersion": { "type": "integer", "description": "Schema version for forward compatibility." },
+        "clientUpdatedAtMs": { "type": "integer", "description": "Client modification epoch ms for newest-wins conflict resolution." },
+        "data": { "type": "object", "description": "Native Firestore map of module settings or summary metrics." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": ["moduleKey", "schemaVersion", "clientUpdatedAtMs", "data", "createdAt", "updatedAt"]
+    },
+    "AssistantMessage": {
+      "title": "AssistantMessage",
+      "description": "Synced AI Assistant conversation message belonging to a user.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "description": "user or assistant." },
+        "text": { "type": "string", "description": "Message text content." },
+        "timestampMs": { "type": "integer", "description": "Message timestamp epoch ms." },
+        "offlineReply": { "type": "boolean", "description": "True if generated offline." },
+        "modelTag": { "type": "string", "description": "Optional model or mode label." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": ["role", "text", "timestampMs", "offlineReply", "createdAt", "updatedAt"]
+    },
+    "AssistantUsage": {
+      "title": "AssistantUsage",
+      "description": "Daily online AI request counter for per-user cost protection and quota tracking.",
+      "type": "object",
+      "properties": {
+        "dateKey": { "type": "string", "description": "UTC date key YYYY-MM-DD." },
+        "requestCount": { "type": "integer", "description": "Count of online AI requests made today." },
+        "maxDailyLimit": { "type": "integer", "description": "Configured daily soft cap." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": ["dateKey", "requestCount", "maxDailyLimit", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/usernames/{usernameLower}": {
+      "schema": { "$ref": "#/entities/UsernameReservation" },
+      "description": "Atomic unique SWIFT username reservation index (no email/PII)."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile document."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/TimerSession" },
+      "description": "User timer sessions."
+    },
+    "/users/{userId}/solves/{solveId}": {
+      "schema": { "$ref": "#/entities/TimerSolve" },
+      "description": "User timer solve history."
+    },
+    "/users/{userId}/snapshots/{moduleKey}": {
+      "schema": { "$ref": "#/entities/ModuleSnapshot" },
+      "description": "User settings, theme, cube personalization, Method Book, and Training sync snapshots."
+    },
+    "/users/{userId}/assistant_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/AssistantMessage" },
+      "description": "User AI assistant conversation history."
+    },
+    "/users/{userId}/assistant_usage/{dateKey}": {
+      "schema": { "$ref": "#/entities/AssistantUsage" },
+      "description": "Per-user daily AI request usage counter."
+    }
+  }
+}

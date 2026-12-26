@@ -1,10 +1,27 @@
 # SWIFT CUBE — Project Status
 
-**Current version:** `SWIFT CUBE V1-AP-0.6.2 Testing` (Phase 6 Master Implementation: Customizable Outlined Timer Dashboard, Inspection Touch-Isolation Fix, External Timer BLE/HID & Method Book Scrambled-Start Fixes)  
-**Gradle values:** `versionCode = 10` · `versionName = "1.0-ap-0.6.2-testing"` (monotonic bump from `versionCode = 9`)  
+**Current version:** `SWIFT CUBE V1-AP-0.7.0 Testing` (Phase 7: Firebase Backend, Google Sign-In Accounts, Cloud Firestore Sync & Online Gemini AI Assistant)  
+**Gradle values:** `versionCode = 11` · `versionName = "1.0-ap-0.7.0-testing"` (monotonic bump from `versionCode = 10`)  
 **Package ID (`applicationId`):** `com.stardevs.swiftcube` (Kotlin `namespace` remains `com.example`)  
 **Platform:** Native Android (Kotlin + Jetpack Compose + Material 3)  
-**Current phase:** Phase 6 Master Implementation complete (Phase 7 Cloud/AI and Phase 8 Onboarding NOT started)
+**Current phase:** Phase 7 complete for provisioned Firebase products (Phase 8 onboarding tour NOT started)
+
+## Completed in `V1-AP-0.7.0 Testing` (`versionCode = 11`)
+
+- **Firebase Provisioning (`gen-lang-client-0230227005`)**:
+  - Provisioned named Cloud Firestore Enterprise database (`ai-studio-android-swiftcub-0a70c02d-3eec-4480-ac20-3697b3301d41`), Firebase Auth (Google Sign-In), Firebase AI Logic, and App Check (`recaptcha_site_key`).
+  - Wrote `/firebase-blueprint.json`, hardened Eight-Pillar `/firestore.rules`, single-database `/firebase.json` (port `8085`), and `/firestore.test.js` (3/3 passing on warm Firestore emulator).
+  - Deployed verified `firestore.rules` via `fax.DeployRules` (`{}`).
+- **Real Google Sign-In & Account Management (`com.example.auth`, `com.example.ui.auth`)**:
+  - Implemented `FirebaseAuthRepository` with Jetpack `CredentialManager` (`GetSignInWithGoogleOption` interactive + `GetGoogleIdOption` silent auto sign-in, one option per request, `Context?.findActivity()`, `NonCancellable` sign-out, cancellation safety). Zero `signInAnonymously()` or `signInWithEmailAndPassword()` calls.
+  - Added atomic `/usernames/{usernameLower}` reservation & username change batches, `AccountManagementScreen` (`ROUTE_ACCOUNT`), `key(uid)` scoping in `SwiftCubeRootRouter`, and Guest Mode preservation.
+  - Honestly disclosed that Email/Password Auth, SMTP email verification/reset, Cloud Functions, Storage, and FCM push delivery are not provisioned in this environment.
+- **Cloud Firestore Sync & Safe Guest Data Migration (`com.example.cloud`)**:
+  - Implemented `FirestoreErrorHandler`, zero-trust `CloudModels` (`@Keep`, `@IgnoreExtraProperties`, `@DocumentId` excluded from writes, safe numeric coercion), `ConnectivityObserver`, `SwiftCubeCloudRepository` bound strictly to `R.string.firestore_database_id` with offline cache, and non-destructive `GuestDataMigrationManager` (deterministic dedup keys + newest-wins conflict resolution).
+- **Online AI Assistant via Firebase AI Logic + App Check (`com.example.assistant`)**:
+  - Implemented `configureAppCheck(this, intent)` in `MainActivity.onCreate()` before `setContent` (synchronous `.commit()` in debug, safe `getIdentifier` reCAPTCHA lookup in release).
+  - Implemented `FirebaseAiAssistantProvider` (`gemini-4-hydrogen` `ThinkingLevel.LOW` 25s → transient failover `gemini-3.5-flash-lite` `ThinkingLevel.MINIMAL` 35s), streaming `startChat`/`sendMessageStream`, Zero Spoiler Policy, daily usage guard, and seamless fallback to `OfflineSpeedcubingAssistantProvider` with `ONLINE · GEMINI` / `OFFLINE HELP` badges and Retry Online button.
+- **Verification**: 0 matches in static prohibited-pattern audit; `firestore.test.js` 3/3 passed; `compile_applet` & `:app:assembleDebug` passed; **94/94** unit & Robolectric tests passed (`Phase7FirebaseTest` 9/9, all Phase 1–6 tests green); debug APK staged at `public/build-outputs/SWIFT-CUBE-V1-AP-0.7.0-Testing-debug.apk` (**34M**, SHA-256 `f504e2df553b8b99f6f50ead7f37cd280da98e6b054154eacbffd4e1f877a30c`, debug-signed only).
 
 ## Completed in `V1-AP-0.6.2 Testing` (`versionCode = 10`)
 
@@ -102,17 +119,16 @@
 
 ## Not Connected / Planned
 
-- **Phase 7 and later phases**: Not started yet.
-- **Firebase Authentication, Google Sign-In (Credential Manager), expiring email activation links, password recovery delivery, Firestore cloud sync, and Cloud AI provider**: Deferred until Phase 7.
-- **Future phases**: Firebase Auth/Firestore/Sync & Online AI (Phase 7), Profiles & expanded Settings (Phase 8), Social/Battles/Community (Phase 9), release signing & distribution prep (Phases 10–11).
+- **Not provisioned in this environment**: Email/Password Firebase Auth, SMTP email verification/activation links & password reset delivery, Cloud Functions, Firebase Storage, and FCM push notification delivery.
+- **Future phases**: Expanded onboarding tour / profiles & settings (Phase 8 — NOT started), Social/Battles/Community (Phase 9), release signing & distribution prep (Phases 10–11).
 
 ---
 
 ## Known Limitations
 
-- **Version code monotonic rule**: `versionCode = 10` (`versionName = "1.0-ap-0.6.2-testing"`, `DISPLAY_VERSION = "V1-AP-0.6.2 Testing"`), bumped monotonically from `versionCode = 9`.
+- **Version code monotonic rule**: `versionCode = 11` (`versionName = "1.0-ap-0.7.0-testing"`, `DISPLAY_VERSION = "V1-AP-0.7.0 Testing"`), bumped monotonically from `versionCode = 10`.
 - **3D Benchmark scope**: `Cube3DRenderBenchmark` measures host-JVM CPU geometry/lighting/projection/sort pipeline preparation rather than physical device GPU rasterization.
 - **Foundation scope honesty**: Method Book Roux, ZZ, and Petrus tracks remain core-foundation tracks rather than complete full-case lookup tables.
 - **No `.git` / remote in container**: `NO_GIT` inside the build container prevents running remote GitHub Actions or creating GitHub Releases directly from here.
-- **Production release signing & CameraX hardware**: `signingConfigs.release` awaits CI keystore secrets (`RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`); local preview APK stays debug-signed. Physical device camera optics remain unverified in JVM/Robolectric tests.
-- **Backup**: Pre-Phase-6 local backup stored in `/tmp/swift_cube_pre_phase6_backup/`.
+- **Production release signing & physical hardware**: `signingConfigs.release` awaits CI keystore secrets (`RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`); local preview APK stays debug-signed. Physical device Google Sign-In, CameraX optics, BLE timers, and GPU rasterization remain unverified in JVM/Robolectric tests.
+- **Backups**: Pre-Phase-6 local backup stored in `/tmp/swift_cube_pre_phase6_backup/`; pre-Phase-7 backup stored in `/tmp/swift_cube_pre_phase7_backup/`.

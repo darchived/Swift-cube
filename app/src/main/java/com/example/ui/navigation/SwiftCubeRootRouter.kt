@@ -5,9 +5,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import com.example.assistant.AssistantViewModel
 import com.example.auth.AppFlowState
+import com.example.auth.findActivity
 import com.example.cameratimer.CameraTimerViewModel
 import com.example.externaltimer.ExternalTimerViewModel
 import com.example.methodbook.MethodBookViewModel
@@ -30,7 +34,7 @@ import com.example.ui.onboarding.WelcomeScreen
 /**
  * Top-level state-driven router strictly separating:
  * FirstLaunch (Welcome) -> Onboarding (Tour) -> AuthenticationEntry ->
- * Sign In / Create Account / Forgot Password / Activation Link / Guest -> Dashboard.
+ * Google Sign-In / Sign In / Create Account / Forgot Password / Activation Link / Guest -> Dashboard.
  */
 @Composable
 fun SwiftCubeRootRouter(
@@ -46,6 +50,9 @@ fun SwiftCubeRootRouter(
     cameraTimerViewModel: CameraTimerViewModel? = null,
     externalTimerViewModel: ExternalTimerViewModel? = null,
 ) {
+    val context = LocalContext.current
+    val activity = context.findActivity()
+
     when (val flow = uiState.flowState) {
         AppFlowState.Loading -> {
             Box(
@@ -74,12 +81,21 @@ fun SwiftCubeRootRouter(
         AppFlowState.AuthenticationEntry,
         AppFlowState.LoggedOut,
         -> {
+            LaunchedEffect(uiState.isAuthBackendConfigured) {
+                if (uiState.isAuthBackendConfigured) {
+                    viewModel.attemptSilentSignIn(activity)
+                }
+            }
             AuthEntryScreen(
                 isBackendConfigured = uiState.isAuthBackendConfigured,
                 backendNotice = uiState.authBackendNotice,
                 onSignIn = { viewModel.openSignIn(fromDashboard = false) },
                 onCreateAccount = { viewModel.openSignUp(fromDashboard = false) },
                 onContinueAsGuest = viewModel::continueAsGuest,
+                onGoogleSignIn = { host -> viewModel.submitGoogleSignIn(host) },
+                isLoading = uiState.isAuthLoading,
+                errorMessage = uiState.authError,
+                infoMessage = uiState.authInfo,
             )
         }
 
@@ -91,7 +107,7 @@ fun SwiftCubeRootRouter(
                 errorMessage = uiState.authError,
                 infoMessage = uiState.authInfo,
                 onSignIn = viewModel::submitSignIn,
-                onGoogleSignIn = viewModel::submitGoogleSignIn,
+                onGoogleSignIn = { viewModel.submitGoogleSignIn(activity) },
                 onForgotPassword = viewModel::openForgotPassword,
                 onNavigateToSignUp = { viewModel.openSignUp() },
                 onClearMessages = viewModel::clearAuthMessages,
@@ -108,7 +124,7 @@ fun SwiftCubeRootRouter(
                 errorMessage = uiState.authError,
                 infoMessage = uiState.authInfo,
                 onCreateAccount = viewModel::submitRegistration,
-                onGoogleSignIn = viewModel::submitGoogleSignIn,
+                onGoogleSignIn = { viewModel.submitGoogleSignIn(activity) },
                 onClearMessages = viewModel::clearAuthMessages,
                 onBack = viewModel::backFromAuthSubScreen,
             )
@@ -157,25 +173,36 @@ fun SwiftCubeRootRouter(
         AppFlowState.Guest,
         is AppFlowState.Authenticated,
         -> {
-            SwiftCubeAppShell(
-                uiState = uiState,
-                timerViewModel = timerViewModel,
-                themeViewModel = themeViewModel,
-                assistantViewModel = assistantViewModel,
-                playgroundViewModel = playgroundViewModel,
-                solverViewModel = solverViewModel,
-                methodBookViewModel = methodBookViewModel,
-                trainingViewModel = trainingViewModel,
-                cameraTimerViewModel = cameraTimerViewModel,
-                externalTimerViewModel = externalTimerViewModel,
-                onSelectThemeMode = viewModel::setThemeMode,
-                onSelectPreferredEvent = viewModel::setPreferredEvent,
-                onSelectPreferredMethod = viewModel::setPreferredMethod,
-                onReplayOnboarding = viewModel::openOnboardingReplay,
-                onOpenSignIn = { viewModel.openSignIn(fromDashboard = true) },
-                onOpenSignUp = { viewModel.openSignUp(fromDashboard = true) },
-                onSignOut = viewModel::signOut,
-            )
+            val scopeKey = (flow as? AppFlowState.Authenticated)?.profile?.uid ?: "guest"
+            key(scopeKey) {
+                SwiftCubeAppShell(
+                    uiState = uiState,
+                    timerViewModel = timerViewModel,
+                    themeViewModel = themeViewModel,
+                    assistantViewModel = assistantViewModel,
+                    playgroundViewModel = playgroundViewModel,
+                    solverViewModel = solverViewModel,
+                    methodBookViewModel = methodBookViewModel,
+                    trainingViewModel = trainingViewModel,
+                    cameraTimerViewModel = cameraTimerViewModel,
+                    externalTimerViewModel = externalTimerViewModel,
+                    onSelectThemeMode = viewModel::setThemeMode,
+                    onSelectPreferredEvent = viewModel::setPreferredEvent,
+                    onSelectPreferredMethod = viewModel::setPreferredMethod,
+                    onReplayOnboarding = viewModel::openOnboardingReplay,
+                    onOpenSignIn = { viewModel.openSignIn(fromDashboard = true) },
+                    onOpenSignUp = { viewModel.openSignUp(fromDashboard = true) },
+                    onSignOut = viewModel::signOut,
+                    onRefreshGuestSummary = viewModel::refreshGuestDataSummary,
+                    onSaveDisplayName = viewModel::updateDisplayName,
+                    onChangeUsername = viewModel::changeUsername,
+                    onToggleNotifications = viewModel::toggleNotifications,
+                    onSyncNow = { viewModel.syncCloudData(pullFromCloud = true) },
+                    onMigrateGuestData = { viewModel.syncCloudData(pullFromCloud = false) },
+                    onDeleteAccount = viewModel::deleteAccount,
+                    onClearAuthMessages = viewModel::clearAuthMessages,
+                )
+            }
         }
     }
 }
