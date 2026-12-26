@@ -1,5 +1,10 @@
 package com.example
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.example.assistant.OfflineSpeedcubingAssistantProvider
+import com.example.auth.UnconfiguredAuthRepository
+import com.example.core.DefaultAppContainer
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -40,6 +45,24 @@ class Phase7FirebaseTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+
+    @Test
+    fun appContainer_withoutFirebaseConfiguration_usesLocalOnlyServices() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        // Robolectric test resources intentionally do not include google-services.json values.
+        // This must remain a valid launch configuration for debug/testing builds.
+        val container = DefaultAppContainer(context)
+
+        assertTrue(container.authRepository is UnconfiguredAuthRepository)
+        assertNull(container.cloudRepository)
+        assertNull(container.connectivityObserver)
+        assertNull(container.guestDataMigrationManager)
+        assertTrue(container.assistantProvider is OfflineSpeedcubingAssistantProvider)
+        // Accessing local repositories must not require Firebase initialization.
+        assertTrue(container.preferencesRepository != null)
+        assertTrue(container.assistantHistoryRepository != null)
+    }
 
     @Test
     fun cloudUserProfile_createMap_matchesRulesAndOmitsIdAndNulls() {
