@@ -89,7 +89,7 @@ class AssistantViewModel(
                     if (error is CancellationException) throw error
                 }
                 .collect { remoteMessages ->
-                    if (remoteMessages.isNotEmpty()) {
+                    if (remoteMessages.isNotEmpty() && !_uiState.value.isResponding) {
                         _uiState.value = _uiState.value.copy(messages = remoteMessages)
                         historyRepository.saveMessages(remoteMessages)
                     }

@@ -65,7 +65,7 @@ class GuestDataMigrationManager(
             for (sess in localSessions) {
                 val key = localSessionKeyById[sess.id] ?: continue
                 val existingRemote = remoteSessionsByKey[key]
-                if (existingRemote != null && !CloudSyncKeys.shouldOverwrite(existingRemote.clientUpdatedAtMs, sess.createdAtMs)) {
+                if (existingRemote != null && existingRemote.name == sess.name && !CloudSyncKeys.shouldOverwrite(existingRemote.clientUpdatedAtMs, sess.createdAtMs)) {
                     skippedDuplicates++
                     continue
                 }
@@ -133,7 +133,12 @@ class GuestDataMigrationManager(
                         CloudSyncKeys.sessionKey(remoteSess.eventId, remoteSess.name, remoteSess.createdAtMs)
                     }
                     if (key !in sessionIdByCloudKey) {
-                        val created = solveRepository.createSession(remoteSess.name, remoteSess.eventId)
+                        val created = solveRepository.createSession(
+                            name = remoteSess.name,
+                            eventId = remoteSess.eventId,
+                            createdAtMs = if (remoteSess.createdAtMs > 0L) remoteSess.createdAtMs else nowMs,
+                            isDefault = false,
+                        )
                         sessionIdByCloudKey[key] = created.id
                         currentLocalSessions.add(created)
                         downloadedSessions++

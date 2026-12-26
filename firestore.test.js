@@ -270,7 +270,7 @@ test("User-scoped sessions, solves, snapshots, and assistant messages enforce is
     })
   );
 
-  // Assistant daily usage increment enforced to +1
+  // Assistant daily usage increment enforced to +1 and capped at maxDailyLimit (<= 30)
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).collection("assistant_usage").doc("2026-12-25").set({
       dateKey: "2026-12-25",
@@ -298,4 +298,110 @@ test("User-scoped sessions, solves, snapshots, and assistant messages enforce is
       updatedAt: pastTime(500),
     })
   );
+  // Cost protection: cannot inflate maxDailyLimit beyond 30
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("assistant_usage").doc("2026-12-26").set({
+      dateKey: "2026-12-26",
+      requestCount: 1,
+      maxDailyLimit: 500,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  // Cross-user assistant message & snapshot reads denied
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("assistant_messages").doc("msg_1").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("snapshots").doc("timer_settings").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("assistant_usage").doc("2026-12-25").get());
+});
+
+test("Username swap atomicity, collision rejection, soft-delete, and daily AI cap boundary", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore(DB_ID);
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore(DB_ID);
+  const ts = pastTime(5000);
+
+  // Alice creates profile with @Alice_1
+  const initBatch = aliceDb.batch();
+  initBatch.set(aliceDb.collection("usernames").doc("alice_1"), {
+    uid: ALICE_UID,
+    username: "Alice_1",
+    createdAt: ts,
+  });
+  initBatch.set(aliceDb.collection("users").doc(ALICE_UID), {
+    userId: ALICE_UID,
+    username: "Alice_1",
+    usernameLower: "alice_1",
+    displayName: "Alice",
+    email: "alice@example.com",
+    emailVerified: true,
+    provider: "GOOGLE",
+    createdAt: ts,
+    updatedAt: ts,
+  });
+  await assertSucceeds(initBatch.commit());
+
+  // Bob cannot claim @alice_1 (collision denied)
+  await assertFails(
+    bobDb.collection("usernames").doc("alice_1").set({
+      uid: BOB_UID,
+      username: "ALICE_1",
+      createdAt: ts,
+    })
+  );
+
+  // Alice atomically swaps @Alice_1 -> @Alice_2
+  const swapBatch = aliceDb.batch();
+  swapBatch.set(aliceDb.collection("usernames").doc("alice_2"), {
+    uid: ALICE_UID,
+    username: "Alice_2",
+    createdAt: pastTime(500),
+  });
+  swapBatch.delete(aliceDb.collection("usernames").doc("alice_1"));
+  swapBatch.update(aliceDb.collection("users").doc(ALICE_UID), {
+    username: "Alice_2",
+    usernameLower: "alice_2",
+    updatedAt: pastTime(500),
+  });
+  await assertSucceeds(swapBatch.commit());
+
+  // Old username @alice_1 is released; Bob can now claim it
+  await assertSucceeds(
+    bobDb.collection("usernames").doc("alice_1").set({
+      uid: BOB_UID,
+      username: "Alice_1",
+      createdAt: pastTime(200),
+    })
+  );
+
+  // Soft-delete tombstone on session succeeds
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("sessions").doc("sess_sd").set({
+      name: "Temp",
+      eventId: "333",
+      createdAtMs: 1700000000000,
+      defaultSession: false,
+      deleted: false,
+      clientUpdatedAtMs: 1700000000000,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("sessions").doc("sess_sd").update({
+      deleted: true,
+      clientUpdatedAtMs: 1700000002000,
+      updatedAt: pastTime(200),
+    })
+  );
+
+  // Daily AI cap boundary: maxDailyLimit=2 allows 1->2, blocks 2->3
+  const usageRef = aliceDb.collection("users").doc(ALICE_UID).collection("assistant_usage").doc("2026-12-27");
+  await assertSucceeds(usageRef.set({
+    dateKey: "2026-12-27",
+    requestCount: 1,
+    maxDailyLimit: 2,
+    createdAt: ts,
+    updatedAt: ts,
+  }));
+  await assertSucceeds(usageRef.update({ requestCount: 2, updatedAt: pastTime(300) }));
+  await assertFails(usageRef.update({ requestCount: 3, updatedAt: pastTime(100) }));
 });

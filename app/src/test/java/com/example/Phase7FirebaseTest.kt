@@ -242,12 +242,22 @@ class Phase7FirebaseTest {
                     onSendMessage = { _, _ -> },
                     onClearConversation = {},
                     onNavigate = {},
-                    onUpdateAssistantPrefs = { it },
+                    onUpdateAssistantPrefs = { prefs -> prefs },
                     onBack = {},
                 )
             }
         }
         composeRule.onNodeWithTag("assistant_quota_label").assertIsDisplayed()
         composeRule.onNodeWithTag("assistant_retry_online_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun cloudSyncKeys_sessionKeyPreservedWithOriginalCreatedAtMs() {
+        val originalCreatedAt = 1_700_000_123_456L
+        val remoteKey = CloudSyncKeys.sessionKey("333", "Evening Drill", originalCreatedAt)
+        val reSyncedSameTime = CloudSyncKeys.sessionKey("333", " evening drill ", originalCreatedAt)
+        val driftedTime = CloudSyncKeys.sessionKey("333", "Evening Drill", originalCreatedAt + 5000L)
+        assertEquals(remoteKey, reSyncedSameTime)
+        assertNotEquals("New createdAtMs would cause duplicate cloud sessions", remoteKey, driftedTime)
     }
 }

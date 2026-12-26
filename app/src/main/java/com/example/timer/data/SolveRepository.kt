@@ -36,13 +36,18 @@ class SolveRepository(
         return newEntity.copy(id = id)
     }
 
-    suspend fun createSession(name: String, eventId: String): SessionEntity {
+    suspend fun createSession(
+        name: String,
+        eventId: String,
+        createdAtMs: Long = System.currentTimeMillis(),
+        isDefault: Boolean = false,
+    ): SessionEntity {
         val trimmed = name.trim().ifEmpty { "${CubeEvent.fromId(eventId).shortLabel} Session" }
         val entity = SessionEntity(
             name = trimmed,
             eventId = eventId,
-            createdAtMs = System.currentTimeMillis(),
-            isDefault = false,
+            createdAtMs = createdAtMs,
+            isDefault = isDefault,
         )
         val id = dao.insertSession(entity)
         return entity.copy(id = id)

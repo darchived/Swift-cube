@@ -16,9 +16,9 @@ android {
     applicationId = "com.stardevs.swiftcube"
     minSdk = 24
     targetSdk = 37
-    val baseVersionCode = 11
-    val baseVersionName = "1.0-ap-0.7.0-testing"
-    val baseDisplayVersion = "V1-AP-0.7.0 Testing"
+    val baseVersionCode = 12
+    val baseVersionName = "1.0-ap-0.7.1-testing"
+    val baseDisplayVersion = "V1-AP-0.7.1 Testing"
     val ciVersionCode = System.getenv("CI_VERSION_CODE")?.toIntOrNull()?.takeIf { it in baseVersionCode..2_100_000_000 }
     val ciVersionName = System.getenv("CI_VERSION_NAME")?.takeIf { it.isNotBlank() }
     val ciDisplayVersion = System.getenv("CI_DISPLAY_VERSION")?.takeIf { it.isNotBlank() }?.replace("\"", "")

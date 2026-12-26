@@ -163,8 +163,8 @@ service cloud.firestore {
         ]) &&
         data.dateKey is string && data.dateKey == dateKey &&
         data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
-        data.requestCount is int && data.requestCount >= 0 && data.requestCount <= 1000 &&
-        data.maxDailyLimit is int && data.maxDailyLimit >= 1 && data.maxDailyLimit <= 500 &&
+        data.requestCount is int && data.requestCount >= 0 && data.requestCount <= 30 &&
+        data.maxDailyLimit is int && data.maxDailyLimit >= 1 && data.maxDailyLimit <= 30 &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
         isValidServerTimestamp(data.updatedAt);
     }
@@ -286,13 +286,15 @@ service cloud.firestore {
         allow create: if isOwner(userId) &&
           isValidId(dateKey) &&
           isValidAssistantUsage(incoming(), dateKey) &&
-          incoming().requestCount <= 1;
+          incoming().requestCount <= 1 &&
+          incoming().maxDailyLimit <= 30;
         allow update: if isOwner(userId) &&
           isValidId(dateKey) &&
           isValidAssistantUsage(incoming(), dateKey) &&
           incoming().createdAt == existing().createdAt &&
           incoming().dateKey == existing().dateKey &&
           incoming().maxDailyLimit == existing().maxDailyLimit &&
+          incoming().requestCount <= existing().maxDailyLimit &&
           incoming().requestCount == existing().requestCount + 1 &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'requestCount', 'updatedAt'
