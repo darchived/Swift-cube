@@ -26,4 +26,5 @@ debug.keystore.base64
 key.properties
 .android-preview/
 *-debug.log
-
+.build-outputs/
+public/build-outputs/*.apk
