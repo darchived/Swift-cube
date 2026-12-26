@@ -17,22 +17,27 @@ private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_S
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 
 /**
- * Configures Firebase App Check before any Compose UI, ViewModel, or Firebase call.
- * MUST be invoked from MainActivity.onCreate(savedInstanceState) with the launch intent,
- * NEVER from Application.onCreate().
+ * Configures App Check only when the Google Services plugin has supplied a valid default
+ * Firebase app. A local-only build must never fail startup merely because Firebase is absent.
  */
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {
-        if (FirebaseApp.getApps(context).isEmpty()) {
-            FirebaseApp.initializeApp(context)
-        }
+        val firebaseApp = FirebaseApp.getApps(context)
+            .firstOrNull { it.name == FirebaseApp.DEFAULT_APP_NAME }
+            ?: FirebaseApp.initializeApp(context)
+            ?: run {
+                Log.w(
+                    APP_CHECK_TAG,
+                    "No default Firebase configuration found; skipping App Check for local-only mode.",
+                )
+                return
+            }
 
         if (BuildConfig.DEBUG) {
             val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
             if (!debugToken.isNullOrEmpty()) {
-                val persistenceKey = FirebaseApp.getInstance().persistenceKey
                 val prefs = context.getSharedPreferences(
-                    "$DEBUG_STORE_PREFIX$persistenceKey",
+                    "$DEBUG_STORE_PREFIX${firebaseApp.persistenceKey}",
                     Context.MODE_PRIVATE,
                 )
                 // Synchronous commit() is required so the secret is persisted before provider init.
@@ -44,7 +49,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 Log.w(APP_CHECK_TAG, "No debug token found in Intent extra.")
             }
 
-            FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+            FirebaseAppCheck.getInstance(firebaseApp).installAppCheckProviderFactory(
                 DebugAppCheckProviderFactory.getInstance(),
             )
             Log.d(APP_CHECK_TAG, "DebugAppCheckProviderFactory installed.")
@@ -53,7 +58,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             if (resId != 0) {
                 val siteKey = context.getString(resId)
                 if (siteKey.isNotBlank()) {
-                    FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                    FirebaseAppCheck.getInstance(firebaseApp).installAppCheckProviderFactory(
                         RecaptchaAppCheckProviderFactory.getInstance(siteKey),
                     )
                     Log.d(APP_CHECK_TAG, "RecaptchaAppCheckProviderFactory installed.")
@@ -65,6 +70,8 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             }
         }
     } catch (e: Exception) {
-        Log.e(APP_CHECK_TAG, "Failed to initialize Firebase App Check", e)
+        // App Check is a cloud-security integration, not a prerequisite for local cubing.
+        // Log the error and keep the app available in local-only mode.
+        Log.e(APP_CHECK_TAG, "App Check unavailable; continuing without cloud services.", e)
     }
 }
