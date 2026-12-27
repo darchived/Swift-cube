@@ -1,5 +1,20 @@
 # Changelog — SWIFT CUBE
 
+## v1.0.4-beta (`versionCode = 17`, `versionName = "1.0.4-beta"`) — Front-Cam Auto Track, Community & Roles, Editable HUD/Bars
+
+### Added & Fixed
+- **Front-Camera Auto Track + External Webcam + Landscape Lock**: Defaulted to `AutoTrackCameraLens.FRONT` with horizontal mirror compensation, selectable `BACK` / `EXTERNAL` USB webcam, `SCREEN_ORIENTATION_SENSOR_LANDSCAPE` lock, `35–45 cm` guidance, distraction-free `RUNNING` mode, and clean Result HUD. Fixed `.clickable` semantics merging on non-`RUNNING` phases (`CameraTimerScreen.kt`) and added a synchronous `saveInFlight` guard (`CameraTimerViewModel.kt`) preventing duplicate auto-save / manual-save races.
+- **Community, Profile Flex & Display Roles**: Removed `ROUTE_LEARN` / `ROUTE_METHOD_BOOK` from active UI, navigation, Home, Settings, onboarding, guided tour (`Dashboard / Timer / Play / Community / Settings`), and assistant actions (14 modules total). Added Community, Profile & Roles (`DisplayRole` chips + custom tag, live Room PBs), Leaderboards, and Feed with Firestore sync + local DataStore fallback and zero fake cubers/posts.
+- **Editable HUD & Bars Engine**: Wired `HudBarShape` (`TILE`, `ROUNDED`, `BUBBLE`), `HudBarFillStyle` (`TRANSPARENT`, `GLASS`, `FILLED`), `hudFillOpacity`, and `secondaryColorHex` into `Theme.kt`, `HairlinePanel`, `NavigationRail`/`NavigationBar`, 11 presets, and `ThemeEditorScreen`.
+- **Verification & Artifacts**: Stabilized `PersonalizationV102Test` teardown (`cancelAndJoin` + main executor drain) and updated `Phase9FullAuditTest` tour titles; **164/164 tests passed**. Staged V2 debug-signed `SWIFT-CUBE-v1.0.4-beta-debug.apk`, `SWIFT-CUBE-v1.0.4-beta-diagnostic.apk`, and `SHA256SUMS.txt` under `public/build-outputs/`.
+
+## v1.0.3 (`versionCode = 16`, `versionName = "1.0.3"`) — Auto Track Landscape HUD, CI Stabilization & Staged APKs
+
+### Fixed & Changed
+- **MP4-Matched Landscape Auto Track HUD (`CameraTimerScreen`)**: Rebuilt `LandscapeAutoTrackHud` with a light vignette scrim (`0.14f`–`0.18f`), transparent gradient top strip with red status pill and white scramble, unobstructed floating 3D cube on left, `OK / +2 / DNF / HIDE` pills above huge white `tnum` timer digits (`72sp–128sp`), and a compact floating bottom control dock (`LandscapeHudBottomDock`) keeping phase actions off the central timer area.
+- **Gradle Configuration Cache & CI Benchmark Fix (`app/build.gradle.kts`, `Cube3DRenderBenchmark`, `SwiftCubePhase6Test`)**: Removed `doFirst` script-object capture on `processDebugGoogleServices` (using `MissingGoogleServicesStrategy.ERROR` + disabled `processDiagnosticGoogleServices`) and ordered the zero-allocation 3D benchmark pass before legacy allocations with 5-run noise filtering so CI & local tests run reliably (`24 suites, 158 tests, 0 fail, 0 err, 0 skip`, `7.35x` overall speedup).
+- **Version & Artifact Staging**: Bumped `versionCode = 16`, `versionName = "1.0.3"`, `displayVersion = "v1.0.3"` across Gradle, `AppVersion`, `metadata.json`, tests, and `.github/workflows/android.yml`; staged verified V2 debug-signed `SWIFT-CUBE-v1.0.3-debug.apk`, `SWIFT-CUBE-v1.0.3-diagnostic.apk`, and `SHA256SUMS.txt` under `public/build-outputs/`.
+
 ## v1.0.2 (`versionCode = 15`, `versionName = "1.0.2"`) — Phase 10 Complete Recovery, Auth Repair, Auto Track Rebuild & Learn Book Replacement
 
 ### Fixed, Replaced & Added (Phase 10)

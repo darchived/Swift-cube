@@ -121,26 +121,26 @@ class SwiftCubeFoundationTest {
         assertEquals("com.stardevs.swiftcube", AppVersion.applicationId)
 
         val expectedVersionCode = System.getenv("CI_VERSION_CODE")?.toIntOrNull()
-            ?.takeIf { it in 15..2_100_000_000 } ?: 15
+            ?.takeIf { it in 17..2_100_000_000 } ?: 17
         val expectedVersionName = System.getenv("CI_VERSION_NAME")?.takeIf { it.isNotBlank() }
-            ?: "1.0.2"
+            ?: "1.0.4-beta"
         val expectedDisplayVersion = System.getenv("CI_DISPLAY_VERSION")?.takeIf { it.isNotBlank() }
-            ?.replace("\"", "") ?: "v1.0.2"
+            ?.replace("\"", "") ?: "v1.0.4-beta"
 
         assertEquals(expectedVersionCode, AppVersion.versionCode)
         assertEquals(expectedVersionName, AppVersion.versionName)
         assertEquals(expectedDisplayVersion, AppVersion.displayVersion)
-        assertTrue(AppVersion.versionCode >= 15)
-        assertTrue(AppVersion.versionName.startsWith("1.0.2"))
+        assertTrue(AppVersion.versionCode >= 17)
+        assertTrue(AppVersion.versionName.startsWith("1.0.4-beta"))
         assertFalse(AppVersion.versionName.contains("0.9") || AppVersion.versionName.contains("0.10"))
-        assertTrue(AppVersion.displayVersion.startsWith("v1.0.2"))
+        assertTrue(AppVersion.displayVersion.startsWith("v1.0.4-beta"))
     }
 
     @Test
     fun platformModules_containsAll15UniqueDestinations() {
         val ids = PlatformModules.all.map { it.id }
-        assertEquals(15, ids.size)
-        assertEquals(15, ids.distinct().size)
+        assertEquals(14, ids.size)
+        assertEquals(14, ids.distinct().size)
 
         val expectedIds = setOf(
             "home",
@@ -148,7 +148,6 @@ class SwiftCubeFoundationTest {
             "scramble_generator",
             "playground_3d",
             "solver",
-            "method_book",
             "training",
             "statistics",
             "profile",
@@ -167,8 +166,9 @@ class SwiftCubeFoundationTest {
         assertTrue(PlatformModules.findById("settings")!!.isImplemented)
         assertTrue(PlatformModules.findById("playground_3d")!!.isImplemented)
         assertTrue(PlatformModules.findById("solver")!!.isImplemented)
-        assertTrue(PlatformModules.findById("method_book")!!.isImplemented)
         assertTrue(PlatformModules.findById("training")!!.isImplemented)
+        assertTrue(PlatformModules.findById("community")!!.isImplemented)
+        assertTrue(PlatformModules.findById("profile")!!.isImplemented)
     }
 
     @Test
@@ -260,7 +260,7 @@ class SwiftCubeFoundationTest {
         composeTestRule.onNodeWithTag("onboarding_section_title_play").assertIsDisplayed()
         composeTestRule.onNodeWithTag("onboarding_continue_button").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("onboarding_section_title_learn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("onboarding_section_title_community").assertIsDisplayed()
         composeTestRule.onNodeWithTag("onboarding_continue_button").performClick()
         composeTestRule.waitForIdle()
 
@@ -310,10 +310,9 @@ class SwiftCubeFoundationTest {
         composeTestRule.onNodeWithText("3D Playground").assertIsDisplayed()
         composeTestRule.onNodeWithText("Solver").assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("nav_item_learn").performClick()
+        composeTestRule.onNodeWithTag("nav_item_community").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Method Book").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Training").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Community ready").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("nav_item_settings").performClick()
         composeTestRule.waitForIdle()

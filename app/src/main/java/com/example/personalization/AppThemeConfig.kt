@@ -37,7 +37,7 @@ object PersonalizationSlotRegistry {
         ModulePersonalizationSlot("cube_3d", "3D Cube & Playground", "Active", true),
         ModulePersonalizationSlot("auto_track", "Auto Track Camera", "Active", true),
         ModulePersonalizationSlot("solver", "Cube Solver", "Active", true),
-        ModulePersonalizationSlot("learning", "Learning & Method Book", "Active", true),
+        ModulePersonalizationSlot("community", "Community & Roles", "Active", true),
     )
 }
 
@@ -74,6 +74,9 @@ data class AppThemeConfig(
     val borderWidthDp: Float = 1f,
     val cornerRadiusDp: Float = 8f,
     val panelAlpha: Float = 1f,
+    val hudBarShape: HudBarShape = HudBarShape.BUBBLE,
+    val hudBarFillStyle: HudBarFillStyle = HudBarFillStyle.GLASS,
+    val hudFillOpacity: Float = 0.48f, // 0f..1f
     val density: TimerDensity = TimerDensity.STANDARD,
 
     // Interactive controls & accents
@@ -81,6 +84,7 @@ data class AppThemeConfig(
     val customAccentHex: Long = 0xFFF5F5F5L,
     val primaryColorHex: Long = 0xFFF5F5F5L,
     val onPrimaryColorHex: Long = 0xFF0A0A0AL,
+    val secondaryColorHex: Long = 0xFF38BDF8L,
     val iconColorHex: Long = 0xFFE5E5E5L,
     val selectedIndicatorHex: Long = 0xFFF5F5F5L,
     val unselectedContentHex: Long = 0xFF9E9E9EL,
@@ -103,7 +107,7 @@ data class AppThemeConfig(
     val arRenderingStyle: AutoTrackCubeStyle = AutoTrackCubeStyle.STANDARD,
     val arLightingIntensity: Float = 0.65f, // 0f..1f
     val arShadowIntensity: Float = 0.7f, // 0f..1f
-    val arEnvironmentMode: AutoTrackEnvironmentMode = AutoTrackEnvironmentMode.CAMERA_LIVE,
+    val arEnvironmentMode: AutoTrackEnvironmentMode = AutoTrackEnvironmentMode.WALLPAPER_BACKDROP,
     val arShowOptionalOverlays: Boolean = true,
 
     // Timer & 2D preview appearance — presentation only, never changes timing calculations
@@ -166,11 +170,15 @@ data class AppThemeConfig(
         put("borderWidthDp", borderWidthDp.toDouble())
         put("cornerRadiusDp", cornerRadiusDp.toDouble())
         put("panelAlpha", panelAlpha.toDouble())
+        put("hudBarShape", hudBarShape.storageKey)
+        put("hudBarFillStyle", hudBarFillStyle.storageKey)
+        put("hudFillOpacity", hudFillOpacity.toDouble())
         put("density", density.storageKey)
         put("accentPreset", accentPreset.storageKey)
         put("customAccentHex", customAccentHex)
         put("primaryColorHex", primaryColorHex)
         put("onPrimaryColorHex", onPrimaryColorHex)
+        put("secondaryColorHex", secondaryColorHex)
         put("iconColorHex", iconColorHex)
         put("selectedIndicatorHex", selectedIndicatorHex)
         put("unselectedContentHex", unselectedContentHex)
@@ -230,11 +238,15 @@ data class AppThemeConfig(
             borderWidthDp = optFiniteFloat(obj, "borderWidthDp", 1.0).coerceIn(0f, 2.5f),
             cornerRadiusDp = optFiniteFloat(obj, "cornerRadiusDp", 8.0).coerceIn(0f, 20f),
             panelAlpha = optFiniteFloat(obj, "panelAlpha", 1.0).coerceIn(0.4f, 1f),
+            hudBarShape = HudBarShape.fromKey(obj.optString("hudBarShape")),
+            hudBarFillStyle = HudBarFillStyle.fromKey(obj.optString("hudBarFillStyle")),
+            hudFillOpacity = optFiniteFloat(obj, "hudFillOpacity", 0.48).coerceIn(0f, 1f),
             density = TimerDensity.fromKey(obj.optString("density")),
             accentPreset = AccentColorPreset.fromKey(obj.optString("accentPreset", "")),
             customAccentHex = obj.optLong("customAccentHex", 0xFFF5F5F5L) or 0xFF000000L,
             primaryColorHex = obj.optLong("primaryColorHex", 0xFFF5F5F5L),
             onPrimaryColorHex = obj.optLong("onPrimaryColorHex", 0xFF0A0A0AL),
+            secondaryColorHex = obj.optLong("secondaryColorHex", 0xFF38BDF8L) or 0xFF000000L,
             iconColorHex = obj.optLong("iconColorHex", 0xFFE5E5E5L),
             selectedIndicatorHex = obj.optLong("selectedIndicatorHex", 0xFFF5F5F5L),
             unselectedContentHex = obj.optLong("unselectedContentHex", 0xFF9E9E9EL),

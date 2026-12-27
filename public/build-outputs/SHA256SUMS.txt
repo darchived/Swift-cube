@@ -1,0 +1,2 @@
+f3a1f6797da208ac50c7502ecf3e893445023f009a7dc824a2b99c4e29f36a89  public/build-outputs/SWIFT-CUBE-v1.0.4-beta-debug.apk
+c12739521aba4d41c5aad5e8c1d23450037e8ce304824ccaaa4e9fc5c121444b  public/build-outputs/SWIFT-CUBE-v1.0.4-beta-diagnostic.apk

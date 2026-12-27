@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -699,3 +700,233 @@ fun PersonalizationTimerSection(
         }
     }
 }
+
+/**
+ * Editable HUD & Bars Studio for Tiles/Rounded/Bubbles, Transparent/Glass/Filled fills,
+ * opacity, and independent Main / Secondary / Navigation Bar color styling.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PersonalizationHudBarsSection(
+    cfg: AppThemeConfig,
+    onUpdatePreview: ((AppThemeConfig) -> AppThemeConfig) -> Unit,
+) {
+    var secondaryHexInput by remember(cfg.secondaryColorHex) {
+        mutableStateOf(PersonalizationColorMath.formatHexRgb(cfg.secondaryColorHex))
+    }
+    val parsedSecondary = remember(secondaryHexInput) {
+        PersonalizationColorMath.parseHexColorOrNull(secondaryHexInput)
+    }
+    val vibrantSecondarySwatches = listOf(
+        0xFF38BDF8L to "Sky",
+        0xFFFF2EC4L to "Magenta",
+        0xFF00E5FFL to "Cyan",
+        0xFF34D399L to "Mint",
+        0xFFFFB703L to "Gold",
+        0xFFA855F7L to "Violet",
+        0xFFFF6B35L to "Coral",
+        0xFFFFFFFFL to "White",
+    )
+
+    val previewShape = when (cfg.hudBarShape) {
+        HudBarShape.TILE -> RoundedCornerShape(4.dp)
+        HudBarShape.ROUNDED -> RoundedCornerShape(14.dp)
+        HudBarShape.BUBBLE -> CircleShape
+    }
+    val previewFill = when (cfg.hudBarFillStyle) {
+        HudBarFillStyle.TRANSPARENT -> Color.Transparent
+        HudBarFillStyle.GLASS -> Color(cfg.navBarColorHex.toInt()).copy(alpha = cfg.hudFillOpacity.coerceIn(0.14f, 0.94f))
+        HudBarFillStyle.FILLED -> Color(cfg.navBarColorHex.toInt())
+    }
+    val primaryPreview = Color(cfg.primaryColorHex.toInt())
+    val secondaryPreview = Color(cfg.secondaryColorHex.toInt())
+
+    Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md)) {
+        SectionHeader(title = "HUD & Bars Studio", trailing = "Live preview")
+        HairlinePanel {
+            Column(
+                modifier = Modifier.padding(SwiftCubeSpacing.Base),
+                verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
+            ) {
+                // Live preview bar
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(previewShape)
+                        .background(previewFill)
+                        .border(1.5.dp, secondaryPreview.copy(alpha = 0.72f), previewShape)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .testTag("hud_bars_live_preview"),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(previewShape)
+                                .background(primaryPreview)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = "MAIN",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(PersonalizationColorMath.computeOnAccentArgb(cfg.primaryColorHex).toInt()),
+                            )
+                        }
+                        Text(
+                            text = "${cfg.hudBarShape.label} · ${cfg.hudBarFillStyle.label}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(previewShape)
+                                .background(secondaryPreview.copy(alpha = 0.22f))
+                                .border(1.dp, secondaryPreview, previewShape)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = "2ND",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = secondaryPreview,
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("Bar & HUD shape", style = MaterialTheme.typography.titleSmall)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                    verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                ) {
+                    HudBarShape.entries.forEach { shape ->
+                        ThemeOptionChip(
+                            label = shape.label,
+                            selected = cfg.hudBarShape == shape,
+                            onClick = {
+                                onUpdatePreview {
+                                    it.copy(
+                                        useDefaultPalette = false,
+                                        hudBarShape = shape,
+                                        cornerRadiusDp = if (shape == HudBarShape.BUBBLE) 16f else shape.cornerRadiusDp,
+                                    )
+                                }
+                            },
+                            testTag = "hud_bar_shape_${shape.storageKey}",
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("Bar & HUD fill style", style = MaterialTheme.typography.titleSmall)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                    verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                ) {
+                    HudBarFillStyle.entries.forEach { style ->
+                        ThemeOptionChip(
+                            label = style.label,
+                            selected = cfg.hudBarFillStyle == style,
+                            onClick = {
+                                onUpdatePreview {
+                                    it.copy(useDefaultPalette = false, hudBarFillStyle = style)
+                                }
+                            },
+                            testTag = "hud_bar_fill_${style.storageKey}",
+                        )
+                    }
+                }
+
+                if (cfg.hudBarFillStyle == HudBarFillStyle.GLASS || cfg.hudBarFillStyle == HudBarFillStyle.FILLED) {
+                    ThemeSliderRow(
+                        label = "Bar / HUD fill opacity",
+                        value = cfg.hudFillOpacity,
+                        valueRange = 0.15f..1.0f,
+                        formattedValue = "${(cfg.hudFillOpacity * 100f).roundToInt()}%",
+                        onValueChange = { alpha ->
+                            onUpdatePreview { it.copy(useDefaultPalette = false, hudFillOpacity = alpha) }
+                        },
+                        testTag = "hud_fill_opacity_slider",
+                    )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("Secondary accent color", style = MaterialTheme.typography.titleSmall)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    vibrantSecondarySwatches.forEach { (hex, label) ->
+                        val selected = (cfg.secondaryColorHex and 0x00FFFFFFL) == (hex and 0x00FFFFFFL)
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    secondaryHexInput = PersonalizationColorMath.formatHexRgb(hex)
+                                    onUpdatePreview { it.copy(useDefaultPalette = false, secondaryColorHex = hex) }
+                                }
+                                .testTag("secondary_color_swatch_${label.lowercase(Locale.ROOT)}"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(hex.toInt()))
+                                    .border(
+                                        width = if (selected) 2.5.dp else 1.dp,
+                                        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
+                                        shape = CircleShape,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Check,
+                                        contentDescription = "Selected $label",
+                                        tint = Color(PersonalizationColorMath.computeOnAccentArgb(hex).toInt()),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = secondaryHexInput,
+                        onValueChange = { raw -> secondaryHexInput = raw.take(7) },
+                        label = { Text("Secondary hex") },
+                        placeholder = { Text("#38BDF8") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("secondary_color_hex_input"),
+                    )
+                    Button(
+                        onClick = {
+                            parsedSecondary?.let { hex ->
+                                onUpdatePreview { it.copy(useDefaultPalette = false, secondaryColorHex = hex) }
+                            }
+                        },
+                        enabled = parsedSecondary != null,
+                        modifier = Modifier
+                            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                            .testTag("secondary_color_hex_apply"),
+                    ) {
+                        Text("Apply")
+                    }
+                }
+            }
+        }
+    }
+}
+

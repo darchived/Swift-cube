@@ -14,7 +14,7 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
 
     val suggestedTopics: List<String> = listOf(
         "Training plan & weak areas",
-        "Coach me on Method Book",
+        "Community & Profile Roles",
         "Cross & F2L efficiency tips",
         "Explain solver steps",
         "Why is my cube invalid?",
@@ -133,7 +133,7 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
                         "• Cloud & AI: Firebase Authentication (Google Sign-In), Cloud Firestore sync, and Firebase AI Logic Gemini assistant with automatic offline fallback.",
                     actions = listOf(
                         AssistantAction("Open Training Lab", PlatformModules.ROUTE_TRAINING),
-                        AssistantAction("Open Method Book", PlatformModules.ROUTE_METHOD_BOOK),
+                        AssistantAction("Open Community", PlatformModules.ROUTE_COMMUNITY),
                         AssistantAction("Open 3D Playground", PlatformModules.ROUTE_PLAYGROUND),
                     ),
                 )
@@ -407,8 +407,8 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
         } else {
             ctx.methodBookChallengeObjective ?: "the active variant"
         }
-        val returnRoute = if (isTrainingChallenge) PlatformModules.ROUTE_TRAINING else PlatformModules.ROUTE_METHOD_BOOK
-        val returnLabel = if (isTrainingChallenge) "Return to Training Lab" else "Return to Challenge"
+        val returnRoute = PlatformModules.ROUTE_TRAINING
+        val returnLabel = if (isTrainingChallenge) "Return to Training Lab" else "Return to Training Lab"
         return AssistantReply(
             text = "Independent Challenge Coaching (Zero Spoiler Policy):\n" +
                 "I will NOT reveal the exact move sequence for $challengeName ($detailLabel), because mastery comes from spotting the pattern yourself.\n\n" +
@@ -467,7 +467,7 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
         return AssistantReply(
             text = "$conceptBlock\n\n$progressSummary$reviewLine",
             actions = listOf(
-                AssistantAction("Open Method Book", PlatformModules.ROUTE_METHOD_BOOK),
+                AssistantAction("Open Training Lab", PlatformModules.ROUTE_TRAINING),
                 AssistantAction("Open 3D Playground", PlatformModules.ROUTE_PLAYGROUND),
             ),
         )
@@ -506,7 +506,7 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
             text = "$summaryLine$weakLine\n\n$tipBlock",
             actions = listOf(
                 AssistantAction("Open Training Lab", PlatformModules.ROUTE_TRAINING),
-                AssistantAction("Open Method Book", PlatformModules.ROUTE_METHOD_BOOK),
+                AssistantAction("Open Community", PlatformModules.ROUTE_COMMUNITY),
             ),
         )
     }

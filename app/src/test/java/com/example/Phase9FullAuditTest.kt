@@ -178,7 +178,7 @@ class Phase9FullAuditTest {
 
     @Test
     fun unifiedTour_hasExactlyFiveSectionsWithZeroStaleClaims() {
-        val expectedTitles = listOf("Dashboard", "Timer", "Play", "Learn", "Settings")
+        val expectedTitles = listOf("Dashboard", "Timer", "Play", "Community", "Settings")
         assertEquals(expectedTitles, SwiftTourSections.all.map { it.title })
         assertEquals(expectedTitles, HomeTourCatalog.steps.map { it.title })
 

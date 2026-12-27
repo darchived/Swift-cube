@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import com.example.model.ThemeMode
 import com.example.personalization.AccentColorPreset
 import com.example.personalization.AppThemeConfig
+import com.example.personalization.PersonalizationColorMath
 import com.example.timer.ui.resolveFontWeight
 import com.example.timer.ui.resolveTimerFont
 
@@ -93,6 +94,8 @@ private fun buildCustomColorScheme(cfg: AppThemeConfig): ColorScheme {
     val onPrimary = if (cfg.accentPreset != AccentColorPreset.SWIFT_WHITE) Color(onAccentArgb.toInt()) else Color(cfg.onPrimaryColorHex.toInt())
     val text = Color(cfg.textColorHex.toInt())
     val secondaryText = Color(cfg.secondaryTextColorHex.toInt())
+    val secondaryAccent = Color(cfg.secondaryColorHex.toInt())
+    val onSecondaryAccent = Color(PersonalizationColorMath.computeOnAccentArgb(cfg.secondaryColorHex).toInt())
     val border = Color(cfg.borderColorHex.toInt())
 
     return if (isDarkBg) {
@@ -101,8 +104,8 @@ private fun buildCustomColorScheme(cfg: AppThemeConfig): ColorScheme {
             onPrimary = onPrimary,
             primaryContainer = surface,
             onPrimaryContainer = text,
-            secondary = secondaryText,
-            onSecondary = onPrimary,
+            secondary = secondaryAccent,
+            onSecondary = onSecondaryAccent,
             secondaryContainer = surface,
             onSecondaryContainer = text,
             tertiary = primary,
@@ -129,8 +132,8 @@ private fun buildCustomColorScheme(cfg: AppThemeConfig): ColorScheme {
             onPrimary = onPrimary,
             primaryContainer = surface,
             onPrimaryContainer = text,
-            secondary = secondaryText,
-            onSecondary = onPrimary,
+            secondary = secondaryAccent,
+            onSecondary = onSecondaryAccent,
             secondaryContainer = surface,
             onSecondaryContainer = text,
             tertiary = primary,
@@ -225,6 +228,8 @@ fun SwiftCubeTheme(
         else -> SwiftCubeLightColorScheme
     }
 
+    val secondaryAccent = Color(appThemeConfig.secondaryColorHex.toInt())
+    val onSecondaryAccent = Color(PersonalizationColorMath.computeOnAccentArgb(appThemeConfig.secondaryColorHex).toInt())
     val colorScheme = if (appThemeConfig.accentPreset != AccentColorPreset.SWIFT_WHITE) {
         val (accentArgb, onAccentArgb) = appThemeConfig.resolveAccentPair(darkTheme)
         val accent = Color(accentArgb.toInt())
@@ -232,8 +237,15 @@ fun SwiftCubeTheme(
         baseScheme.copy(
             primary = accent,
             onPrimary = onAccent,
-            tertiary = accent,
-            onTertiary = onAccent,
+            secondary = secondaryAccent,
+            onSecondary = onSecondaryAccent,
+            tertiary = secondaryAccent,
+            onTertiary = onSecondaryAccent,
+        )
+    } else if (!appThemeConfig.useDefaultPalette) {
+        baseScheme.copy(
+            secondary = secondaryAccent,
+            onSecondary = onSecondaryAccent,
         )
     } else {
         baseScheme

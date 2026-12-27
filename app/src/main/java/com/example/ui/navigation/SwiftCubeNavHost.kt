@@ -15,12 +15,12 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timer
@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -77,6 +78,7 @@ import com.example.methodbook.MethodBookUiState
 import com.example.methodbook.MethodBookViewModel
 import com.example.model.PlatformModules
 import com.example.model.ThemeMode
+import com.example.personalization.HudBarFillStyle
 import com.example.personalization.ThemeEditorScreen
 import com.example.personalization.ThemeUiState
 import com.example.personalization.ThemeViewModel
@@ -85,6 +87,8 @@ import com.example.playground.CubeAppearanceScreen
 import com.example.playground.PlaygroundScreen
 import com.example.playground.PlaygroundUiState
 import com.example.playground.PlaygroundViewModel
+import com.example.social.CommunityProfileViewModel
+import com.example.social.CommunityScreen
 import com.example.solver.SolverScreen
 import com.example.solver.SolverUiState
 import com.example.solver.SolverViewModel
@@ -105,7 +109,6 @@ import com.example.ui.AppUiState
 import com.example.ui.auth.AccountManagementScreen
 import com.example.ui.components.SwiftCubeBrandMark
 import com.example.ui.screens.HomeScreen
-import com.example.ui.screens.LearnHubScreen
 import com.example.ui.screens.ModuleStatusScreen
 import com.example.ui.screens.PlayHubScreen
 import com.example.ui.screens.RoadmapScreen
@@ -144,11 +147,11 @@ private val topLevelItems = listOf(
         testTag = "nav_item_play",
     ),
     TopLevelItem(
-        route = PlatformModules.ROUTE_LEARN,
-        labelRes = R.string.nav_learn,
-        icon = Icons.AutoMirrored.Outlined.MenuBook,
-        selectedIcon = Icons.AutoMirrored.Filled.MenuBook,
-        testTag = "nav_item_learn",
+        route = PlatformModules.ROUTE_COMMUNITY,
+        labelRes = R.string.nav_community,
+        icon = Icons.Outlined.Group,
+        selectedIcon = Icons.Filled.Group,
+        testTag = "nav_item_community",
     ),
     TopLevelItem(
         route = PlatformModules.ROUTE_SETTINGS,
@@ -194,6 +197,7 @@ fun SwiftCubeAppShell(
     trainingViewModel: TrainingViewModel? = null,
     cameraTimerViewModel: CameraTimerViewModel? = null,
     externalTimerViewModel: ExternalTimerViewModel? = null,
+    communityViewModel: CommunityProfileViewModel? = null,
     navController: NavHostController = rememberNavController(),
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -222,7 +226,6 @@ fun SwiftCubeAppShell(
         currentRoute == PlatformModules.ROUTE_PLAYGROUND ||
         currentRoute == PlatformModules.ROUTE_PLAYGROUND_APPEARANCE ||
         currentRoute == PlatformModules.ROUTE_SOLVER ||
-        currentRoute == PlatformModules.ROUTE_METHOD_BOOK ||
         currentRoute == PlatformModules.ROUTE_TRAINING ||
         currentRoute == PlatformModules.ROUTE_ACCOUNT
 
@@ -250,8 +253,17 @@ fun SwiftCubeAppShell(
                     .windowInsetsPadding(WindowInsets.safeDrawing),
             ) {
                 if (!hideChrome) {
+                    val activeCfg = themeUiState?.effectiveConfig
+                    val navContainerColor = when (activeCfg?.hudBarFillStyle) {
+                        HudBarFillStyle.TRANSPARENT -> Color.Transparent
+                        HudBarFillStyle.GLASS -> MaterialTheme.colorScheme.surface.copy(
+                            alpha = activeCfg.hudFillOpacity.coerceIn(0.18f, 0.92f),
+                        )
+                        HudBarFillStyle.FILLED -> Color(activeCfg.navBarColorHex.toInt())
+                        null -> MaterialTheme.colorScheme.surface
+                    }
                     NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface,
+                        containerColor = navContainerColor,
                         header = {
                             SwiftCubeBrandMark(
                                 contentDescription = stringResource(R.string.cd_brand_mark),
@@ -286,7 +298,14 @@ fun SwiftCubeAppShell(
                         }
                         Spacer(modifier = Modifier.weight(1f))
                     }
-                    VerticalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                    VerticalDivider(
+                        thickness = 1.dp,
+                        color = if (activeCfg != null && !activeCfg.useDefaultPalette) {
+                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        },
+                    )
                 }
                 SwiftCubeNavHost(
                     navController = navController,
@@ -309,6 +328,7 @@ fun SwiftCubeAppShell(
                     cameraTimerViewModel = cameraTimerViewModel,
                     externalTimerUiState = externalTimerUiState,
                     externalTimerViewModel = externalTimerViewModel,
+                    communityViewModel = communityViewModel,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectPreferredEvent = onSelectPreferredEvent,
                     onSelectPreferredMethod = onSelectPreferredMethod,
@@ -344,17 +364,30 @@ fun SwiftCubeAppShell(
                 contentWindowInsets = WindowInsets.statusBars,
                 bottomBar = {
                     if (!hideChrome) {
+                        val activeCfg = themeUiState?.effectiveConfig
+                        val navContainerColor = when (activeCfg?.hudBarFillStyle) {
+                            HudBarFillStyle.TRANSPARENT -> Color.Transparent
+                            HudBarFillStyle.GLASS -> MaterialTheme.colorScheme.surface.copy(
+                                alpha = activeCfg.hudFillOpacity.coerceIn(0.18f, 0.92f),
+                            )
+                            HudBarFillStyle.FILLED -> Color(activeCfg.navBarColorHex.toInt())
+                            null -> MaterialTheme.colorScheme.surface
+                        }
                         Column(
                             modifier = Modifier
-                                .background(MaterialTheme.colorScheme.surface)
+                                .background(navContainerColor)
                                 .windowInsetsPadding(WindowInsets.navigationBars),
                         ) {
                             HorizontalDivider(
                                 thickness = 1.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant,
+                                color = if (activeCfg != null && !activeCfg.useDefaultPalette) {
+                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                },
                             )
                             NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surface,
+                                containerColor = Color.Transparent,
                                 tonalElevation = 0.dp,
                                 windowInsets = WindowInsets(0, 0, 0, 0),
                             ) {
@@ -411,6 +444,7 @@ fun SwiftCubeAppShell(
                     cameraTimerViewModel = cameraTimerViewModel,
                     externalTimerUiState = externalTimerUiState,
                     externalTimerViewModel = externalTimerViewModel,
+                    communityViewModel = communityViewModel,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectPreferredEvent = onSelectPreferredEvent,
                     onSelectPreferredMethod = onSelectPreferredMethod,
@@ -468,6 +502,7 @@ private fun SwiftCubeNavHost(
     cameraTimerViewModel: CameraTimerViewModel?,
     externalTimerUiState: ExternalTimerUiState?,
     externalTimerViewModel: ExternalTimerViewModel?,
+    communityViewModel: CommunityProfileViewModel?,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectPreferredEvent: (String) -> Unit,
     onSelectPreferredMethod: (String) -> Unit,
@@ -637,6 +672,9 @@ private fun SwiftCubeNavHost(
                     appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
                     personalization = themeUiState?.effectiveConfig ?: com.example.personalization.AppThemeConfig(),
                     timerSettings = timerUiState?.settings ?: com.example.timer.model.TimerBehaviorSettings(),
+                    onSelectCameraLens = { lens ->
+                        timerViewModel?.updateSettings { it.copy(arCameraLens = lens) }
+                    },
                     onOpenSettings = { navController.navigate(PlatformModules.ROUTE_AUTO_TRACK_SETTINGS) },
                     onBack = { navController.popBackStack() },
                 )
@@ -835,27 +873,6 @@ private fun SwiftCubeNavHost(
                 )
             }
         }
-        composable(PlatformModules.ROUTE_METHOD_BOOK) {
-            if (methodBookViewModel != null && methodBookUiState != null) {
-                MethodBookScreen(
-                    uiState = methodBookUiState,
-                    viewModel = methodBookViewModel,
-                    appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
-                    onSendStateToPlayground = { cubeState ->
-                        playgroundViewModel?.restoreCubeStateFromJson(cubeState.serialize())
-                        navController.navigate(PlatformModules.ROUTE_PLAYGROUND)
-                    },
-                    onOpenAssistant = { navController.navigate(PlatformModules.ROUTE_ASSISTANT) },
-                    onBack = { navController.popBackStack() },
-                )
-            } else {
-                val methodModule = PlatformModules.findById("method_book") ?: PlatformModules.all.first()
-                ModuleStatusScreen(
-                    module = methodModule,
-                    onBack = { navController.popBackStack() },
-                )
-            }
-        }
         composable(PlatformModules.ROUTE_TRAINING) {
             if (trainingViewModel != null && trainingUiState != null) {
                 TrainingScreen(
@@ -863,7 +880,6 @@ private fun SwiftCubeNavHost(
                     viewModel = trainingViewModel,
                     appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
                     timerPrecision = timerUiState?.settings?.precision ?: TimePrecision.CENTISECONDS,
-                    onOpenMethodBook = { navController.navigate(PlatformModules.ROUTE_METHOD_BOOK) },
                     onOpenAssistant = { navController.navigate(PlatformModules.ROUTE_ASSISTANT) },
                     onBack = { navController.popBackStack() },
                 )
@@ -880,9 +896,20 @@ private fun SwiftCubeNavHost(
                 onOpenModule = { spec -> navController.navigate(spec.route) },
             )
         }
-        composable(PlatformModules.ROUTE_LEARN) {
-            LearnHubScreen(
-                onOpenModule = { spec -> navController.navigate(spec.route) },
+        composable(PlatformModules.ROUTE_COMMUNITY) {
+            CommunityScreen(
+                viewModel = communityViewModel,
+                onOpenSignIn = onOpenSignIn,
+                onOpenTimer = {
+                    navController.navigate(PlatformModules.ROUTE_TIMER) {
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            saveState = true
+                        }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                onOpenAutoTrack = { navController.navigate(PlatformModules.ROUTE_TIMER_CAMERA) },
             )
         }
         composable(PlatformModules.ROUTE_SETTINGS) {

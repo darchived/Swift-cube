@@ -40,9 +40,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -112,7 +114,15 @@ class PersonalizationV102Test {
 
     @After
     fun tearDown() {
-        dsScope.cancel()
+        runBlocking {
+            withTimeout(2_000L) {
+                dsScope.coroutineContext[Job]?.cancelAndJoin()
+            }
+        }
+        // Drain any pending ViewModel collector continuations before resetting Dispatchers.Main
+        runCatching {
+            mainExecutor.submit {}.get(2, java.util.concurrent.TimeUnit.SECONDS)
+        }
         tempFiles.forEach { runCatching { it.deleteRecursively() } }
         Dispatchers.resetMain()
         mainDispatcher.close()
@@ -151,7 +161,7 @@ class PersonalizationV102Test {
         assertEquals(WallpaperId.PURE_BLACK, d.resolvedWallpaper)
         assertEquals(AccentColorPreset.SWIFT_WHITE, d.accentPreset)
         assertNull(d.backgroundImagePath)
-        assertEquals(AutoTrackEnvironmentMode.CAMERA_LIVE, d.arEnvironmentMode)
+        assertEquals(AutoTrackEnvironmentMode.WALLPAPER_BACKDROP, d.arEnvironmentMode)
         assertEquals(AutoTrackCubeStyle.STANDARD, d.arRenderingStyle)
         assertEquals(1.0f, d.arCubeScale, 0.001f)
         assertTrue(d.arShowOptionalOverlays)
@@ -276,7 +286,7 @@ class PersonalizationV102Test {
         assertEquals(WallpaperId.PURE_BLACK, migrated.resolvedWallpaper)
         assertEquals(AccentColorPreset.SWIFT_WHITE, migrated.accentPreset)
         assertEquals(AutoTrackCubeStyle.STANDARD, migrated.arRenderingStyle)
-        assertEquals(AutoTrackEnvironmentMode.CAMERA_LIVE, migrated.arEnvironmentMode)
+        assertEquals(AutoTrackEnvironmentMode.WALLPAPER_BACKDROP, migrated.arEnvironmentMode)
         assertEquals(1.0f, migrated.arCubeScale, 0.001f)
         assertEquals(68f, migrated.timerTextSizeSp, 0.001f)
         assertTrue(migrated.scramblePreviewEnabled)
@@ -313,7 +323,7 @@ class PersonalizationV102Test {
         assertEquals(WallpaperId.PURE_BLACK, recovered.resolvedWallpaper)
         assertEquals(AccentColorPreset.SWIFT_WHITE, recovered.accentPreset)
         assertEquals(AutoTrackCubeStyle.STANDARD, recovered.arRenderingStyle)
-        assertEquals(AutoTrackEnvironmentMode.CAMERA_LIVE, recovered.arEnvironmentMode)
+        assertEquals(AutoTrackEnvironmentMode.WALLPAPER_BACKDROP, recovered.arEnvironmentMode)
         assertEquals("SWIFT Assistant", recovered.assistantName)
 
         // IOException fallback on DataStore read

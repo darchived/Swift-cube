@@ -360,6 +360,7 @@ class ArTimerFeatureTest {
     }
 
     @Test
+    @Config(sdk = [36], qualifiers = "w915dp-h411dp-mdpi")
     fun cameraTimerScreen_rendersSetupScrambleCheckAndInspectionStatesCleanly() {
         val camRepo = FakeCameraSolveRepository()
         val solveRepo = SolveRepository(FakeTimerDao())
@@ -403,7 +404,7 @@ class ArTimerFeatureTest {
         composeRule.onNodeWithTag("camera_inspection_countdown")
             .performScrollTo()
             .assertIsDisplayed()
-        composeRule.onNodeWithText("AR Timer").assertIsDisplayed()
+        composeRule.onNodeWithTag("camera_landscape_scramble").assertIsDisplayed()
         vm.returnToSetup()
     }
 

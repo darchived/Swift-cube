@@ -169,6 +169,80 @@ service cloud.firestore {
         isValidServerTimestamp(data.updatedAt);
     }
 
+    function isValidCommunityProfile(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'username', 'displayName', 'mainEvent', 'roles',
+          'bestSingleMs', 'bestAo5Ms', 'bestAo12Ms', 'autoTrackPbMs',
+          'totalSolves', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'username', 'displayName', 'bio', 'mainEvent', 'roles',
+          'customRole', 'bestSingleMs', 'bestAo5Ms', 'bestAo12Ms', 'autoTrackPbMs',
+          'totalSolves', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId == userId &&
+        data.username is string && data.username.size() >= 1 && data.username.size() <= 16 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 180)) &&
+        data.mainEvent is string && data.mainEvent.size() >= 1 && data.mainEvent.size() <= 32 &&
+        data.roles is list && data.roles.size() <= 5 &&
+        (!('customRole' in data) || (data.customRole is string && data.customRole.size() <= 28)) &&
+        data.bestSingleMs is int && data.bestSingleMs >= 0 &&
+        data.bestAo5Ms is int && data.bestAo5Ms >= 0 &&
+        data.bestAo12Ms is int && data.bestAo12Ms >= 0 &&
+        data.autoTrackPbMs is int && data.autoTrackPbMs >= 0 &&
+        data.totalSolves is int && data.totalSolves >= 0 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidCommunityPost(data) {
+      return data.keys().hasAll([
+          'authorUid', 'authorUsername', 'authorDisplayName', 'authorRoles',
+          'eventLabel', 'message', 'timestampMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'authorUid', 'authorUsername', 'authorDisplayName', 'authorRoles',
+          'eventLabel', 'message', 'resultLabel', 'scramble', 'timestampMs',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.authorUid is string && data.authorUid == request.auth.uid &&
+        data.authorUsername is string && data.authorUsername.size() >= 1 && data.authorUsername.size() <= 16 &&
+        data.authorDisplayName is string && data.authorDisplayName.size() >= 1 && data.authorDisplayName.size() <= 40 &&
+        data.authorRoles is list && data.authorRoles.size() <= 5 &&
+        data.eventLabel is string && data.eventLabel.size() >= 1 && data.eventLabel.size() <= 32 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 400 &&
+        (!('resultLabel' in data) || (data.resultLabel is string && data.resultLabel.size() <= 40)) &&
+        (!('scramble' in data) || (data.scramble is string && data.scramble.size() <= 240)) &&
+        data.timestampMs is int && data.timestampMs >= 0 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    // ---- /community_profiles/{userId} (Signed-in read, owner write, no email PII) ----
+    match /community_profiles/{userId} {
+      allow get, list: if isSignedIn();
+      allow create: if isOwner(userId) && isValidId(userId) && isValidCommunityProfile(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidCommunityProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'username', 'displayName', 'bio', 'mainEvent', 'roles', 'customRole',
+          'bestSingleMs', 'bestAo5Ms', 'bestAo12Ms', 'autoTrackPbMs', 'totalSolves', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // ---- /community_posts/{postId} (Signed-in read, author create/delete) ----
+    match /community_posts/{postId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(postId) && isValidCommunityPost(incoming());
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(postId) && existing().authorUid == request.auth.uid;
+    }
+
     // ---- /usernames/{usernameLower} (No PII, atomic uniqueness) ----
     match /usernames/{usernameLower} {
       allow get: if isSignedIn() && isValidUsernameLower(usernameLower);

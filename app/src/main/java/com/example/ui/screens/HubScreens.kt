@@ -52,21 +52,6 @@ fun PlayHubScreen(
 }
 
 @Composable
-fun LearnHubScreen(
-    onOpenModule: (ModuleSpec) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    ModuleHubTemplate(
-        title = stringResource(R.string.dest_learn_hub_title),
-        subtitle = stringResource(R.string.dest_learn_hub_subtitle),
-        sectionLabel = "Curriculum · Phases 5–6",
-        modules = PlatformModules.learnModules,
-        onOpenModule = onOpenModule,
-        modifier = modifier,
-    )
-}
-
-@Composable
 fun SocialHubScreen(
     onOpenModule: (ModuleSpec) -> Unit,
     onBack: () -> Unit,
@@ -105,7 +90,7 @@ fun RoadmapScreen(
         ) {
             SubScreenHeader(
                 title = stringResource(R.string.action_view_roadmap),
-                subtitle = "Architectural map of all 15 SWIFT CUBE destinations and their target delivery phase.",
+                subtitle = "Architectural map of all 14 SWIFT CUBE destinations and their target delivery phase.",
                 onBack = onBack,
             )
 

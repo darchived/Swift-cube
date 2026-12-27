@@ -332,13 +332,6 @@ fun SettingsScreen(
                         showDivider = true,
                     )
                     SettingsActionRow(
-                        title = "Method Book",
-                        trailing = "6 stages",
-                        onClick = { onNavigate(PlatformModules.ROUTE_METHOD_BOOK) },
-                        testTag = "settings_open_method_book",
-                        showDivider = true,
-                    )
-                    SettingsActionRow(
                         title = "Training Lab",
                         trailing = "Cross · F2L · LL",
                         onClick = { onNavigate(PlatformModules.ROUTE_TRAINING) },
@@ -530,14 +523,14 @@ fun SettingsScreen(
                     KeyValueRow(label = stringResource(R.string.settings_phase), value = AppVersion.CURRENT_PHASE, monoValue = false)
                     SettingsActionRow(
                         title = stringResource(R.string.dest_social_hub_title),
-                        trailing = "Directory",
-                        onClick = { onNavigate(PlatformModules.ROUTE_SOCIAL) },
+                        trailing = "Live & Local",
+                        onClick = { onNavigate(PlatformModules.ROUTE_COMMUNITY) },
                         testTag = "settings_open_social",
                         showDivider = true,
                     )
                     SettingsActionRow(
                         title = stringResource(R.string.action_view_roadmap),
-                        trailing = "15 modules",
+                        trailing = "14 modules",
                         onClick = { onNavigate(PlatformModules.ROUTE_ROADMAP) },
                         testTag = "settings_open_roadmap",
                         showDivider = true,

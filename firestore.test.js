@@ -405,3 +405,63 @@ test("Username swap atomicity, collision rejection, soft-delete, and daily AI ca
   await assertSucceeds(usageRef.update({ requestCount: 2, updatedAt: pastTime(300) }));
   await assertFails(usageRef.update({ requestCount: 3, updatedAt: pastTime(100) }));
 });
+
+test("Community profiles and posts enforce signed-in reads and strict owner writes", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore(DB_ID);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore(DB_ID);
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore(DB_ID);
+  const ts = pastTime(3000);
+
+  // Unauthenticated blocked
+  await assertFails(unauthDb.collection("community_profiles").get());
+  await assertFails(unauthDb.collection("community_posts").get());
+
+  // Alice creates her own community profile
+  await assertSucceeds(
+    aliceDb.collection("community_profiles").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      username: "Alice_1",
+      displayName: "Alice",
+      bio: "Desk mode front-cam grinder",
+      mainEvent: "3×3×3",
+      roles: ["sub15", "auto_track_pro"],
+      customRole: "Front-Cam Ace",
+      bestSingleMs: 9450,
+      bestAo5Ms: 11200,
+      bestAo12Ms: 11850,
+      autoTrackPbMs: 10120,
+      totalSolves: 42,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Bob can read community profiles, cannot overwrite Alice's
+  await assertSucceeds(bobDb.collection("community_profiles").get());
+  await assertFails(
+    bobDb.collection("community_profiles").doc(ALICE_UID).update({
+      displayName: "Hacked",
+      updatedAt: pastTime(500),
+    })
+  );
+
+  // Alice creates a community post; Bob can read it, cannot delete it
+  await assertSucceeds(
+    aliceDb.collection("community_posts").doc("post_1").set({
+      authorUid: ALICE_UID,
+      authorUsername: "Alice_1",
+      authorDisplayName: "Alice",
+      authorRoles: ["sub15"],
+      eventLabel: "Auto Track AR",
+      message: "New front-cam PB!",
+      resultLabel: "9.45",
+      scramble: "R U R' U'",
+      timestampMs: Date.now(),
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(bobDb.collection("community_posts").get());
+  await assertFails(bobDb.collection("community_posts").doc("post_1").delete());
+  await assertSucceeds(aliceDb.collection("community_posts").doc("post_1").delete());
+});

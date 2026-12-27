@@ -67,6 +67,7 @@ import com.example.personalization.AutoTrackEnvironmentMode
 import com.example.personalization.BuiltInWallpaperLayer
 import com.example.personalization.PreviewPositionPreset
 import com.example.personalization.WallpaperId
+import com.example.timer.model.AutoTrackCameraLens
 import com.example.timer.model.TimerBehaviorSettings
 import com.example.ui.components.HairlinePanel
 import com.example.ui.components.SectionHeader
@@ -396,17 +397,37 @@ fun AutoTrackSettingsScreen(
                     }
                 }
 
-                // 4. Camera Permission & Optical Calibration
+                // 4. Camera Lens, Distance Guide & Optical Calibration
                 Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
-                    SectionHeader(title = "Camera & Lighting Calibration")
+                    SectionHeader(title = "Camera Lens, Desk Setup & Calibration")
                     HairlinePanel {
                         Column(
                             modifier = Modifier.padding(SwiftCubeSpacing.Base),
-                            verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                            verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
                         ) {
+                            Text("Tracking camera source", style = MaterialTheme.typography.titleSmall)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                                verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                            ) {
+                                AutoTrackCameraLens.entries.forEach { lens ->
+                                    AutoTrackChip(
+                                        label = lens.label,
+                                        selected = timerSettings.arCameraLens == lens,
+                                        testTag = "auto_track_lens_${lens.storageKey}",
+                                        onClick = { onUpdateTimerSettings { it.copy(arCameraLens = lens) } },
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Recommended Desk Setup: Place phone in Landscape ~35–45 cm (14–18 in) in front of you tilted ~25°. Front Camera gives the widest desk view for hands and cube; External USB Webcam falls back automatically if unplugged.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             Text(
                                 text = if (hasCameraPermission) {
-                                    "Camera permission active. Optical white-balance & glare filtering adapt automatically; reset if you move to significantly warmer/cooler lighting."
+                                    "Camera permission active. Optical white-balance & glare filtering adapt automatically; reset if lighting shifts noticeably."
                                 } else {
                                     "Grant camera permission so Auto Track can detect your physical turns locally with zero saved video."
                                 },

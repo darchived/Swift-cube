@@ -245,18 +245,18 @@ fun HomeScreen(
                             tag = "home_tile_play",
                         ),
                         QuickTileData(
-                            icon = Icons.AutoMirrored.Outlined.MenuBook,
+                            icon = Icons.Outlined.ModelTraining,
                             title = stringResource(R.string.home_quick_learn_title),
                             subtitle = stringResource(R.string.home_quick_learn_sub),
-                            route = PlatformModules.ROUTE_LEARN,
-                            tag = "home_tile_learn",
+                            route = PlatformModules.ROUTE_TRAINING,
+                            tag = "home_tile_training",
                         ),
                         QuickTileData(
                             icon = Icons.Outlined.Group,
                             title = stringResource(R.string.home_quick_social_title),
                             subtitle = stringResource(R.string.home_quick_social_sub),
-                            route = PlatformModules.ROUTE_SOCIAL,
-                            tag = "home_tile_social",
+                            route = PlatformModules.ROUTE_COMMUNITY,
+                            tag = "home_tile_community",
                         ),
                     )
                     if (isWide) {
@@ -265,8 +265,8 @@ fun HomeScreen(
                             QuickModuleTile(tiles[1], onNavigate, Modifier.weight(1f).tourTarget(tourRegistry, "play"))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md)) {
-                            QuickModuleTile(tiles[2], onNavigate, Modifier.weight(1f).tourTarget(tourRegistry, "learn"))
-                            QuickModuleTile(tiles[3], onNavigate, Modifier.weight(1f))
+                            QuickModuleTile(tiles[2], onNavigate, Modifier.weight(1f))
+                            QuickModuleTile(tiles[3], onNavigate, Modifier.weight(1f).tourTarget(tourRegistry, "community"))
                         }
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
@@ -275,8 +275,8 @@ fun HomeScreen(
                                 QuickModuleTile(tiles[1], onNavigate, Modifier.weight(1f).tourTarget(tourRegistry, "play"))
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
-                                QuickModuleTile(tiles[2], onNavigate, Modifier.weight(1f).tourTarget(tourRegistry, "learn"))
-                                QuickModuleTile(tiles[3], onNavigate, Modifier.weight(1f))
+                                QuickModuleTile(tiles[2], onNavigate, Modifier.weight(1f))
+                                QuickModuleTile(tiles[3], onNavigate, Modifier.weight(1f).tourTarget(tourRegistry, "community"))
                             }
                         }
                     }
@@ -309,14 +309,6 @@ fun HomeScreen(
                         showDivider = true,
                     )
                     HomeCompactRow(
-                        icon = Icons.AutoMirrored.Outlined.MenuBook,
-                        title = "Method Book",
-                        trailing = "4-stage coach",
-                        onClick = { onNavigate(PlatformModules.ROUTE_METHOD_BOOK) },
-                        testTag = "home_row_method_book",
-                        showDivider = true,
-                    )
-                    HomeCompactRow(
                         icon = Icons.Outlined.ModelTraining,
                         title = "Training Lab",
                         trailing = "Cross · F2L · LL",
@@ -345,7 +337,7 @@ fun HomeScreen(
                     HomeCompactRow(
                         icon = Icons.Outlined.Map,
                         title = stringResource(R.string.action_view_roadmap),
-                        trailing = "15 modules",
+                        trailing = "14 modules",
                         onClick = { onNavigate(PlatformModules.ROUTE_ROADMAP) },
                         testTag = "home_row_roadmap",
                         showDivider = false,

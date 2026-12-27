@@ -342,7 +342,7 @@ class FirebaseAiAssistantProvider(
                 add(AssistantAction("Open Training Lab", PlatformModules.ROUTE_TRAINING))
             }
             if (q.contains("lesson") || q.contains("method") || q.contains("oll") || q.contains("pll") || ctx.methodBookInChallenge) {
-                add(AssistantAction("Open Method Book", PlatformModules.ROUTE_METHOD_BOOK))
+                add(AssistantAction("Open Training Lab", PlatformModules.ROUTE_TRAINING))
             }
             if (q.contains("stats") || q.contains("ao5") || q.contains("ao12") || q.contains("average")) {
                 add(AssistantAction("Open Statistics", PlatformModules.ROUTE_TIMER_STATS))

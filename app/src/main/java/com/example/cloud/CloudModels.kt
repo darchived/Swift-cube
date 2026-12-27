@@ -233,6 +233,89 @@ data class CloudAssistantUsage(
     }
 }
 
+@Keep
+@IgnoreExtraProperties
+data class CloudCommunityProfile(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val username: String = "",
+    val displayName: String = "",
+    val bio: String = "",
+    val mainEvent: String = "3×3×3",
+    val roles: List<String> = emptyList(),
+    val customRole: String = "",
+    val bestSingleMs: Long = 0L,
+    val bestAo5Ms: Long = 0L,
+    val bestAo12Ms: Long = 0L,
+    val autoTrackPbMs: Long = 0L,
+    val totalSolves: Long = 0L,
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null,
+) {
+    fun toCreateMap(): Map<String, Any> = mapOf(
+        "userId" to userId,
+        "username" to username.trim().take(16).ifBlank { "cuber" },
+        "displayName" to displayName.trim().take(40).ifBlank { username.ifBlank { "Cuber" } },
+        "bio" to bio.trim().take(180),
+        "mainEvent" to mainEvent.trim().take(32).ifBlank { "3×3×3" },
+        "roles" to roles.take(5).map { it.trim().take(32) }.filter { it.isNotEmpty() },
+        "customRole" to customRole.trim().take(28),
+        "bestSingleMs" to maxOf(0L, bestSingleMs),
+        "bestAo5Ms" to maxOf(0L, bestAo5Ms),
+        "bestAo12Ms" to maxOf(0L, bestAo12Ms),
+        "autoTrackPbMs" to maxOf(0L, autoTrackPbMs),
+        "totalSolves" to maxOf(0L, totalSolves),
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp(),
+    )
+
+    fun toUpdateMap(): Map<String, Any> = mapOf(
+        "username" to username.trim().take(16).ifBlank { "cuber" },
+        "displayName" to displayName.trim().take(40).ifBlank { username.ifBlank { "Cuber" } },
+        "bio" to bio.trim().take(180),
+        "mainEvent" to mainEvent.trim().take(32).ifBlank { "3×3×3" },
+        "roles" to roles.take(5).map { it.trim().take(32) }.filter { it.isNotEmpty() },
+        "customRole" to customRole.trim().take(28),
+        "bestSingleMs" to maxOf(0L, bestSingleMs),
+        "bestAo5Ms" to maxOf(0L, bestAo5Ms),
+        "bestAo12Ms" to maxOf(0L, bestAo12Ms),
+        "autoTrackPbMs" to maxOf(0L, autoTrackPbMs),
+        "totalSolves" to maxOf(0L, totalSolves),
+        "updatedAt" to FieldValue.serverTimestamp(),
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CloudCommunityPost(
+    @DocumentId val id: String = "",
+    val authorUid: String = "",
+    val authorUsername: String = "",
+    val authorDisplayName: String = "",
+    val authorRoles: List<String> = emptyList(),
+    val eventLabel: String = "3×3×3",
+    val message: String = "",
+    val resultLabel: String = "",
+    val scramble: String = "",
+    val timestampMs: Long = 0L,
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null,
+) {
+    fun toCreateMap(): Map<String, Any> = mapOf(
+        "authorUid" to authorUid,
+        "authorUsername" to authorUsername.trim().take(16).ifBlank { "cuber" },
+        "authorDisplayName" to authorDisplayName.trim().take(40).ifBlank { "Cuber" },
+        "authorRoles" to authorRoles.take(5).map { it.trim().take(32) }.filter { it.isNotEmpty() },
+        "eventLabel" to eventLabel.trim().take(32).ifBlank { "3×3×3" },
+        "message" to message.trim().take(400).ifBlank { "PB shared" },
+        "resultLabel" to resultLabel.trim().take(40),
+        "scramble" to scramble.trim().take(240),
+        "timestampMs" to maxOf(0L, timestampMs),
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp(),
+    )
+}
+
 /**
  * Deterministic ID and conflict-resolution helpers shared by sync, migration, and unit tests.
  */

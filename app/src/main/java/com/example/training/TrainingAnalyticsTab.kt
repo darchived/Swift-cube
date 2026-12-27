@@ -41,7 +41,6 @@ import com.example.ui.theme.SwiftCubeSpacing
 internal fun TrainingAnalyticsTab(
     uiState: TrainingUiState,
     timerPrecision: TimePrecision,
-    onOpenMethodBook: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val analytics = uiState.analytics
@@ -203,31 +202,6 @@ internal fun TrainingAnalyticsTab(
             }
         }
 
-        // Method Book tie-in
-        HairlinePanel {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(SwiftCubeSpacing.Base),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Method Book Mastery", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        text = "${analytics.methodMasteredCount} / ${analytics.methodTotalCount} lessons mastered",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(
-                    onClick = onOpenMethodBook,
-                    modifier = Modifier.heightIn(min = SwiftCubeSpacing.MinTouchTarget),
-                ) {
-                    Text("Open Book")
-                }
-            }
-        }
         Spacer(modifier = Modifier.height(SwiftCubeSpacing.Sm))
     }
 }

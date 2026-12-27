@@ -26,6 +26,18 @@ enum class TouchActivationMode(val storageKey: String, val label: String) {
     }
 }
 
+enum class AutoTrackCameraLens(val storageKey: String, val label: String) {
+    FRONT("front", "Front Camera (Desk)"),
+    BACK("back", "Back Camera"),
+    EXTERNAL("external", "External Webcam"),
+    ;
+
+    companion object {
+        fun fromStorageKey(key: String?): AutoTrackCameraLens =
+            entries.firstOrNull { it.storageKey == key } ?: FRONT
+    }
+}
+
 enum class TimerFontId(val storageKey: String, val label: String) {
     JETBRAINS_MONO("jetbrains_mono", "JetBrains Mono"),
     ROBOTO_MONO("roboto_mono", "Roboto Mono"),
@@ -444,6 +456,7 @@ data class TimerBehaviorSettings(
     val arTimerEnabled: Boolean = false,
     val arInspectionVoiceAlert: Boolean = true,
     val arScrambleVerificationRequired: Boolean = true,
+    val arCameraLens: AutoTrackCameraLens = AutoTrackCameraLens.FRONT,
     val startMode: StartMode = StartMode.HOLD_TO_START,
     val touchActivationMode: TouchActivationMode = TouchActivationMode.ONE_FINGER,
     val holdDelayMs: Long = 300L, // 0, 150, 300, 500
@@ -466,6 +479,7 @@ data class TimerBehaviorSettings(
         put("arTimerEnabled", arTimerEnabled)
         put("arInspectionVoiceAlert", arInspectionVoiceAlert)
         put("arScrambleVerificationRequired", arScrambleVerificationRequired)
+        put("arCameraLens", arCameraLens.storageKey)
         put("startMode", startMode.storageKey)
         put("touchActivationMode", touchActivationMode.storageKey)
         put("holdDelayMs", holdDelayMs)
@@ -494,6 +508,7 @@ data class TimerBehaviorSettings(
                     arTimerEnabled = obj.optBoolean("arTimerEnabled", false),
                     arInspectionVoiceAlert = obj.optBoolean("arInspectionVoiceAlert", true),
                     arScrambleVerificationRequired = obj.optBoolean("arScrambleVerificationRequired", true),
+                    arCameraLens = AutoTrackCameraLens.fromStorageKey(obj.optString("arCameraLens")),
                     startMode = StartMode.fromStorageKey(obj.optString("startMode")),
                     touchActivationMode = TouchActivationMode.fromStorageKey(obj.optString("touchActivationMode")),
                     holdDelayMs = obj.optLong("holdDelayMs", 300L).coerceIn(0L, 1_000L),

@@ -329,15 +329,15 @@ class SwiftCubePhase5Test {
         val spoilerReply = provider.respond("Give me the answer moves to solve challenge", inChallengeCtx)
         assertTrue(spoilerReply.text.contains("Zero Spoiler Policy"))
         assertTrue(spoilerReply.text.contains("will NOT reveal"))
-        assertTrue(spoilerReply.actions.any { it.label == "Return to Challenge" })
+        assertTrue(spoilerReply.actions.any { it.label == "Return to Training Lab" })
 
         val reviewReply = provider.respond("What should I review?", inChallengeCtx)
         assertTrue(reviewReply.text.contains("Ortega PBL"))
         assertTrue(reviewReply.text.contains("2/19"))
 
         val statusReply = provider.respond("App status & backup", inChallengeCtx)
-        assertTrue(statusReply.text.contains("Interactive Method Book (Phase 5)"))
-        assertTrue(statusReply.text.contains("2/19 mastered"))
+        assertTrue(statusReply.text.contains("Training & Performance Lab (Phase 6)"))
+        assertTrue(statusReply.actions.any { it.label == "Open Community" })
     }
 
     @Test
@@ -437,12 +437,10 @@ class SwiftCubePhase5Test {
         }
 
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("home_row_method_book").performScrollTo().assertTextContains("4-stage coach", substring = true)
-        composeTestRule.onNodeWithTag("home_row_method_book").performClick()
+        composeTestRule.onNodeWithTag("nav_item_community").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_row_training").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("nav_item_community").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Method Book").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("method_book_back_button").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("home_row_method_book").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Community ready").assertIsDisplayed()
     }
 }

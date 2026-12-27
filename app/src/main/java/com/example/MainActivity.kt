@@ -30,6 +30,7 @@ import com.example.methodbook.MethodBookViewModel
 import com.example.personalization.AppBackgroundHost
 import com.example.personalization.ThemeViewModel
 import com.example.playground.PlaygroundViewModel
+import com.example.social.CommunityProfileViewModel
 import com.example.solver.SolverViewModel
 import com.example.timer.ui.TimerViewModel
 import com.example.training.TrainingViewModel
@@ -130,6 +131,13 @@ class MainActivity : ComponentActivity() {
                     repository = container.externalTimerRepository,
                 ),
             )
+            val communityViewModel: CommunityProfileViewModel = viewModel(
+                factory = CommunityProfileViewModel.Factory(
+                    communityRepository = container.communityPreferencesRepository,
+                    solveRepository = container.solveRepository,
+                    cloudRepository = container.cloudRepository,
+                ),
+            )
             LaunchedEffect(externalTimerViewModel, timerViewModel) {
                 externalTimerViewModel.signals.collect { signal ->
                     timerViewModel.handleExternalSignal(signal)
@@ -138,8 +146,13 @@ class MainActivity : ComponentActivity() {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val themeState by themeViewModel.uiState.collectAsStateWithLifecycle()
 
-            LaunchedEffect(uiState.accountProfile?.uid) {
+            LaunchedEffect(uiState.accountProfile?.uid, uiState.accountProfile?.username, uiState.profileDisplayName) {
                 assistantViewModel.bindAuthenticatedUser(uiState.accountProfile?.uid)
+                communityViewModel.bindAccount(
+                    uid = uiState.accountProfile?.uid,
+                    username = uiState.accountProfile?.username,
+                    displayName = uiState.profileDisplayName,
+                )
             }
             LaunchedEffect(uiState.offlineOnlyAssistant) {
                 assistantViewModel.setOfflineOnlyMode(uiState.offlineOnlyAssistant)
@@ -170,6 +183,7 @@ class MainActivity : ComponentActivity() {
                         trainingViewModel = trainingViewModel,
                         cameraTimerViewModel = cameraTimerViewModel,
                         externalTimerViewModel = externalTimerViewModel,
+                        communityViewModel = communityViewModel,
                     )
                 }
             }

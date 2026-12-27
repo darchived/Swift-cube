@@ -1,5 +1,9 @@
 package com.example.cameratimer
 
+import android.hardware.camera2.CameraCharacteristics
+import androidx.annotation.OptIn
+import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
@@ -51,7 +55,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
+import com.example.personalization.AppThemeConfig
 import com.example.personalization.AutoTrackEnvironmentMode
+import com.example.personalization.HudBarFillStyle
+import com.example.personalization.HudBarShape
+import com.example.personalization.PersonalizationColorMath
+import com.example.timer.model.AutoTrackCameraLens
 import com.example.timer.model.SolvePenalty
 import com.example.ui.components.HairlinePanel
 import com.example.ui.theme.MonoMetricStyle
@@ -60,11 +69,13 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
- * Pure, unobstructed CameraX rear-camera preview + ImageAnalysis host.
+ * Pure, unobstructed CameraX preview + ImageAnalysis host supporting Front Camera (wide desk mode),
+ * Back Camera, and External USB Webcam (with automatic fallback if unplugged).
  * ZERO skeletons, dots, numbers, lines, rectangles, or confidence overlays are drawn on top.
  * When [hiddenMinimized] is true (e.g., Wallpaper Frame mode with preview drawer collapsed),
  * the PreviewView stays attached at 1.dp so CameraX ImageAnalysis continues running smoothly.
  */
+@OptIn(ExperimentalCamera2Interop::class)
 @Composable
 internal fun CleanCameraPreviewBox(
     hasPermission: Boolean,
@@ -78,6 +89,7 @@ internal fun CleanCameraPreviewBox(
     lifecycleOwner: LifecycleOwner,
     environmentMode: AutoTrackEnvironmentMode,
     modifier: Modifier = Modifier,
+    cameraLens: AutoTrackCameraLens = AutoTrackCameraLens.FRONT,
     hiddenMinimized: Boolean = false,
 ) {
     val frameModifier = if (hiddenMinimized) {
@@ -169,7 +181,7 @@ internal fun CleanCameraPreviewBox(
                     }
                 }
 
-                DisposableEffect(lifecycleOwner, retryNonce) {
+                DisposableEffect(lifecycleOwner, retryNonce, cameraLens) {
                     val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
                     var provider: ProcessCameraProvider? = null
                     val listener = Runnable {
@@ -186,15 +198,16 @@ internal fun CleanCameraPreviewBox(
                                 .also {
                                     it.setAnalyzer(analyzerExecutor) { image -> onFrame(image) }
                                 }
+                            val selector = resolveCameraSelector(cp, cameraLens)
                             cp.unbindAll()
                             cp.bindToLifecycle(
                                 lifecycleOwner,
-                                CameraSelector.DEFAULT_BACK_CAMERA,
+                                selector,
                                 preview,
                                 analysis,
                             )
                         }.onFailure { err ->
-                            onCameraError(err.localizedMessage ?: "Rear camera could not start on this device.")
+                            onCameraError(err.localizedMessage ?: "Camera could not start on this device.")
                         }
                     }
                     cameraProviderFuture.addListener(listener, ContextCompat.getMainExecutor(context))
@@ -221,6 +234,32 @@ internal fun CleanCameraPreviewBox(
     }
 }
 
+@OptIn(ExperimentalCamera2Interop::class)
+private fun resolveCameraSelector(
+    cp: ProcessCameraProvider,
+    desired: AutoTrackCameraLens,
+): CameraSelector {
+    val externalSelector = CameraSelector.Builder()
+        .addCameraFilter { cameraInfos ->
+            cameraInfos.filter { info ->
+                runCatching {
+                    Camera2CameraInfo.from(info).getCameraCharacteristic(CameraCharacteristics.LENS_FACING) ==
+                        CameraCharacteristics.LENS_FACING_EXTERNAL
+                }.getOrDefault(false)
+            }
+        }
+        .build()
+
+    val candidates = when (desired) {
+        AutoTrackCameraLens.FRONT -> listOf(CameraSelector.DEFAULT_FRONT_CAMERA, CameraSelector.DEFAULT_BACK_CAMERA)
+        AutoTrackCameraLens.BACK -> listOf(CameraSelector.DEFAULT_BACK_CAMERA, CameraSelector.DEFAULT_FRONT_CAMERA)
+        AutoTrackCameraLens.EXTERNAL -> listOf(externalSelector, CameraSelector.DEFAULT_FRONT_CAMERA, CameraSelector.DEFAULT_BACK_CAMERA)
+    }
+    return candidates.firstOrNull { selector ->
+        runCatching { cp.hasCamera(selector) }.getOrDefault(false)
+    } ?: CameraSelector.DEFAULT_FRONT_CAMERA
+}
+
 @Composable
 internal fun HudPillButton(
     label: String,
@@ -228,18 +267,43 @@ internal fun HudPillButton(
     testTag: String,
     onClick: () -> Unit,
     accentError: Boolean = false,
+    themeConfig: AppThemeConfig = AppThemeConfig(),
 ) {
+    val primaryColor = Color(themeConfig.primaryColorHex or 0xFF000000L)
+    val onPrimaryColor = Color(PersonalizationColorMath.computeOnAccentArgb(themeConfig.primaryColorHex))
+    val secondaryColor = Color(themeConfig.secondaryColorHex or 0xFF000000L)
+    val surfaceColor = Color(themeConfig.navBarColorHex or 0xFF000000L)
+    val fillAlpha = when (themeConfig.hudBarFillStyle) {
+        HudBarFillStyle.TRANSPARENT -> 0.08f
+        HudBarFillStyle.GLASS -> themeConfig.hudFillOpacity.coerceIn(0.18f, 0.78f)
+        HudBarFillStyle.FILLED -> themeConfig.hudFillOpacity.coerceIn(0.75f, 0.98f)
+    }
+    val pillShape = when (themeConfig.hudBarShape) {
+        HudBarShape.TILE -> RoundedCornerShape(4.dp)
+        HudBarShape.ROUNDED -> RoundedCornerShape(12.dp)
+        HudBarShape.BUBBLE -> RoundedCornerShape(999.dp)
+    }
+
     val bgColor = when {
-        selected && accentError -> Color(0xFFB91C1C).copy(alpha = 0.90f)
-        selected -> Color.White.copy(alpha = 0.94f)
-        else -> Color.Black.copy(alpha = 0.52f)
+        selected && accentError -> Color(0xFFB91C1C).copy(alpha = 0.92f)
+        selected && themeConfig.useDefaultPalette -> Color.White.copy(alpha = 0.94f)
+        selected -> primaryColor.copy(alpha = 0.94f)
+        themeConfig.hudBarFillStyle == HudBarFillStyle.TRANSPARENT -> Color.Transparent
+        themeConfig.useDefaultPalette -> Color.Black.copy(alpha = fillAlpha)
+        else -> surfaceColor.copy(alpha = fillAlpha)
     }
     val fgColor = when {
         selected && accentError -> Color.White
-        selected -> Color.Black
-        else -> Color.White.copy(alpha = 0.90f)
+        selected && themeConfig.useDefaultPalette -> Color.Black
+        selected -> onPrimaryColor
+        else -> Color.White.copy(alpha = 0.92f)
     }
-    val borderColor = if (selected) Color.White else Color.White.copy(alpha = 0.24f)
+    val borderColor = when {
+        selected && !themeConfig.useDefaultPalette -> primaryColor
+        selected -> Color.White
+        !themeConfig.useDefaultPalette -> secondaryColor.copy(alpha = 0.52f)
+        else -> Color.White.copy(alpha = 0.26f)
+    }
 
     Box(
         modifier = Modifier.minimumInteractiveComponentSize(),
@@ -247,7 +311,7 @@ internal fun HudPillButton(
     ) {
         Surface(
             onClick = onClick,
-            shape = RoundedCornerShape(999.dp),
+            shape = pillShape,
             color = bgColor,
             border = BorderStroke(1.dp, borderColor),
             modifier = Modifier.testTag(testTag),
@@ -273,6 +337,7 @@ internal fun HudPenaltyPillBar(
     onSelectPenalty: (SolvePenalty) -> Unit,
     onToggleHideHud: () -> Unit,
     modifier: Modifier = Modifier,
+    themeConfig: AppThemeConfig = AppThemeConfig(),
 ) {
     Row(
         modifier = modifier,
@@ -284,6 +349,7 @@ internal fun HudPenaltyPillBar(
             selected = activePenalty == SolvePenalty.NONE,
             testTag = "camera_hud_penalty_ok",
             onClick = { onSelectPenalty(SolvePenalty.NONE) },
+            themeConfig = themeConfig,
         )
         HudPillButton(
             label = "+2",
@@ -291,6 +357,7 @@ internal fun HudPenaltyPillBar(
             testTag = "camera_hud_penalty_plus2",
             onClick = { onSelectPenalty(SolvePenalty.PLUS_TWO) },
             accentError = true,
+            themeConfig = themeConfig,
         )
         HudPillButton(
             label = "DNF",
@@ -298,12 +365,14 @@ internal fun HudPenaltyPillBar(
             testTag = "camera_hud_penalty_dnf",
             onClick = { onSelectPenalty(SolvePenalty.DNF) },
             accentError = true,
+            themeConfig = themeConfig,
         )
         HudPillButton(
             label = if (hudDimmed) "SHOW" else "HIDE",
             selected = hudDimmed,
             testTag = "camera_hud_hide_btn",
             onClick = onToggleHideHud,
+            themeConfig = themeConfig,
         )
     }
 }
@@ -389,7 +458,7 @@ internal fun UncertainRecoveryCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun CameraTimerDialogsAndSheets(
     uiState: CameraTimerUiState,

@@ -513,6 +513,114 @@ class SwiftCubeCloudRepository(
         }
     }
 
+    // ---- Community Profiles, Leaderboards & Feed ----
+
+    fun observeCommunityProfiles(limitCount: Long = 50L): Flow<List<CloudCommunityProfile>> = flow {
+        requireUserId()
+        val path = "community_profiles"
+        emitAll(
+            db.collection("community_profiles")
+                .limit(limitCount)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(
+                        CloudCommunityProfile::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+                    )
+                }
+                .catch { error ->
+                    val fsError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsError == null && error is CancellationException) throw error
+                    val exToLog = fsError ?: (error as? Exception)
+                    if (exToLog != null) handleFirestoreError(exToLog, OperationType.LIST, path)
+                    throw error
+                },
+        )
+    }
+
+    suspend fun upsertCommunityProfile(profile: CloudCommunityProfile): Result<Unit> {
+        var path = "community_profiles/${auth.currentUser?.uid ?: "unauthenticated"}"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("community_profiles").document(uid)
+            path = ref.path
+            val normalized = profile.copy(userId = uid)
+            val existing = ref.get().await()
+            if (existing.exists()) {
+                ref.update(normalized.toUpdateMap()).await()
+            } else {
+                ref.set(normalized.toCreateMap()).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeCommunityPosts(limitCount: Long = 50L): Flow<List<CloudCommunityPost>> = flow {
+        requireUserId()
+        val path = "community_posts"
+        emitAll(
+            db.collection("community_posts")
+                .orderBy("timestampMs", Query.Direction.DESCENDING)
+                .limit(limitCount)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(
+                        CloudCommunityPost::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+                    )
+                }
+                .catch { error ->
+                    val fsError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsError == null && error is CancellationException) throw error
+                    val exToLog = fsError ?: (error as? Exception)
+                    if (exToLog != null) handleFirestoreError(exToLog, OperationType.LIST, path)
+                    throw error
+                },
+        )
+    }
+
+    suspend fun createCommunityPost(postId: String, post: CloudCommunityPost): Result<Unit> {
+        var path = "community_posts/$postId"
+        return try {
+            val uid = requireUserId()
+            val safeId = postId.replace(Regex("[^a-zA-Z0-9_\\-]"), "").take(64).ifBlank { "post_${System.currentTimeMillis()}" }
+            val ref = db.collection("community_posts").document(safeId)
+            path = ref.path
+            ref.set(post.copy(authorUid = uid).toCreateMap()).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteCommunityPost(postId: String): Result<Unit> {
+        var path = "community_posts/$postId"
+        return try {
+            requireUserId()
+            val ref = db.collection("community_posts").document(postId)
+            path = ref.path
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
     // ---- Account Deletion Cleanup (Spark-plan client-side batch delete) ----
 
     suspend fun deleteAllUserCloudData(usernameToRelease: String?): Result<Unit> {
@@ -536,11 +644,22 @@ class SwiftCubeCloudRepository(
                     batch.commit().await()
                 }
             }
+            val authoredPosts = db.collection("community_posts")
+                .whereEqualTo("authorUid", uid)
+                .get()
+                .await()
+                .documents
+            authoredPosts.chunked(400).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { batch.delete(it.reference) }
+                batch.commit().await()
+            }
             val batch = db.batch()
             val lower = usernameToRelease?.trim()?.lowercase(Locale.ROOT)
             if (!lower.isNullOrBlank()) {
                 batch.delete(db.collection("usernames").document(lower))
             }
+            batch.delete(db.collection("community_profiles").document(uid))
             batch.delete(userDoc)
             batch.commit().await()
             Result.success(Unit)

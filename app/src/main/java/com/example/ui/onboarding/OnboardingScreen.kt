@@ -29,7 +29,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timer
@@ -104,7 +104,7 @@ object SwiftTourSections {
                 TourHighlightItem(
                     icon = Icons.Outlined.Home,
                     title = "Live Metrics & Quick Launch",
-                    description = "Jump straight into Timer, 3D Playground, Solver, Method Book, Training Lab, and SWIFT AI Assistant with zero fabricated numbers.",
+                    description = "Jump straight into Timer, Front-Cam Auto Track, 3D Playground, Solver, Training Lab, Community, and SWIFT AI Assistant with zero fabricated numbers.",
                 ),
             ),
         ),
@@ -143,19 +143,19 @@ object SwiftTourSections {
             ),
         ),
         TourSectionSpec(
-            id = "learn",
-            indexLabel = "04 / LEARN",
-            sectionName = "Learn",
-            title = "Learn",
-            body = "Structured interactive lessons across Beginner LBL, CFOP, Roux, ZZ, Petrus, and Ortega paired with focused drills.",
-            previewHeader = "METHOD BOOK & LAB",
-            previewMetric = "6 TRACKS",
-            previewNote = "Real scrambled starts, Ludo voice coach, and targeted drills",
+            id = "community",
+            indexLabel = "04 / COMMUNITY",
+            sectionName = "Community",
+            title = "Community",
+            body = "Build your cuber profile, equip display roles, share real PBs, and compete on live event leaderboards.",
+            previewHeader = "PROFILES & ROLES",
+            previewMetric = "LIVE",
+            previewNote = "Display roles, real Room PBs, 3×3 / Auto Track / 2×2 rankings",
             items = listOf(
                 TourHighlightItem(
-                    icon = Icons.AutoMirrored.Outlined.MenuBook,
-                    title = "Method Book & Training Lab",
-                    description = "Learn on a large interactive 3D cube with accurate piece highlighting, sequential Ludo voice guidance, Cross/F2L/OLL/PLL trainers, and mastery tracking.",
+                    icon = Icons.Outlined.Group,
+                    title = "Community, Roles & Training Lab",
+                    description = "Customize your display name, handle, bio, and role badges. Compare real times when signed in with Google, or save local drafts offline.",
                 ),
             ),
         ),

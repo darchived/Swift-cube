@@ -110,6 +110,47 @@
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
       },
       "required": ["dateKey", "requestCount", "maxDailyLimit", "createdAt", "updatedAt"]
+    },
+    "CommunityProfile": {
+      "title": "CommunityProfile",
+      "description": "Public cuber profile card for leaderboards, display roles, and verified local PB sharing (signed-in users read, owner writes). Never contains email.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Matches Firebase Auth UID." },
+        "username": { "type": "string", "description": "Public handle (1-16 chars)." },
+        "displayName": { "type": "string", "description": "Display name (1-40 chars)." },
+        "bio": { "type": "string", "description": "Short cuber bio (0-180 chars)." },
+        "mainEvent": { "type": "string", "description": "Preferred event label (e.g. 3×3×3)." },
+        "roles": { "type": "array", "description": "Up to 5 display role keys." },
+        "customRole": { "type": "string", "description": "Optional custom display role tag (0-28 chars)." },
+        "bestSingleMs": { "type": "integer", "description": "Best single solve in ms (0 if none)." },
+        "bestAo5Ms": { "type": "integer", "description": "Best Ao5 in ms (0 if none)." },
+        "bestAo12Ms": { "type": "integer", "description": "Best Ao12 in ms (0 if none)." },
+        "autoTrackPbMs": { "type": "integer", "description": "Best Auto Track AR solve in ms (0 if none)." },
+        "totalSolves": { "type": "integer", "description": "Total recorded solves count (>= 0)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": ["userId", "username", "displayName", "mainEvent", "roles", "bestSingleMs", "bestAo5Ms", "bestAo12Ms", "autoTrackPbMs", "totalSolves", "createdAt", "updatedAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Community feed entry sharing a PB, solve flex, or speedcubing note.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "description": "Matches Firebase Auth UID of the post author." },
+        "authorUsername": { "type": "string", "description": "Author handle (1-16 chars)." },
+        "authorDisplayName": { "type": "string", "description": "Author display name (1-40 chars)." },
+        "authorRoles": { "type": "array", "description": "Author display role badges (max 5)." },
+        "eventLabel": { "type": "string", "description": "Event label (e.g. 3×3×3, Auto Track AR, 2×2×2)." },
+        "message": { "type": "string", "description": "Post content (1-400 chars)." },
+        "resultLabel": { "type": "string", "description": "Optional formatted solve time or PB label (0-40 chars)." },
+        "scramble": { "type": "string", "description": "Optional scramble notation (0-240 chars)." },
+        "timestampMs": { "type": "integer", "description": "Client timestamp in epoch ms." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": ["authorUid", "authorUsername", "authorDisplayName", "authorRoles", "eventLabel", "message", "timestampMs", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -140,6 +181,14 @@
     "/users/{userId}/assistant_usage/{dateKey}": {
       "schema": { "$ref": "#/entities/AssistantUsage" },
       "description": "Per-user daily AI request usage counter."
+    },
+    "/community_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/CommunityProfile" },
+      "description": "Public cuber profile cards, display roles, and leaderboard stats."
+    },
+    "/community_posts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Community feed posts for PB flexes and discussions."
     }
   }
 }

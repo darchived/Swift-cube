@@ -77,10 +77,10 @@ object HomeTourCatalog {
             tip = "Send any cube state directly between the Playground and Solver.",
         ),
         HomeTourStep(
-            targetId = "learn",
-            title = "Learn",
-            description = "Work through Beginner LBL, CFOP, Roux, ZZ, Petrus, and Ortega in the Method Book with Ludo voice guidance and Training Lab drills.",
-            tip = "Every lesson starts from a valid scrambled cube state.",
+            targetId = "community",
+            title = "Community",
+            description = "Customize your cuber profile, equip display roles, share real PBs, and climb live 3×3, Auto Track AR, and 2×2 leaderboards.",
+            tip = "Sign in with Google to publish live rankings; local drafts stay private on device.",
         ),
         HomeTourStep(
             targetId = "theme",

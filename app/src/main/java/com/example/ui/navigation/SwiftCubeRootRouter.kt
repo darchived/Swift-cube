@@ -17,6 +17,7 @@ import com.example.externaltimer.ExternalTimerViewModel
 import com.example.methodbook.MethodBookViewModel
 import com.example.personalization.ThemeViewModel
 import com.example.playground.PlaygroundViewModel
+import com.example.social.CommunityProfileViewModel
 import com.example.solver.SolverViewModel
 import com.example.timer.ui.TimerViewModel
 import com.example.training.TrainingViewModel
@@ -49,6 +50,7 @@ fun SwiftCubeRootRouter(
     trainingViewModel: TrainingViewModel? = null,
     cameraTimerViewModel: CameraTimerViewModel? = null,
     externalTimerViewModel: ExternalTimerViewModel? = null,
+    communityViewModel: CommunityProfileViewModel? = null,
 ) {
     val context = LocalContext.current
     val activity = context.findActivity()
@@ -194,6 +196,7 @@ fun SwiftCubeRootRouter(
                     trainingViewModel = trainingViewModel,
                     cameraTimerViewModel = cameraTimerViewModel,
                     externalTimerViewModel = externalTimerViewModel,
+                    communityViewModel = communityViewModel,
                     onSelectThemeMode = viewModel::setThemeMode,
                     onSelectPreferredEvent = viewModel::setPreferredEvent,
                     onSelectPreferredMethod = viewModel::setPreferredMethod,

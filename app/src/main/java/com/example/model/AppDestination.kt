@@ -43,7 +43,7 @@ object PlatformModules {
     const val ROUTE_HOME = "home"
     const val ROUTE_TIMER = "timer"
     const val ROUTE_PLAY = "play"
-    const val ROUTE_LEARN = "learn"
+    const val ROUTE_COMMUNITY = "community"
     const val ROUTE_SETTINGS = "settings"
     const val ROUTE_ACCOUNT = "account"
     const val ROUTE_SOCIAL = "social"
@@ -60,7 +60,6 @@ object PlatformModules {
     const val ROUTE_PLAYGROUND = "playground"
     const val ROUTE_PLAYGROUND_APPEARANCE = "playground/appearance"
     const val ROUTE_SOLVER = "solver"
-    const val ROUTE_METHOD_BOOK = "method_book"
     const val ROUTE_TRAINING = "training"
     const val ROUTE_MODULE_PREFIX = "module/"
 
@@ -147,22 +146,6 @@ object PlatformModules {
             ),
         ),
         ModuleSpec(
-            id = "method_book",
-            title = "Method Book",
-            shortDescription = "Interactive 4-stage lessons across Beginner, CFOP, Roux, ZZ, Petrus, and Ortega (2×2).",
-            targetPhase = "Phase 5 · Active",
-            isImplemented = true,
-            group = ModuleGroup.LEARN,
-            icon = Icons.AutoMirrored.Outlined.MenuBook,
-            route = ROUTE_METHOD_BOOK,
-            plannedCapabilities = listOf(
-                "4-stage learning loop: Watch & Understand, Guided Practice, Independent Challenge, and Understanding Check",
-                "Verified algorithm library with search, filters, 3D playback, favorites, and interactive practice",
-                "Strict mastery tracking requiring independent solves, varied repetition, and understanding checks",
-                "Daily challenges, skill achievements, review recommendations, and offline SWIFT Coach guidance",
-            ),
-        ),
-        ModuleSpec(
             id = "training",
             title = "Training",
             shortDescription = "Cross, F2L, OLL/PLL, execution rhythm, inspection lab, and adaptive training plans.",
@@ -197,16 +180,16 @@ object PlatformModules {
         ModuleSpec(
             id = "profile",
             title = "Profile",
-            shortDescription = "Cuber identity, records, achievements, and visibility controls.",
-            targetPhase = "Phase 7–8",
-            isImplemented = false,
+            shortDescription = "Cuber identity, display roles, PBs, and recent solves with delete.",
+            targetPhase = "v1.0.4 · Active",
+            isImplemented = true,
             group = ModuleGroup.SOCIAL,
             icon = Icons.Outlined.Person,
-            route = moduleRoute("profile"),
+            route = ROUTE_COMMUNITY,
             plannedCapabilities = listOf(
-                "Google Sign-In and email/password accounts (Phase 7)",
-                "Username, display name, bio, country, and main event",
-                "Record summary, learning progress, and privacy controls",
+                "Google Sign-In and local guest mode profiles",
+                "Editable display name, handle, bio, and custom role tags",
+                "Real PB stats and recent solve management",
             ),
         ),
         ModuleSpec(
@@ -242,31 +225,31 @@ object PlatformModules {
         ModuleSpec(
             id = "community",
             title = "Community",
-            shortDescription = "Moderated posts, discussions, algorithm sharing, and clubs.",
-            targetPhase = "Phase 9",
-            isImplemented = false,
+            shortDescription = "Live PB flex feed, display roles, and cuber discussions.",
+            targetPhase = "v1.0.4 · Active",
+            isImplemented = true,
             group = ModuleGroup.SOCIAL,
             icon = Icons.Outlined.Forum,
-            route = moduleRoute("community"),
+            route = ROUTE_COMMUNITY,
             plannedCapabilities = listOf(
-                "Posts, comments, reactions, and algorithm sharing",
-                "Cubing clubs and discussion topics",
-                "Moderation queues, blocking, and reporting",
+                "Share real PB solves and progress updates with role badges",
+                "Cloud Firestore live feed when signed in with Google",
+                "Honest device drafts when offline or in guest mode",
             ),
         ),
         ModuleSpec(
             id = "leaderboards",
             title = "Leaderboards",
-            shortDescription = "Community rankings clearly separated from official WCA records.",
-            targetPhase = "Phase 9",
-            isImplemented = false,
+            shortDescription = "Community rankings across 3×3×3, Auto Track AR, and 2×2×2.",
+            targetPhase = "v1.0.4 · Active",
+            isImplemented = true,
             group = ModuleGroup.SOCIAL,
             icon = Icons.Outlined.Leaderboard,
-            route = moduleRoute("leaderboards"),
+            route = ROUTE_COMMUNITY,
             plannedCapabilities = listOf(
-                "Event and session-filtered community rankings",
-                "Clear labeling distinguishing unofficial vs. verified results",
-                "Friends and club leaderboards",
+                "Event-filtered rankings backed by real Firestore profiles",
+                "Zero fake cubers or simulated times",
+                "Self highlight with equipped display roles",
             ),
         ),
         ModuleSpec(

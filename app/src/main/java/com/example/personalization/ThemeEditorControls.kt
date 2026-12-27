@@ -115,6 +115,7 @@ fun ThemeSliderRow(
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
     formattedValue: String,
+    testTag: String? = null,
     onValueChange: (Float) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -137,6 +138,7 @@ fun ThemeSliderRow(
             value = value.coerceIn(valueRange.start, valueRange.endInclusive),
             onValueChange = onValueChange,
             valueRange = valueRange,
+            modifier = if (testTag != null) Modifier.testTag(testTag) else Modifier,
         )
     }
 }

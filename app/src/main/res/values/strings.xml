@@ -4,7 +4,7 @@
     <string name="nav_home">Home</string>
     <string name="nav_timer">Timer</string>
     <string name="nav_play">Play</string>
-    <string name="nav_learn">Learn</string>
+    <string name="nav_community">Community</string>
     <string name="nav_settings">Settings</string>
     <string name="action_back">Back</string>
     <string name="action_previous">Previous</string>
@@ -57,10 +57,10 @@
     <string name="home_quick_timer_sub">Active · Precision timer</string>
     <string name="home_quick_play_title">Play &amp; Solve</string>
     <string name="home_quick_play_sub">3D Playground &amp; Solver active</string>
-    <string name="home_quick_learn_title">Learn &amp; Train</string>
-    <string name="home_quick_learn_sub">Method Book &amp; Training Lab active</string>
-    <string name="home_quick_social_title">Community &amp; Battles</string>
-    <string name="home_quick_social_sub">Phase 9 · Pending</string>
+    <string name="home_quick_learn_title">Training Lab</string>
+    <string name="home_quick_learn_sub">Cross · F2L · OLL/PLL active</string>
+    <string name="home_quick_social_title">Community</string>
+    <string name="home_quick_social_sub">Profiles, Roles &amp; Leaderboards</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
@@ -87,8 +87,8 @@
     <string name="dest_play_hub_subtitle">Scramble generation, 3D playground, and cube solver modules.</string>
     <string name="dest_learn_hub_title">Learn &amp; Train</string>
     <string name="dest_learn_hub_subtitle">Method Book lessons and algorithm training systems.</string>
-    <string name="dest_social_hub_title">Profile &amp; Social</string>
-    <string name="dest_social_hub_subtitle">Accounts, friends, multiplayer battles, community, leaderboards, and achievements.</string>
+    <string name="dest_social_hub_title">Community &amp; Profile</string>
+    <string name="dest_social_hub_subtitle">Profiles, display roles, leaderboards, feed, friends, and multiplayer battles.</string>
     <string name="camera_timer_title">Camera Solve Mode</string>
     <string name="camera_timer_open_cd">Open live camera solve mode</string>
     <string name="camera_timer_privacy_cd">Camera privacy notice</string>

@@ -1,11 +1,34 @@
 # SWIFT CUBE — Project Status
 
-**Current version:** `SWIFT CUBE v1.0.2` (Personalization Engine — versions `0.9` and `0.10` intentionally skipped)  
-**Gradle values:** `versionCode = 15` · `versionName = "1.0.2"` (`displayVersion = "v1.0.2"`)  
+**Current version:** `SWIFT CUBE v1.0.4-beta` (Front-Cam Auto Track, Community & Roles, Editable HUD/Bars)  
+**Gradle values:** `versionCode = 17` · `versionName = "1.0.4-beta"` (`displayVersion = "v1.0.4-beta"`)  
 **Publisher:** ST3RLIGHT · **Team:** STARDEVS  
 **Package ID (`applicationId`):** `com.stardevs.swiftcube` (Kotlin `namespace` remains `com.example`)  
 **Platform:** Native Android (Kotlin + Jetpack Compose + Material 3)  
-**Current phase:** Phase 10 — Complete Recovery, Authentication Repair, Auto Track Rebuild & Learn Book Replacement — **Debug & Diagnostic Builds + Automated Tests Passed** (`24 suites, 158 tests, 0 fail, 0 err, 0 skip`; production release keystore signing, remote GitHub push/CI trigger, and physical-device/ADB/CameraX/TTS/Credential Manager verification remain `BLOCKED` in this cloud container).
+**Current phase:** `v1.0.4-beta` — Front-Cam/Webcam Auto Track HUD, Community + Profile Roles, Editable HUD & Bars Engine — **Debug & Diagnostic APKs + Automated Tests Passed** (`164/164 tests passed, 0 fail, 0 err, 0 skip`; physical front camera/USB webcam hardware, remote GitHub push/CI trigger, and production release keystore signing remain unavailable inside this cloud container).
+
+## v1.0.4-beta — Front-Cam Auto Track, Community & Roles, Editable HUD/Bars (`versionCode = 17`)
+
+- **Front-Camera Auto Track + External Webcam + Landscape Lock (`CameraTimerScreen.kt`, `CameraTimerViewModel.kt`)**: Defaulted to `AutoTrackCameraLens.FRONT` with horizontal mirror compensation, selectable `BACK` & `EXTERNAL` USB webcam, `SCREEN_ORIENTATION_SENSOR_LANDSCAPE` lock, `35–45 cm` guidance, `WALLPAPER_BACKDROP` default, distraction-free `RUNNING` mode, and clean Result HUD. Fixed unconditional `.clickable` semantics merging on non-`RUNNING` phases and added a synchronous `saveInFlight` guard to prevent duplicate auto-save / manual-save races.
+- **Community, Profile Flex & Display Roles (Learn/Method Book Removed from Active UI/Nav)**: Removed `ROUTE_LEARN` and `ROUTE_METHOD_BOOK` from active navigation, Home, Settings, onboarding, tour (now `Dashboard / Timer / Play / Community / Settings`), and assistant actions (14 active modules). Added Firestore-backed + local DataStore fallback **Community**, **Profile & Roles** (`DisplayRole` chips + custom tag, live Room PBs, recent solves), **Leaderboards**, and **Feed** with zero fabricated cubers/posts.
+- **Editable HUD & Bars Engine**: Connected `HudBarShape` (`TILE`, `ROUNDED`, `BUBBLE`), `HudBarFillStyle` (`TRANSPARENT`, `GLASS`, `FILLED`), `hudFillOpacity`, and `secondaryColorHex` into `Theme.kt`, `HairlinePanel`, `NavigationRail`/`NavigationBar`, 11 theme presets, `PersonalizationCenterSections.kt`, and `ThemeEditorScreen.kt`.
+- **Verification & Staged APKs (`public/build-outputs/`)**:
+  - `164/164` unit & Robolectric tests passed (`0` failures, `0` errors, `0` skipped); `compile_applet` succeeded.
+  - `public/build-outputs/SWIFT-CUBE-v1.0.4-beta-debug.apk` (`com.stardevs.swiftcube`, `versionCode=17`, `versionName=1.0.4-beta`, `34M`, SHA-256 `f3a1f6797da208ac50c7502ecf3e893445023f009a7dc824a2b99c4e29f36a89`, V2 debug-signed).
+  - `public/build-outputs/SWIFT-CUBE-v1.0.4-beta-diagnostic.apk` (`com.stardevs.swiftcube.diagnostic`, `versionCode=17`, `versionName=1.0.4-beta-diag`, `34M`, SHA-256 `c12739521aba4d41c5aad5e8c1d23450037e8ce304824ccaaa4e9fc5c121444b`, V2 debug-signed).
+  - Checksums written to `public/build-outputs/SHA256SUMS.txt`.
+
+## v1.0.3 — Auto Track HUD Alignment, CI Fixes & Staged APKs (`versionCode = 16`)
+
+- **MP4-Matched Landscape Auto Track HUD (`CameraTimerScreen.kt`)**:
+  - Updated `LandscapeAutoTrackHud` to match the uncluttered floating landscape HUD from the reference MP4s: subtle full-bleed wallpaper/camera vignette (`0.14f`–`0.18f`), transparent gradient `AutoTrackTopActionBar` with crimson status pill + white monospace scramble, unobstructed left floating 3D cube, right-center `OK / +2 / DNF / HIDE` pills directly above large white tabular `tnum` timer digits (`72sp–128sp`), and a compact floating bottom pill dock (`LandscapeHudBottomDock`) keeping all setup/scramble-check/inspection/solve actions off the central timer arena.
+- **CI & Gradle Configuration Cache Stabilization (`app/build.gradle.kts`, `Cube3DRenderBenchmark.kt`, `SwiftCubePhase6Test.kt`)**:
+  - Removed the `doFirst` Gradle script closure on `processDebugGoogleServices` (replaced with `MissingGoogleServicesStrategy.ERROR` while keeping `processDiagnosticGoogleServices` disabled) so `:app:testDebugUnitTest`, `:app:assembleDebug`, and `:app:assembleDiagnostic` pass with Gradle Configuration Cache enabled.
+  - Eliminated GC-spillover flakes in `Cube3DRenderBenchmark` (measuring zero-allocation `CubeRenderFrameBuffer` before legacy allocations + larger small-workload frame counts + 5-run noise filtering in `SwiftCubePhase6Test`), achieving `7.35x` overall speedup (`0` failures across `24 suites, 158 tests`).
+- **Staged APKs (`public/build-outputs/`)**:
+  - `public/build-outputs/SWIFT-CUBE-v1.0.3-debug.apk` (`com.stardevs.swiftcube`, `versionCode=16`, `versionName=1.0.3`, SHA-256 `6fd9680a08a3cb5c7e93ec9189bf8b4efa27a14466178ad5e39d7cc9f05c807d`, V2 debug-signed).
+  - `public/build-outputs/SWIFT-CUBE-v1.0.3-diagnostic.apk` (`com.stardevs.swiftcube.diagnostic`, `versionCode=16`, `versionName=1.0.3-diag`, SHA-256 `aa41300f7a0ca6b602282358b0ed1ad191f235638934f543425743efa3540d5b`, V2 debug-signed).
+  - Checksums written to `public/build-outputs/SHA256SUMS.txt`.
 
 ## Phase 10 — Complete Recovery, Auth Repair, Auto Track Rebuild & Learn Book Replacement (`versionCode = 15`)
 
@@ -249,7 +272,7 @@
 
 ## Known Limitations
 
-- **Version code monotonic rule**: `versionCode = 15` (`versionName = "1.0.2"`, `DISPLAY_VERSION = "v1.0.2"`), bumped monotonically from `versionCode = 14`.
+- **Version code monotonic rule**: `versionCode = 16` (`versionName = "1.0.3"`, `DISPLAY_VERSION = "v1.0.3"`), bumped monotonically from `versionCode = 15`.
 - **3D Benchmark scope**: `Cube3DRenderBenchmark` measures host-JVM CPU geometry/lighting/projection/sort pipeline preparation rather than physical device GPU rasterization.
 - **Foundation scope honesty**: Method Book Roux, ZZ, and Petrus tracks remain core-foundation tracks rather than complete full-case lookup tables.
 - **No `.git` / remote in container**: No `.git` / remote repository access inside the build container prevents pushing changes or triggering remote GitHub Actions workflows directly from here.

@@ -52,7 +52,6 @@ internal fun TrainingDashboardTab(
     onOpenTab: (TrainingTab) -> Unit,
     onOpenRecommendation: (TrainingRecommendation) -> Unit,
     onSaveGoals: (daily: Int, weekly: Int, crossTarget: Int, inspLimit: Int) -> Unit,
-    onOpenMethodBook: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val analytics = uiState.analytics
@@ -192,7 +191,7 @@ internal fun TrainingDashboardTab(
                 horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
             ) {
                 QuickTrainerButton("Inspection Lab", "training_quick_inspection", { onOpenTab(TrainingTab.INSPECTION) }, Modifier.weight(1f))
-                QuickTrainerButton("Method Book", "training_quick_method_book", onOpenMethodBook, Modifier.weight(1f))
+                QuickTrainerButton("Analytics", "training_quick_analytics", { onOpenTab(TrainingTab.ANALYTICS) }, Modifier.weight(1f))
             }
         }
 

@@ -26,6 +26,8 @@ import com.example.personalization.AppThemePreferencesRepository
 import com.example.personalization.DataStoreAppThemePreferencesRepository
 import com.example.playground.DataStorePlaygroundPreferencesRepository
 import com.example.playground.PlaygroundPreferencesRepository
+import com.example.social.CommunityPreferencesRepository
+import com.example.social.DataStoreCommunityPreferencesRepository
 import com.example.solver.DataStoreSolverPreferencesRepository
 import com.example.solver.SolverPreferencesRepository
 import com.example.timer.data.BackupManager
@@ -69,6 +71,7 @@ interface AppContainer {
     val cameraSolveRepository: CameraSolveRepository
     val externalTimerRepository: ExternalTimerRepository
     val externalTimerManager: ExternalTimerManager
+    val communityPreferencesRepository: CommunityPreferencesRepository
     val solveRepository: SolveRepository
     val scrambleService: ScrambleService
     val backupManager: BackupManager
@@ -215,6 +218,10 @@ class DefaultAppContainer(context: Context) : AppContainer {
 
     override val externalTimerManager: ExternalTimerManager by lazy {
         ExternalTimerManager(appContext)
+    }
+
+    override val communityPreferencesRepository: CommunityPreferencesRepository by lazy {
+        DataStoreCommunityPreferencesRepository.create(appContext)
     }
 
     private val database: SwiftCubeDatabase by lazy {

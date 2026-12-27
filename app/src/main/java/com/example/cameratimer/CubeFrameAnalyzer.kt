@@ -74,7 +74,11 @@ class CubeFrameAnalyzer(
         isCustomCalibrated = false
     }
 
-    fun analyzeImageProxy(image: ImageProxy, timestampMs: Long): AnalyzedFrameBundle {
+    fun analyzeImageProxy(
+        image: ImageProxy,
+        timestampMs: Long,
+        mirrorHorizontal: Boolean = false,
+    ): AnalyzedFrameBundle {
         val startNs = System.nanoTime()
         if (image.format != ImageFormat.YUV_420_888 || image.planes.size < 3) {
             return AnalyzedFrameBundle(
@@ -109,12 +113,14 @@ class CubeFrameAnalyzer(
         val rotation = ((image.imageInfo.rotationDegrees % 360) + 360) % 360
 
         fun sampleRgb(normX: Float, normY: Float): Int {
+            // Front camera preview is mirrored horizontally for natural movement; mirror sample coordinates to match.
+            val effectiveX = if (mirrorHorizontal) 1f - normX else normX
             // Map logical upright preview coordinates (0..1) into raw sensor buffer coordinates.
             val (sx, sy) = when (rotation) {
-                90 -> normY to (1f - normX)
-                180 -> (1f - normX) to (1f - normY)
-                270 -> (1f - normY) to normX
-                else -> normX to normY
+                90 -> normY to (1f - effectiveX)
+                180 -> (1f - effectiveX) to (1f - normY)
+                270 -> (1f - normY) to effectiveX
+                else -> effectiveX to normY
             }
             val px = (sx * (width - 1)).toInt().coerceIn(0, width - 1)
             val py = (sy * (height - 1)).toInt().coerceIn(0, height - 1)

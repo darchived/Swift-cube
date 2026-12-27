@@ -76,7 +76,37 @@ enum class AutoTrackEnvironmentMode(val storageKey: String, val label: String) {
 
     companion object {
         fun fromKey(key: String?): AutoTrackEnvironmentMode =
-            entries.firstOrNull { it.storageKey == key } ?: CAMERA_LIVE
+            entries.firstOrNull { it.storageKey == key } ?: WALLPAPER_BACKDROP
+    }
+}
+
+/**
+ * Editable bar & HUD container geometry across Navigation bars, panels, and Auto Track pills.
+ */
+enum class HudBarShape(val storageKey: String, val label: String, val cornerRadiusDp: Float) {
+    TILE("tile", "Tiles", 4f),
+    ROUNDED("rounded", "Rounded", 12f),
+    BUBBLE("bubble", "Bubbles", 999f),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): HudBarShape =
+            entries.firstOrNull { it.storageKey == key } ?: BUBBLE
+    }
+}
+
+/**
+ * Editable fill treatment for Navigation bars, panels, and HUD controls.
+ */
+enum class HudBarFillStyle(val storageKey: String, val label: String) {
+    TRANSPARENT("transparent", "Transparent"),
+    GLASS("glass", "Translucent Glass"),
+    FILLED("filled", "Filled Solid"),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): HudBarFillStyle =
+            entries.firstOrNull { it.storageKey == key } ?: GLASS
     }
 }
 

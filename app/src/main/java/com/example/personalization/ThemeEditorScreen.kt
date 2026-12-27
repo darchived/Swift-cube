@@ -329,7 +329,11 @@ fun ThemeEditorScreen(
                     )
                 }
 
-                4 -> { // Surfaces & Controls
+                4 -> { // Surfaces, HUD & Bars
+                    PersonalizationHudBarsSection(
+                        cfg = cfg,
+                        onUpdatePreview = editConfig,
+                    )
                     HairlinePanel {
                         Column(
                             modifier = Modifier.padding(SwiftCubeSpacing.Base),

@@ -179,6 +179,9 @@ class Phase10AutoTrackTest {
         composeRule.onNodeWithTag("camera_hud_penalty_plus2").assertIsDisplayed()
         composeRule.onNodeWithTag("camera_hud_penalty_dnf").assertIsDisplayed()
         composeRule.onNodeWithTag("camera_hud_hide_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("camera_ar_start_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("camera_start_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("camera_new_scramble_btn").assertIsDisplayed()
 
         // Toggle +2 penalty pill directly from HUD
         composeRule.onNodeWithTag("camera_hud_penalty_plus2").performClick()

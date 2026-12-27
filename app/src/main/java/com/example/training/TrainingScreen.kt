@@ -43,7 +43,6 @@ fun TrainingScreen(
     viewModel: TrainingViewModel,
     appearance: CubeAppearanceConfig,
     timerPrecision: TimePrecision,
-    onOpenMethodBook: () -> Unit,
     onOpenAssistant: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -203,14 +202,9 @@ fun TrainingScreen(
                         timerPrecision = timerPrecision,
                         onOpenTab = viewModel::selectTab,
                         onOpenRecommendation = { rec ->
-                            if (rec.targetMethodId != null && rec.targetTab == null) {
-                                onOpenMethodBook()
-                            } else {
-                                viewModel.openRecommendation(rec)
-                            }
+                            viewModel.openRecommendation(rec)
                         },
                         onSaveGoals = viewModel::updateGoals,
-                        onOpenMethodBook = onOpenMethodBook,
                     )
                     TrainingTab.CROSS -> CrossTrainerTab(
                         uiState = uiState,
@@ -240,7 +234,6 @@ fun TrainingScreen(
                     TrainingTab.ANALYTICS -> TrainingAnalyticsTab(
                         uiState = uiState,
                         timerPrecision = timerPrecision,
-                        onOpenMethodBook = onOpenMethodBook,
                     )
                 }
             }

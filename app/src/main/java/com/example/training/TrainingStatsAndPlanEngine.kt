@@ -262,7 +262,7 @@ object TrainingStatsAndPlanEngine {
                 WeakAreaSummary(
                     area = "Method Review: ${needsReviewLesson.title}",
                     evidence = "Flagged for review by Method Book mastery evidence.",
-                    suggestedMethodRoute = com.example.model.PlatformModules.ROUTE_METHOD_BOOK,
+                    suggestedMethodRoute = com.example.model.PlatformModules.ROUTE_TRAINING,
                 ),
             )
         }

@@ -195,7 +195,7 @@ class SwiftCubePhase2ExpansionTest {
         assertTrue(imported.config.assistantCompactBubbles)
 
         // Built-in list check
-        assertEquals(5, BuiltInAppThemes.all.size)
+        assertEquals(11, BuiltInAppThemes.all.size)
         assertTrue(BuiltInAppThemes.swiftMono.config.useDefaultPalette)
 
         // Invalid JSON rejected safely

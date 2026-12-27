@@ -63,6 +63,7 @@ data class CameraTimerUiState(
     val trackingInterruptions: Int = 0,
     val report: CameraSolveReport? = null,
     val savedToHistory: Boolean = false,
+    val lastSavedRecordId: String? = null,
     val savedRecords: List<CameraSolveRecord> = emptyList(),
     val showDiagnosticsSheet: Boolean = false,
     val showManualMoveSheet: Boolean = false,
@@ -114,11 +115,14 @@ class CameraTimerViewModel(
     private var pauseStartedMs: Long = 0L
     private var lastFrameAnalyzedMs: Long = 0L
     private var scrambleStableMatchFrames: Int = 0
+    private var pendingInspectionEnabled: Boolean = true
+    private var pendingVoiceAlertEnabled: Boolean = true
     private var nextEventId: Long = 1L
     private var nextAnimId: Long = 1L
     private var framesAnalyzed: Long = 0L
     private var framesSkipped: Long = 0L
     private var avgFrameMs: Float = 0f
+    private var saveInFlight: Boolean = false
 
     init {
         viewModelScope.launch {
@@ -245,6 +249,8 @@ class CameraTimerViewModel(
         val current = _uiState.value
         val validDuration = inspectionDurationSec.coerceIn(5, 60)
         scrambleStableMatchFrames = 0
+        pendingInspectionEnabled = inspectionEnabled
+        pendingVoiceAlertEnabled = voiceAlertEnabled
         if (scrambleVerificationRequired && current.scrambleText.isNotBlank() && !current.scrambleVerified) {
             frameAnalyzer.reset()
             recognizer.startTracking(current.cubeState)
@@ -477,13 +483,14 @@ class CameraTimerViewModel(
             recognitionState = if (report.isVerifiedSolved) RecognitionState.SOLVED_VERIFIED else RecognitionState.IDLE,
             statusNote = note,
         )
-        if (current.arFlowActive && report.isVerifiedSolved && finalMs > 0L) {
+        if ((current.arFlowActive || report.isVerifiedSolved) && report.isVerifiedSolved && finalMs > 0L) {
             saveReportToHistory()
         }
     }
 
     fun returnToSetup(generateNextScramble: Boolean = false) {
         tickerJob?.cancel()
+        saveInFlight = false
         recognizer.reset()
         frameAnalyzer.reset()
         stateHistory.clear()
@@ -510,6 +517,7 @@ class CameraTimerViewModel(
             trackingInterruptions = 0,
             report = null,
             savedToHistory = false,
+            lastSavedRecordId = null,
             currentStage = analyzer.detectVerifiedStage(startState),
             statusNote = "Ready for next AR camera solve.",
         )
@@ -522,7 +530,10 @@ class CameraTimerViewModel(
      * Entry point for CameraX [ImageAnalysis] frames on a background executor.
      * Throttled to ~12-15 Hz to protect 3D rendering smoothness, memory, and battery.
      */
-    fun onCameraFrame(image: ImageProxy) {
+    fun onCameraFrame(
+        image: ImageProxy,
+        mirrorHorizontal: Boolean = false,
+    ) {
         val nowMs = monotonicClockMs()
         val phase = _uiState.value.phase
         val activeAnalysis = phase == CameraSolveModePhase.RUNNING ||
@@ -536,7 +547,7 @@ class CameraTimerViewModel(
         lastFrameAnalyzedMs = nowMs
         val elapsedSolveMs = if (phase == CameraSolveModePhase.RUNNING) currentElapsedMs() else 0L
         val bundle = try {
-            frameAnalyzer.analyzeImageProxy(image, elapsedSolveMs)
+            frameAnalyzer.analyzeImageProxy(image, elapsedSolveMs, mirrorHorizontal = mirrorHorizontal)
         } finally {
             image.close()
         }
@@ -640,7 +651,11 @@ class CameraTimerViewModel(
                     scrambleVerified = true,
                     scrambleMatchCount = 9,
                     recognitionState = RecognitionState.TRACKING,
-                    scrambleCheckStatus = "Front face matches scramble (9/9). Tap Start Inspection to begin.",
+                    scrambleCheckStatus = "Front face matched (9/9) — starting automatically!",
+                )
+                confirmScrambleAndStartInspection(
+                    inspectionEnabled = pendingInspectionEnabled,
+                    voiceAlertEnabled = pendingVoiceAlertEnabled,
                 )
             } else {
                 _uiState.value = current.copy(
@@ -867,7 +882,8 @@ class CameraTimerViewModel(
     fun saveReportToHistory(sessionId: Long? = null) {
         val current = _uiState.value
         val report = current.report ?: return
-        if (current.savedToHistory) return
+        if (current.savedToHistory || saveInFlight) return
+        saveInFlight = true
 
         val effectivePenalty = when {
             current.activeSolvePenalty == SolvePenalty.DNF ||
@@ -879,40 +895,56 @@ class CameraTimerViewModel(
         }
 
         viewModelScope.launch {
-            val targetSessionId = sessionId
-                ?: solveRepository.ensureDefaultSessionForEvent(CubeEvent.THREE.id).id
-            val statusTag = if (report.isVerifiedSolved) "Verified" else "Unverified"
-            val summaryNote = "[AR Camera · $statusTag] ${report.faceTurnCount} moves · ${String.format("%.2f", report.averageTps)} TPS"
-            val roomId = if (report.finalTimeMs > 0L) {
-                solveRepository.saveSolve(
-                    eventId = CubeEvent.THREE.id,
-                    sessionId = targetSessionId,
-                    rawTimeMs = report.finalTimeMs,
-                    penalty = effectivePenalty,
-                    scramble = report.scramble,
-                    note = summaryNote,
-                )
-            } else {
-                null
-            }
-
-            val record = CameraSolveRecord(
-                id = "cam_${UUID.randomUUID().toString().take(12)}",
-                roomSolveId = roomId,
-                timestampMs = System.currentTimeMillis(),
-                report = report,
-            )
-            cameraSolveRepository.saveRecord(record)
-
-            _uiState.value = _uiState.value.copy(
-                savedToHistory = true,
-                statusBanner = if (report.isVerifiedSolved) {
-                    "Verified AR solve saved to Timer history & PB stats (no video stored)."
+            try {
+                val targetSessionId = sessionId
+                    ?: solveRepository.ensureDefaultSessionForEvent(CubeEvent.THREE.id).id
+                val statusTag = if (report.isVerifiedSolved) "Verified" else "Unverified"
+                val summaryNote = "[AR Camera · $statusTag] ${report.faceTurnCount} moves · ${String.format("%.2f", report.averageTps)} TPS"
+                val roomId = if (report.finalTimeMs > 0L) {
+                    solveRepository.saveSolve(
+                        eventId = CubeEvent.THREE.id,
+                        sessionId = targetSessionId,
+                        rawTimeMs = report.finalTimeMs,
+                        penalty = effectivePenalty,
+                        scramble = report.scramble,
+                        note = summaryNote,
+                    )
                 } else {
-                    "Unverified solve logged as DNF in Timer history with report metadata."
-                },
-            )
+                    null
+                }
+
+                val record = CameraSolveRecord(
+                    id = "cam_${UUID.randomUUID().toString().take(12)}",
+                    roomSolveId = roomId,
+                    timestampMs = System.currentTimeMillis(),
+                    report = report,
+                )
+                cameraSolveRepository.saveRecord(record)
+
+                _uiState.value = _uiState.value.copy(
+                    savedToHistory = true,
+                    lastSavedRecordId = record.id,
+                    statusBanner = if (report.isVerifiedSolved) {
+                        "Verified AR solve saved to Timer history & PB stats (no video stored)."
+                    } else {
+                        "Unverified solve logged as DNF in Timer history with report metadata."
+                    },
+                )
+            } finally {
+                saveInFlight = false
+            }
         }
+    }
+
+    fun deleteLastSavedSolve() {
+        val targetId = _uiState.value.lastSavedRecordId
+            ?: _uiState.value.savedRecords.firstOrNull()?.id
+            ?: return
+        deleteSavedRecord(targetId)
+        _uiState.value = _uiState.value.copy(
+            savedToHistory = false,
+            lastSavedRecordId = null,
+        )
     }
 
     fun deleteSavedRecord(id: String) {
@@ -923,6 +955,8 @@ class CameraTimerViewModel(
                 runCatching { solveRepository.deleteSolve(roomId) }
             }
             _uiState.value = _uiState.value.copy(
+                savedToHistory = if (_uiState.value.lastSavedRecordId == id) false else _uiState.value.savedToHistory,
+                lastSavedRecordId = if (_uiState.value.lastSavedRecordId == id) null else _uiState.value.lastSavedRecordId,
                 statusBanner = "Deleted saved AR solve from history & statistics.",
             )
         }

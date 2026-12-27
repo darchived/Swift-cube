@@ -628,7 +628,6 @@ class SwiftCubePhase6Test {
                         viewModel = vm,
                         appearance = CubeAppearanceConfig(),
                         timerPrecision = TimePrecision.CENTISECONDS,
-                        onOpenMethodBook = {},
                         onOpenAssistant = {},
                         onBack = {},
                     )
@@ -716,9 +715,7 @@ class SwiftCubePhase6Test {
                 }
             }
             composeTestRule.waitForIdle()
-            composeTestRule.onNodeWithTag("nav_item_learn").performClick()
-            composeTestRule.waitForIdle()
-            composeTestRule.onNodeWithTag("module_row_training").performScrollTo().performClick()
+            composeTestRule.onNodeWithTag("home_row_training").performScrollTo().performClick()
             composeTestRule.waitForIdle()
             composeTestRule.onNodeWithText("Training & Performance Lab").assertIsDisplayed()
         } finally {
