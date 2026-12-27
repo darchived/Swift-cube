@@ -923,9 +923,30 @@ class CameraTimerViewModel(
                 runCatching { solveRepository.deleteSolve(roomId) }
             }
             _uiState.value = _uiState.value.copy(
+                savedToHistory = if (target != null && _uiState.value.report?.scramble == target.report.scramble && _uiState.value.report?.finalTimeMs == target.report.finalTimeMs) false else _uiState.value.savedToHistory,
                 statusBanner = "Deleted saved AR solve from history & statistics.",
             )
         }
+    }
+
+    fun deleteLatestSavedRecord() {
+        val latest = _uiState.value.savedRecords.maxByOrNull { it.timestampMs } ?: return
+        deleteSavedRecord(latest.id)
+    }
+
+    /**
+     * Clears transient uncertainty and re-anchors optical tracking to the last verified CubeState
+     * without inventing moves or resetting the authoritative cube.
+     */
+    fun reacquireCube() {
+        val current = _uiState.value
+        frameAnalyzer.reset()
+        recognizer.syncVerifiedState(current.cubeState, clearInterruption = true)
+        _uiState.value = current.copy(
+            uncertainPrompt = null,
+            recognitionState = if (current.cubeState.isSolved()) RecognitionState.SOLVED_VERIFIED else RecognitionState.TRACKING_RECOVERED,
+            statusNote = "Re-acquiring cube from last verified state — hold front face steady.",
+        )
     }
 
     fun updateCameraState(cameraState: CameraState) {
