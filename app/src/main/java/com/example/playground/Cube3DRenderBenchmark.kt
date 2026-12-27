@@ -200,34 +200,36 @@ object Cube3DRenderBenchmark {
             frames: Int,
             stepFn: (frameIdx: Int, useLegacy: Boolean) -> Unit,
         ) {
+            // Measure zero-allocation optimized pipeline first so garbage created by the legacy
+            // pipeline does not trigger Young-Gen GC during the optimized timing window.
             val t0 = System.nanoTime()
-            for (i in 0 until frames) stepFn(i, true)
-            val t1 = System.nanoTime()
             for (i in 0 until frames) stepFn(i, false)
+            val t1 = System.nanoTime()
+            for (i in 0 until frames) stepFn(i, true)
             val t2 = System.nanoTime()
             results += BenchmarkWorkloadResult(
                 workloadName = name,
                 cubeSize = cubeSize,
                 framesMeasured = frames,
-                legacyTotalMs = (t1 - t0) / 1_000_000.0,
-                optimizedTotalMs = (t2 - t1) / 1_000_000.0,
+                legacyTotalMs = (t2 - t1) / 1_000_000.0,
+                optimizedTotalMs = (t1 - t0) / 1_000_000.0,
             )
         }
 
-        // 1. Single turn (3x3, 300 frames across 20 turns)
+        // 1. Single turn (3x3, 400 frames across turns)
         val rMove = CubeState.parseSingleMove("R", 3)!!
-        measure("Single Turn (3×3)", 3, 300) { i, legacy ->
+        measure("Single Turn (3×3)", 3, 400) { i, legacy ->
             val p = (i % 15 + 1) / 16f
             if (legacy) runLegacyFrame(warmState, appearance, -36f, 28f, 1.0f, rMove, p)
             else frameBuffer.populateFrame(warmMesh, warmState, appCache, -36f, 28f, 1.0f, 1080f, 1080f, rMove, p, true)
         }
 
-        // 2. Consecutive turns (3x3, 20 rapid moves × 10 frames = 200 frames)
+        // 2. Consecutive turns (3x3, 20 rapid moves × 20 frames = 400 frames)
         val seq20 = CubeState.parseMoveSequence("R U R' U' F R U' R' U' R U R' F' U2 M' U2 M R2 U D'", 3)
             .let { (it as com.example.timer.cube.MoveParseResult.Valid).moves }
-        measure("Consecutive Turns (20× 3×3)", 3, 200) { i, legacy ->
-            val move = seq20[(i / 10) % seq20.size]
-            val p = ((i % 10) + 1) / 11f
+        measure("Consecutive Turns (20× 3×3)", 3, 400) { i, legacy ->
+            val move = seq20[(i / 20) % seq20.size]
+            val p = ((i % 20) + 1) / 21f
             if (legacy) runLegacyFrame(warmState, appearance, -36f, 28f, 1.0f, move, p)
             else frameBuffer.populateFrame(warmMesh, warmState, appCache, -36f, 28f, 1.0f, 1080f, 1080f, move, p, true)
         }
@@ -242,27 +244,27 @@ object Cube3DRenderBenchmark {
             else frameBuffer.populateFrame(mesh5, state5, appCache, -36f, 28f, 1.0f, 1080f, 1080f, move5, p, false)
         }
 
-        // 4. Camera orbit rotation (3x3, 180 frames)
-        measure("Camera Orbit Drag (3×3)", 3, 180) { i, legacy ->
-            val yaw = -180f + i * 2f
+        // 4. Camera orbit rotation (3x3, 400 frames)
+        measure("Camera Orbit Drag (3×3)", 3, 400) { i, legacy ->
+            val yaw = -180f + (i % 180) * 2f
             val pitch = -30f + (i % 60)
             if (legacy) runLegacyFrame(warmState, appearance, yaw, pitch, 1.0f, null, 0f)
             else frameBuffer.populateFrame(warmMesh, warmState, appCache, yaw, pitch, 1.0f, 1080f, 1080f, null, 0f, true)
         }
 
-        // 5. Pinch Zoom (3x3, 120 frames)
-        measure("Pinch Zoom (3×3)", 3, 120) { i, legacy ->
+        // 5. Pinch Zoom (3x3, 400 frames)
+        measure("Pinch Zoom (3×3)", 3, 400) { i, legacy ->
             val zoom = 0.65f + (i % 50) * 0.02f
             if (legacy) runLegacyFrame(warmState, appearance, -36f, 28f, zoom, null, 0f)
             else frameBuffer.populateFrame(warmMesh, warmState, appCache, -36f, 28f, zoom, 1080f, 1080f, null, 0f, true)
         }
 
-        // 6. Cube sizes 2x2 through 7x7 (100 animated frames each)
+        // 6. Cube sizes 2x2 through 7x7 (300 animated frames each)
         for (n in 2..7) {
             val st = CubeState.solved(n)
             val m = meshCache.getValue(n)
             val mv = CubeState.parseSingleMove("R", n)!!
-            measure("Size ${n}×${n} Animated Turn", n, 100) { i, legacy ->
+            measure("Size ${n}×${n} Animated Turn", n, 300) { i, legacy ->
                 val p = ((i % 10) + 1) / 11f
                 if (legacy) runLegacyFrame(st, appearance, -36f, 28f, 1.0f, mv, p)
                 else frameBuffer.populateFrame(m, st, appCache, -36f, 28f, 1.0f, 1080f, 1080f, mv, p, true)
