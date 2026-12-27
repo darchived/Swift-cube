@@ -431,6 +431,7 @@ data class TimerBehaviorSettings(
     val inspectionAudioAlerts: Boolean = true,
     val inspectionVisualAlerts: Boolean = true,
     val startMode: StartMode = StartMode.HOLD_TO_START,
+    val activationFingerCount: Int = 1,
     val holdDelayMs: Long = 300L, // 0, 150, 300, 500
     val precision: TimePrecision = TimePrecision.CENTISECONDS,
     val keyboardShortcutsEnabled: Boolean = true,
@@ -449,6 +450,7 @@ data class TimerBehaviorSettings(
         put("inspectionAudioAlerts", inspectionAudioAlerts)
         put("inspectionVisualAlerts", inspectionVisualAlerts)
         put("startMode", startMode.storageKey)
+        put("activationFingerCount", activationFingerCount)
         put("holdDelayMs", holdDelayMs)
         put("precision", precision.storageKey)
         put("keyboardShortcutsEnabled", keyboardShortcutsEnabled)
@@ -473,6 +475,7 @@ data class TimerBehaviorSettings(
                     inspectionAudioAlerts = obj.optBoolean("inspectionAudioAlerts", true),
                     inspectionVisualAlerts = obj.optBoolean("inspectionVisualAlerts", true),
                     startMode = StartMode.fromStorageKey(obj.optString("startMode")),
+                    activationFingerCount = obj.optInt("activationFingerCount", 1).coerceIn(1, 2),
                     holdDelayMs = obj.optLong("holdDelayMs", 300L).coerceIn(0L, 1_000L),
                     precision = TimePrecision.fromStorageKey(obj.optString("precision")),
                     keyboardShortcutsEnabled = obj.optBoolean("keyboardShortcutsEnabled", true),
