@@ -355,6 +355,7 @@ fun TimerScreen(
                 activeEvent = uiState.activeEvent,
                 isTimingOrHolding = isTimingOrHolding,
                 inspectionEnabled = uiState.settings.inspectionEnabled,
+                activationFingerCount = uiState.settings.activationFingerCount,
                 externalTimerStatusLabel = externalTimerStatusLabel,
                 onPreviewModeChanged = { newMode ->
                     viewModel.updateStyle { it.copy(scramblePreviewMode = newMode.storageKey) }
