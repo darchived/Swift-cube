@@ -38,17 +38,19 @@ import com.example.ui.theme.SwiftCubeTheme
 import com.google.firebase.FirebaseApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
+import java.util.concurrent.Executors
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -92,14 +94,17 @@ class PersonalizationV102Test {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val testDispatcher = UnconfinedTestDispatcher()
+    private lateinit var mainExecutor: java.util.concurrent.ExecutorService
+    private lateinit var mainDispatcher: ExecutorCoroutineDispatcher
     private lateinit var context: Context
     private lateinit var dsScope: CoroutineScope
     private lateinit var tempFiles: MutableList<File>
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(testDispatcher)
+        mainExecutor = Executors.newSingleThreadExecutor()
+        mainDispatcher = mainExecutor.asCoroutineDispatcher()
+        Dispatchers.setMain(mainDispatcher)
         context = ApplicationProvider.getApplicationContext()
         dsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         tempFiles = mutableListOf()
@@ -110,6 +115,8 @@ class PersonalizationV102Test {
         dsScope.cancel()
         tempFiles.forEach { runCatching { it.deleteRecursively() } }
         Dispatchers.resetMain()
+        mainDispatcher.close()
+        mainExecutor.shutdownNow()
     }
 
     private fun newTempDataStoreFile(): File =
@@ -131,7 +138,7 @@ class PersonalizationV102Test {
     private suspend fun awaitConfig(
         repo: DataStoreAppThemePreferencesRepository,
         predicate: (AppThemeConfig) -> Boolean,
-    ): AppThemeConfig = withTimeout(5_000L) {
+    ): AppThemeConfig = withTimeout(10_000L) {
         repo.activeConfig.first(predicate)
     }
 

@@ -541,6 +541,7 @@ class SwiftCubePhase6Test {
 
     @Test
     fun cube3DRenderBenchmark_showsSubstantialSpeedupAcross2x2To7x7() {
+        Cube3DRenderBenchmark.runBenchmarkSuite() // JIT warmup for shared CI runners
         val runs = (1..3).map { Cube3DRenderBenchmark.runBenchmarkSuite() }
         val results = runs.first()
         assertTrue("Expected >= 11 benchmark workloads", results.size >= 11)

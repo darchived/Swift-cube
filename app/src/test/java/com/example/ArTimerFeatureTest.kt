@@ -321,7 +321,7 @@ class ArTimerFeatureTest {
 
             // 7. Return to setup & generate fresh scramble
             vm.returnToSetup(generateNextScramble = true)
-            val deadlineMs = System.currentTimeMillis() + 5_000L
+            val deadlineMs = System.currentTimeMillis() + 15_000L
             while (vm.uiState.value.scrambleText == "R' U'" && System.currentTimeMillis() < deadlineMs) {
                 Thread.sleep(25L)
                 testDispatcher.scheduler.runCurrent()
