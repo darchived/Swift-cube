@@ -248,6 +248,7 @@ fun TimerVisualPreviewSurface(
     activeEvent: CubeEvent = CubeEvent.THREE,
     isTimingOrHolding: Boolean = false,
     inspectionEnabled: Boolean = true,
+    activationFingerCount: Int = 1,
     externalTimerStatusLabel: String? = null,
     onPreviewModeChanged: ((ScramblePreviewMode) -> Unit)? = null,
     onTimerPressDown: (() -> Unit)? = null,
@@ -527,21 +528,34 @@ fun TimerVisualPreviewSurface(
             val timerTouchModifier = if (!isMiniPreview && currentOnPressDown != null && currentOnPressUp != null) {
                 Modifier
                     .testTag("timer_touch_surface")
-                    .pointerInput(Unit) {
+                    .pointerInput(activationFingerCount) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = true)
-                            currentOnPressDown?.invoke()
+                            val requiredFingers = activationFingerCount.coerceIn(1, 2)
                             var cancelled = false
-                            while (true) {
+                            var activated = requiredFingers == 1
+                            if (activated) currentOnPressDown?.invoke()
+
+                            while (!activated) {
                                 val event = awaitPointerEvent()
-                                if (event.changes.all { !it.pressed }) {
+                                if (event.changes.any { it.isConsumed }) cancelled = true
+                                val pressedCount = event.changes.count { it.pressed }
+                                if (pressedCount >= requiredFingers) {
+                                    activated = true
+                                    currentOnPressDown?.invoke()
+                                } else if (pressedCount == 0) {
                                     break
                                 }
-                                if (event.changes.any { it.isConsumed }) {
-                                    cancelled = true
-                                }
                             }
-                            currentOnPressUp?.invoke(cancelled)
+
+                            if (activated) {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    if (event.changes.any { it.isConsumed }) cancelled = true
+                                    if (event.changes.all { !it.pressed }) break
+                                }
+                                currentOnPressUp?.invoke(cancelled)
+                            }
                         }
                     }
             } else {
