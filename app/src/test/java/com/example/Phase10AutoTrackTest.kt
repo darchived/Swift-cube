@@ -255,6 +255,82 @@ class Phase10AutoTrackTest {
         }
     }
 
+    @Test
+    fun t06_autoTrackVoiceQueue_enforcesNonOverlappingSingleCueAndPriorityReplace() {
+        val spoken = mutableListOf<Pair<String, String>>()
+        var stopCount = 0
+        var shutdownCount = 0
+        val queue = com.example.cameratimer.AutoTrackVoiceQueue(
+            speakAction = { id, text ->
+                spoken.add(id to text)
+                true
+            },
+            stopAction = { stopCount++ },
+            shutdownAction = { shutdownCount++ },
+        )
+
+        // First cue starts immediately; duplicate and second cue do not overlap it.
+        queue.enqueue("Hold cube steady")
+        queue.enqueue("Hold cube steady")
+        queue.enqueue("Check front face")
+        assertEquals(1, spoken.size)
+        assertEquals("Hold cube steady", queue.activeText())
+        assertEquals(1, queue.pendingCount())
+
+        // Advancing only happens when the active utterance finishes.
+        queue.onUtteranceDone("wrong_id")
+        assertEquals(1, spoken.size)
+        queue.onUtteranceDone(spoken.first().first)
+        assertEquals(2, spoken.size)
+        assertEquals("Check front face", queue.activeText())
+
+        // Priority warning cancels stale cue immediately.
+        queue.replaceAndSpeak("8 seconds left")
+        assertEquals(1, stopCount)
+        assertEquals("8 seconds left", queue.activeText())
+        assertEquals(0, queue.pendingCount())
+
+        // Disabling clears queue and stops speech; subsequent cues are ignored.
+        queue.setEnabled(false)
+        assertEquals(null, queue.activeText())
+        queue.enqueue("Should not speak")
+        assertEquals(3, spoken.size)
+
+        queue.dispose()
+        assertEquals(1, shutdownCount)
+    }
+
+    @Test
+    fun t07_computeTrimmedAverageMs_computesRealAo5AndAo12WithoutFabrication() {
+        assertEquals(null, com.example.cameratimer.computeTrimmedAverageMs(listOf(1000L, 2000L, 3000L, 4000L), 5))
+        // Sorted: [1000, 2000, 3000, 4000, 9000] -> trim 1000 & 9000 -> avg(2000, 3000, 4000) = 3000
+        assertEquals(
+            3000L,
+            com.example.cameratimer.computeTrimmedAverageMs(listOf(9000L, 2000L, 4000L, 1000L, 3000L), 5),
+        )
+        assertEquals(null, com.example.cameratimer.computeTrimmedAverageMs(List(11) { 10_000L }, 12))
+        val twelve = listOf(1000L, 2000L, 2000L, 2000L, 2000L, 2000L, 2000L, 2000L, 2000L, 2000L, 2000L, 9999L)
+        assertEquals(2000L, com.example.cameratimer.computeTrimmedAverageMs(twelve, 12))
+    }
+
+    @Test
+    fun t08_reacquireCube_preservesVerifiedCubeStateAndClearsUncertainty() {
+        val camRepo = InMemoryCameraRepo()
+        val solveRepo = SolveRepository(InMemoryTimerDao())
+        val vm = CameraTimerViewModel(
+            cameraSolveRepository = camRepo,
+            solveRepository = solveRepo,
+            monotonicClockMs = { 100L },
+        )
+        vm.loadInitialScramble("R U R' U'")
+        val expectedState = vm.uiState.value.cubeState
+        vm.reacquireCube()
+        assertEquals(expectedState, vm.uiState.value.cubeState)
+        assertEquals(null, vm.uiState.value.uncertainPrompt)
+        assertEquals(com.example.cameratimer.RecognitionState.TRACKING_RECOVERED, vm.uiState.value.recognitionState)
+        vm.returnToSetup()
+    }
+
     private class InMemoryCameraRepo : CameraSolveRepository {
         val items = mutableListOf<CameraSolveRecord>()
         private val flow = MutableStateFlow<List<CameraSolveRecord>>(emptyList())

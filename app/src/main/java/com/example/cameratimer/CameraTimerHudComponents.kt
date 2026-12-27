@@ -169,13 +169,15 @@ internal fun CleanCameraPreviewBox(
                     }
                 }
 
+                // Observe ON_PAUSE / ON_RESUME so camera hardware is never held in background.
                 DisposableEffect(lifecycleOwner, retryNonce) {
-                    val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
                     var provider: ProcessCameraProvider? = null
-                    val listener = Runnable {
+                    var bound = false
+                    var disposed = false
+
+                    fun bindCamera(cp: ProcessCameraProvider) {
+                        if (disposed || bound) return
                         runCatching {
-                            val cp = cameraProviderFuture.get()
-                            provider = cp
                             val preview = Preview.Builder().build().also {
                                 it.surfaceProvider = previewView.surfaceProvider
                             }
@@ -193,13 +195,48 @@ internal fun CleanCameraPreviewBox(
                                 preview,
                                 analysis,
                             )
+                            bound = true
+                        }.onFailure { err ->
+                            onCameraError(err.localizedMessage ?: "Rear camera could not start on this device.")
+                        }
+                    }
+
+                    fun unbindCamera() {
+                        if (!bound) return
+                        runCatching { provider?.unbindAll() }
+                        bound = false
+                    }
+
+                    val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+                    val listener = Runnable {
+                        if (disposed) return@Runnable
+                        runCatching {
+                            val cp = cameraProviderFuture.get()
+                            provider = cp
+                            if (lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                                bindCamera(cp)
+                            }
                         }.onFailure { err ->
                             onCameraError(err.localizedMessage ?: "Rear camera could not start on this device.")
                         }
                     }
                     cameraProviderFuture.addListener(listener, ContextCompat.getMainExecutor(context))
+
+                    val lifecycleObserver = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                        when (event) {
+                            androidx.lifecycle.Lifecycle.Event.ON_RESUME -> provider?.let(::bindCamera)
+                            androidx.lifecycle.Lifecycle.Event.ON_PAUSE,
+                            androidx.lifecycle.Lifecycle.Event.ON_STOP,
+                            -> unbindCamera()
+                            else -> Unit
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+
                     onDispose {
-                        runCatching { provider?.unbindAll() }
+                        disposed = true
+                        lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+                        unbindCamera()
                         analyzerExecutor.shutdown()
                     }
                 }
@@ -365,7 +402,7 @@ internal fun UncertainRecoveryCard(
                         .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
                         .testTag("camera_uncertain_skip"),
                 ) {
-                    Text("Skip")
+                    Text("Reacquire")
                 }
             }
             if (prompt.alternatives.isNotEmpty()) {
@@ -519,3 +556,143 @@ private fun DiagRow(label: String, value: String) {
         Text(value, style = MonoMetricStyle, color = MaterialTheme.colorScheme.onSurface)
     }
 }
+
+/**
+ * Slim vertical glass icon dock positioned beside the left-middle 3D cube in Standby/Post-Solve
+ * landscape HUD, mirroring the quick-tool rail in the user's reference recordings.
+ */
+@Composable
+internal fun AutoTrackQuickDock(
+    showCameraToggle: Boolean,
+    cameraDrawerOpen: Boolean,
+    onNewScramble: () -> Unit,
+    onToggleCameraDrawer: () -> Unit,
+    onOpenSettings: (() -> Unit)?,
+    onOpenDiagnostics: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = Color.Black.copy(alpha = 0.44f),
+        shape = RoundedCornerShape(999.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+        modifier = modifier.testTag("camera_hud_quick_dock"),
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            androidx.compose.material3.IconButton(
+                onClick = onNewScramble,
+                modifier = Modifier.size(38.dp).testTag("camera_dock_new_scramble"),
+            ) {
+                Text(
+                    text = "SCR",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                )
+            }
+            if (showCameraToggle) {
+                androidx.compose.material3.IconButton(
+                    onClick = onToggleCameraDrawer,
+                    modifier = Modifier.size(36.dp).testTag("camera_dock_toggle_preview"),
+                ) {
+                    Text(
+                        text = if (cameraDrawerOpen) "CAM" else "OFF",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (cameraDrawerOpen) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.72f),
+                    )
+                }
+            }
+            if (onOpenSettings != null) {
+                androidx.compose.material3.IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.size(36.dp).testTag("camera_dock_settings"),
+                ) {
+                    Text(
+                        text = "SET",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.90f),
+                    )
+                }
+            }
+            androidx.compose.material3.IconButton(
+                onClick = onOpenDiagnostics,
+                modifier = Modifier.size(36.dp).testTag("camera_dock_diagnostics"),
+            ) {
+                Text(
+                    text = "LOG",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.90f),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Compact bottom-right solve statistics readout derived strictly from persisted verified
+ * AR solve records. Displays "--" whenever fewer solves exist than required for an average.
+ */
+@Composable
+internal fun AutoTrackStatsSummary(
+    savedRecords: List<CameraSolveRecord>,
+    precision: com.example.timer.model.TimePrecision,
+    modifier: Modifier = Modifier,
+) {
+    val verifiedTimes = remember(savedRecords) {
+        savedRecords
+            .sortedByDescending { it.timestampMs }
+            .filter { it.report.isVerifiedSolved && it.report.finalTimeMs > 0L }
+            .map { it.report.finalTimeMs }
+    }
+    val count = verifiedTimes.size
+    val bestMs = verifiedTimes.minOrNull()
+    val avgMs = if (verifiedTimes.isNotEmpty()) verifiedTimes.average().toLong() else null
+    val ao5Ms = computeTrimmedAverageMs(verifiedTimes, 5)
+    val ao12Ms = computeTrimmedAverageMs(verifiedTimes, 12)
+
+    fun fmt(ms: Long?): String = if (ms == null) "--" else com.example.timer.model.TimeFormatter.format(ms, precision)
+
+    Column(
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.42f), MaterialTheme.shapes.small)
+            .border(1.dp, Color.White.copy(alpha = 0.14f), MaterialTheme.shapes.small)
+            .padding(horizontal = 8.dp, vertical = 5.dp)
+            .testTag("camera_hud_stats_summary"),
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+    ) {
+        StatHudRow("ROUND", "$count")
+        StatHudRow("BEST", fmt(bestMs))
+        StatHudRow("AVG", fmt(avgMs))
+        StatHudRow("AO5", fmt(ao5Ms))
+        StatHudRow("AO12", fmt(ao12Ms))
+    }
+}
+
+@Composable
+private fun StatHudRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.widthIn(min = 104.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.65f),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            color = Color.White,
+        )
+    }
+}
+
+internal fun computeTrimmedAverageMs(latestFirstTimes: List<Long>, n: Int): Long? {
+    if (latestFirstTimes.size < n || n < 3) return null
+    val slice = latestFirstTimes.take(n).sorted()
+    val trimmed = slice.subList(1, slice.size - 1)
+    return trimmed.average().toLong()
+}
+

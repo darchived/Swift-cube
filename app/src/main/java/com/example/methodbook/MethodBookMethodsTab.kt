@@ -74,7 +74,34 @@ internal fun MethodBookMethodsTab(
             .padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Md),
         verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
     ) {
-        // 1. Ordered Top-Level Method Selector (1. Beginner -> 2. CFOP -> 3. Roux -> 4. ZZ -> 5. Other)
+        // 1. Fresh Learn Book Home Header & Structured Method Cards
+        val totalMastered = MethodBookCatalog.lessons.count { lesson ->
+            uiState.progress.lessonProgress[lesson.id]?.computeMasteryStatus() == MasteryStatus.MASTERED
+        }
+        HairlinePanel(modifier = Modifier.testTag("learn_book_home_header")) {
+            Column(
+                modifier = Modifier.padding(SwiftCubeSpacing.Base),
+                verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xs),
+            ) {
+                Text(
+                    text = "LEARN BOOK",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "Choose a solving method and learn by doing.",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Every lesson walks through Understand, Explore on 3D cube, Guided turns, Independent challenge, and Concept check — $totalMastered / ${MethodBookCatalog.lessons.size} mastered overall.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        // Structured Method Selector Row (preserves method_chip_* tags & covers Beginner, CFOP, Roux, ZZ, Petrus/Ortega)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -83,24 +110,59 @@ internal fun MethodBookMethodsTab(
         ) {
             MethodBookCatalog.orderedMethods.forEach { method ->
                 val selected = method == activeMethod
+                val methodLessons = MethodBookCatalog.lessonsForMethod(method)
+                val methodMastered = methodLessons.count { l ->
+                    uiState.progress.lessonProgress[l.id]?.computeMasteryStatus() == MasteryStatus.MASTERED
+                }
+                val methodFraction = if (methodLessons.isNotEmpty()) {
+                    methodMastered.toFloat() / methodLessons.size.toFloat()
+                } else {
+                    0f
+                }
                 Surface(
                     onClick = { viewModel.selectMethod(method) },
-                    shape = MaterialTheme.shapes.small,
+                    shape = MaterialTheme.shapes.medium,
                     color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
                     border = BorderStroke(
-                        1.dp,
-                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        width = if (selected) 1.5.dp else 1.dp,
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                     ),
                     modifier = Modifier
-                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                        .heightIn(min = 84.dp)
                         .testTag("method_chip_${method.id}"),
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         Text(
                             text = "${method.orderIndex}. ${method.title}",
                             style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
                             color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
+                        )
+                        Text(
+                            text = "${method.difficultyLabel} · $methodMastered/${methodLessons.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                        )
+                        LinearProgressIndicator(
+                            progress = { methodFraction },
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                            trackColor = if (selected) {
+                                MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.25f)
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp),
                         )
                     }
                 }
