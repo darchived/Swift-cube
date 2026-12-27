@@ -41,7 +41,11 @@ fun ForgotPasswordScreen(
     recoveryInstructions: String? = null,
     submittedUsername: String? = null,
     onClearInstructions: () -> Unit = {},
-    backendStatus: BackendStatus = if (isBackendConfigured) BackendStatus.CONNECTED else BackendStatus.NOT_CONFIGURED,
+    backendStatus: BackendStatus = if (isBackendConfigured) {
+        BackendStatus.AUTHENTICATION_REQUIRED
+    } else {
+        BackendStatus.CONFIGURATION_MISSING
+    },
 ) {
     var username by rememberSaveable { mutableStateOf("") }
     var usernameError by rememberSaveable { mutableStateOf<String?>(null) }

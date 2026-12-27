@@ -245,8 +245,17 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Verify Firebase Google Services config for com.stardevs.swiftcube
+        run: |
+          test -s app/google-services.json
+          grep -q '"package_name": "com.stardevs.swiftcube"' app/google-services.json
+
       - name: Build Debug & Diagnostic Side-by-Side APKs
-        run: ./gradlew :app:assembleDebug :app:assembleDiagnostic --stacktrace
+        run: |
+          ./gradlew :app:assembleDebug :app:assembleDiagnostic --stacktrace
+          test -s app/build/generated/res/processDebugGoogleServices/values/values.xml
+          grep -q 'default_web_client_id' app/build/generated/res/processDebugGoogleServices/values/values.xml
+          grep -q 'google_app_id' app/build/generated/res/processDebugGoogleServices/values/values.xml
 
       - name: Build Signed Release APK & AAB (when signing secrets configured)
         if: steps.signing.outputs.signing_status == 'release_signed'

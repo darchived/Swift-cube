@@ -151,18 +151,24 @@ fun AuthScreenScaffold(
 fun AuthBackendNoticeBanner(
     notice: String,
     modifier: Modifier = Modifier,
-    status: BackendStatus = BackendStatus.NOT_CONFIGURED,
+    status: BackendStatus = BackendStatus.CONFIGURATION_MISSING,
 ) {
     val (title, icon) = when (status) {
         BackendStatus.CONNECTED -> "BACKEND CONNECTED" to Icons.Outlined.CloudDone
+        BackendStatus.CONNECTING -> "CONNECTING TO BACKEND" to Icons.Outlined.Info
         BackendStatus.OFFLINE -> "BACKEND OFFLINE" to Icons.Outlined.WifiOff
-        BackendStatus.NOT_CONFIGURED -> "FIREBASE NOT CONFIGURED" to Icons.Outlined.CloudOff
-        BackendStatus.AUTH_UNAVAILABLE -> "AUTHENTICATION UNAVAILABLE" to Icons.Outlined.ErrorOutline
+        BackendStatus.CONFIGURATION_MISSING -> "CONFIGURATION MISSING" to Icons.Outlined.CloudOff
+        BackendStatus.AUTHENTICATION_REQUIRED -> "AUTHENTICATION REQUIRED" to Icons.Outlined.Info
+        BackendStatus.AUTHENTICATION_FAILED -> "AUTHENTICATION FAILED" to Icons.Outlined.ErrorOutline
     }
     HairlinePanel(
         modifier = modifier.testTag("auth_backend_notice"),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        borderColor = MaterialTheme.colorScheme.outline,
+        borderColor = if (status == BackendStatus.AUTHENTICATION_FAILED) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.colorScheme.outline
+        },
     ) {
         Row(
             modifier = Modifier.padding(SwiftCubeSpacing.Md),

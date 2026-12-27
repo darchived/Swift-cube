@@ -61,6 +61,7 @@ import com.example.assistant.AssistantContextSnapshot
 import com.example.assistant.AssistantScreen
 import com.example.assistant.AssistantUiState
 import com.example.assistant.AssistantViewModel
+import com.example.cameratimer.AutoTrackSettingsScreen
 import com.example.cameratimer.CameraTimerScreen
 import com.example.cameratimer.CameraTimerUiState
 import com.example.cameratimer.CameraTimerViewModel
@@ -214,6 +215,7 @@ fun SwiftCubeAppShell(
         currentRoute == PlatformModules.ROUTE_TIMER_STATS ||
         currentRoute == PlatformModules.ROUTE_TIMER_SETTINGS ||
         currentRoute == PlatformModules.ROUTE_TIMER_CAMERA ||
+        currentRoute == PlatformModules.ROUTE_AUTO_TRACK_SETTINGS ||
         currentRoute == PlatformModules.ROUTE_TIMER_EXTERNAL ||
         currentRoute == PlatformModules.ROUTE_THEME_EDITOR ||
         currentRoute == PlatformModules.ROUTE_ASSISTANT ||
@@ -533,6 +535,9 @@ private fun SwiftCubeNavHost(
                     onOpenCameraTimer = if (cameraTimerViewModel != null) {
                         { navController.navigate(PlatformModules.ROUTE_TIMER_CAMERA) }
                     } else null,
+                    onOpenAutoTrackSettings = {
+                        navController.navigate(PlatformModules.ROUTE_AUTO_TRACK_SETTINGS)
+                    },
                     onOpenExternalTimer = if (externalTimerViewModel != null) {
                         { navController.navigate(PlatformModules.ROUTE_TIMER_EXTERNAL) }
                     } else null,
@@ -612,6 +617,9 @@ private fun SwiftCubeNavHost(
                     onOpenArTimer = if (cameraTimerViewModel != null) {
                         { navController.navigate(PlatformModules.ROUTE_TIMER_CAMERA) }
                     } else null,
+                    onOpenAutoTrackSettings = {
+                        navController.navigate(PlatformModules.ROUTE_AUTO_TRACK_SETTINGS)
+                    },
                 )
             }
         }
@@ -629,9 +637,25 @@ private fun SwiftCubeNavHost(
                     appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
                     personalization = themeUiState?.effectiveConfig ?: com.example.personalization.AppThemeConfig(),
                     timerSettings = timerUiState?.settings ?: com.example.timer.model.TimerBehaviorSettings(),
+                    onOpenSettings = { navController.navigate(PlatformModules.ROUTE_AUTO_TRACK_SETTINGS) },
                     onBack = { navController.popBackStack() },
                 )
             }
+        }
+        composable(PlatformModules.ROUTE_AUTO_TRACK_SETTINGS) {
+            AutoTrackSettingsScreen(
+                timerSettings = timerUiState?.settings ?: com.example.timer.model.TimerBehaviorSettings(),
+                themeConfig = themeUiState?.config ?: com.example.personalization.AppThemeConfig(),
+                isCalibrationCustom = cameraTimerUiState?.opticalCalibrationActive ?: false,
+                onUpdateTimerSettings = { transform -> timerViewModel?.updateSettings(transform) },
+                onUpdateThemeConfig = { transform -> themeViewModel?.updateConfig(transform) },
+                onPickWallpaperPhoto = { uri -> themeViewModel?.setBackgroundImage(uri) },
+                onClearWallpaperPhoto = { themeViewModel?.clearBackgroundImage() },
+                onResetOpticalCalibration = { cameraTimerViewModel?.resetOpticalCalibration() },
+                onLaunchAutoTrack = { navController.navigate(PlatformModules.ROUTE_TIMER_CAMERA) },
+                onOpenPersonalization = { navController.navigate(PlatformModules.ROUTE_THEME_EDITOR) },
+                onBack = { navController.popBackStack() },
+            )
         }
         composable(PlatformModules.ROUTE_TIMER_EXTERNAL) {
             if (externalTimerViewModel != null && externalTimerUiState != null) {
@@ -889,6 +913,10 @@ private fun SwiftCubeNavHost(
                 assistantMessageCount = assistantUiState?.messages?.size ?: 0,
                 solveCount = timerUiState?.stats?.totalCount ?: 0,
                 sessionCount = timerUiState?.sessions?.size ?: 0,
+                arTimerEnabled = timerUiState?.settings?.arTimerEnabled ?: false,
+                onToggleArTimer = timerViewModel?.let { tvm ->
+                    { enabled -> tvm.updateSettings { it.copy(arTimerEnabled = enabled) } }
+                },
                 onNavigate = { route -> navController.navigate(route) },
             )
         }

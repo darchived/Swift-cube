@@ -64,6 +64,8 @@ fun SettingsScreen(
     assistantMessageCount: Int = 0,
     solveCount: Int = 0,
     sessionCount: Int = 0,
+    arTimerEnabled: Boolean = false,
+    onToggleArTimer: ((Boolean) -> Unit)? = null,
 ) {
     Box(
         modifier = modifier
@@ -99,14 +101,21 @@ fun SettingsScreen(
                     val profile = uiState.accountProfile
                     val statusLabel = when (uiState.backendStatus) {
                         BackendStatus.CONNECTED -> "Google Sign-In · Connected"
+                        BackendStatus.CONNECTING -> "Connecting…"
                         BackendStatus.OFFLINE -> "Google Sign-In · Offline"
-                        BackendStatus.NOT_CONFIGURED -> "Not configured"
-                        BackendStatus.AUTH_UNAVAILABLE -> "Authentication unavailable"
+                        BackendStatus.CONFIGURATION_MISSING -> "Configuration missing"
+                        BackendStatus.AUTHENTICATION_REQUIRED -> "Sign in required"
+                        BackendStatus.AUTHENTICATION_FAILED -> "Authentication failed"
                     }
                     if (profile != null) {
                         KeyValueRow(
                             label = "Status",
-                            value = if (uiState.backendStatus == BackendStatus.OFFLINE) "Signed in · Offline" else "Signed in · Connected",
+                            value = when (uiState.backendStatus) {
+                                BackendStatus.OFFLINE -> "Signed in · Offline"
+                                BackendStatus.CONNECTING -> "Syncing…"
+                                BackendStatus.AUTHENTICATION_FAILED -> "Signed in · Attention needed"
+                                else -> "Signed in · Connected"
+                            },
                             monoValue = false,
                         )
                         KeyValueRow(label = "Username", value = "@${profile.username}")
@@ -147,16 +156,54 @@ fun SettingsScreen(
                         }
                         SettingsActionRow(
                             title = "Sign In",
-                            trailing = if (uiState.backendStatus == BackendStatus.CONNECTED) "Google" else uiState.backendStatus.label,
+                            trailing = if (uiState.backendStatus == BackendStatus.AUTHENTICATION_REQUIRED ||
+                                uiState.backendStatus == BackendStatus.CONNECTED
+                            ) "Google" else uiState.backendStatus.label,
                             onClick = onOpenSignIn,
                             testTag = "settings_open_sign_in",
                             showDivider = true,
                         )
                         SettingsActionRow(
-                            title = "Create Account",
-                            trailing = if (uiState.backendStatus == BackendStatus.CONNECTED) "Register" else "Local info",
+                            title = "Create Cloud Profile",
+                            trailing = if (uiState.backendStatus == BackendStatus.AUTHENTICATION_REQUIRED ||
+                                uiState.backendStatus == BackendStatus.CONNECTED
+                            ) "Google" else "Guest ready",
                             onClick = onOpenSignUp,
                             testTag = "settings_open_sign_up",
+                            showDivider = false,
+                        )
+                    }
+                }
+            }
+
+            // 1b. Auto Track (AR Camera Timer)
+            Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
+                SectionHeader(title = "Auto Track")
+                HairlinePanel {
+                    if (onToggleArTimer != null) {
+                        SettingsSwitchRow(
+                            title = "Enable Auto Track",
+                            subtitle = "Track your physical 3×3 cube via rear camera for auto-start, live 3D sync, and WCA inspection.",
+                            checked = arTimerEnabled,
+                            onCheckedChange = onToggleArTimer,
+                            testTag = "settings_auto_track_switch",
+                        )
+                    }
+                    SettingsActionRow(
+                        title = "Auto Track Settings & Calibration",
+                        subtitle = "Backdrop mode, wallpaper, lighting calibration, 8s voice cue & 3D cube layout.",
+                        trailing = if (arTimerEnabled) "Active" else "Configure",
+                        onClick = { onNavigate(PlatformModules.ROUTE_AUTO_TRACK_SETTINGS) },
+                        testTag = "settings_open_auto_track_settings",
+                        showDivider = arTimerEnabled,
+                    )
+                    if (arTimerEnabled) {
+                        SettingsActionRow(
+                            title = "Launch Auto Track",
+                            subtitle = "Open full-screen landscape/portrait Auto Track camera solve HUD.",
+                            trailing = "Camera",
+                            onClick = { onNavigate(PlatformModules.ROUTE_TIMER_CAMERA) },
+                            testTag = "settings_open_auto_track_camera",
                             showDivider = false,
                         )
                     }

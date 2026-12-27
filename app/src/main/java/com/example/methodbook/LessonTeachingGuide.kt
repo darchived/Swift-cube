@@ -22,6 +22,13 @@ enum class TeachingSubStage(val number: Int, val label: String) {
     DEMONSTRATE(3, "Demonstrate"),
 }
 
+data class ConceptSpotterCheck(
+    val prompt: String,
+    val options: List<String>,
+    val correctIndex: Int,
+    val explanation: String,
+)
+
 data class LessonUnderstandCard(
     val whatItIs: String,
     val whyItMatters: String,
@@ -29,6 +36,7 @@ data class LessonUnderstandCard(
     val keyPieces: String,
     val howToSpotThem: String,
     val completedLook: String,
+    val spotterCheck: ConceptSpotterCheck,
 )
 
 data class LessonObserveReport(
@@ -78,7 +86,7 @@ object LessonTeachingGuide {
             ChallengeObjective.DAISY_SOLVED ->
                 "Putting the 4 White edges around the Yellow center first lets you ignore side centers while gathering the edges, removing beginner guesswork."
             ChallengeObjective.BOTTOM_CROSS_SOLVED ->
-                "Every future corner, second-layer edge, and last-layer step relies on the 4 bottom edges matching their fixed side centers."
+                "Every future corner, second-layer edge, and last-layer step relies on the 4 bottom edges matching both White on D and their fixed side centers."
             ChallengeObjective.FIRST_LAYER_SOLVED ->
                 "Completing the bottom face and matching all 4 side bottom rows locks in Layer 1 so you can build upward cleanly."
             ChallengeObjective.F2L_SOLVED ->
@@ -127,9 +135,9 @@ object LessonTeachingGuide {
         }
 
         val howToSpot = if (focusKindFor(lesson) != CubeFocusKind.NONE && focusKindFor(lesson) != CubeFocusKind.PLL_LAST_LAYER) {
-            "Switch 'Other cube pieces' to Black in the 3D toolbar to hide unrelated stickers and spotlight only the pieces that matter here."
+            "Tap 'Black' in the Focus toolbar to hide unrelated stickers and spotlight only the pieces that define this step."
         } else {
-            "Rotate the 3D cube to inspect the side bands, headlights, and matching color bars around the top layer."
+            "Orbit the 3D cube to read side bands, headlights, and matching bars around the top layer."
         }
 
         return LessonUnderstandCard(
@@ -139,6 +147,140 @@ object LessonTeachingGuide {
             keyPieces = lesson.highlightedPiecesNote,
             howToSpotThem = howToSpot,
             completedLook = completedLook,
+            spotterCheck = buildSpotterCheck(lesson),
+        )
+    }
+
+    private fun buildSpotterCheck(lesson: LessonSpec): ConceptSpotterCheck = when (lesson.demoGoalObjective) {
+        ChallengeObjective.DAISY_SOLVED -> ConceptSpotterCheck(
+            prompt = "Which pieces count toward completing the Daisy on top?",
+            options = listOf(
+                "Only the 4 White edge petals around the Yellow center",
+                "All 4 White corners and 4 White edges matched to side centers",
+                "Any 4 corners showing White on Top",
+            ),
+            correctIndex = 0,
+            explanation = "During the Daisy, corners do not matter at all — focus purely on the 4 White edge stickers surrounding the Yellow center.",
+        )
+        ChallengeObjective.BOTTOM_CROSS_SOLVED -> ConceptSpotterCheck(
+            prompt = "When is a White Cross edge truly solved on the Bottom (D) layer?",
+            options = listOf(
+                "White touches D AND its side color matches that face's center (or the other 3 edges' relative order)",
+                "White touches D even if Green sits on the Red center",
+                "Only when all 4 bottom corners are already inserted",
+            ),
+            correctIndex = 0,
+            explanation = "Center pieces stay fixed on a 3×3 cube, so cross edges must match F/R/B/L centers cleanly.",
+        )
+        ChallengeObjective.FIRST_LAYER_SOLVED -> ConceptSpotterCheck(
+            prompt = "Where should you stage a White corner in the top layer before inserting it?",
+            options = listOf(
+                "Directly above the bottom corner slot between its two matching side centers",
+                "Directly opposite its matching centers across the cube",
+                "It can be inserted from any slot regardless of side colors",
+            ),
+            correctIndex = 0,
+            explanation = "Staging the corner above its home slot ensures triggers drop all 3 colors into alignment immediately.",
+        )
+        ChallengeObjective.F2L_SOLVED -> ConceptSpotterCheck(
+            prompt = "In intuitive F2L, if your corner and matching edge sit in U with White facing the side and DIFFERENT colors on top, what happens next?",
+            options = listOf(
+                "Align over the target slot and insert directly in one 3–4 move trigger (like U R U' R')",
+                "Hide the corner in an empty slot and flip the edge with F2",
+                "Break the White cross permanently first",
+            ),
+            correctIndex = 0,
+            explanation = "Different top colors with White on the side is already a ready-to-pair case — no splitting step needed!",
+        )
+        ChallengeObjective.TOP_CROSS_ORIENTED -> ConceptSpotterCheck(
+            prompt = "During Step 1 of Top Orientation, which stickers do you inspect?",
+            options = listOf(
+                "Only the 4 top cross edge stickers (Dot, L at 9 & 12, or horizontal Line)",
+                "All 9 top stickers plus side corner headlights",
+                "Only the middle-layer F2L edges",
+            ),
+            correctIndex = 0,
+            explanation = "Ignore corner twist during EO — forming the 4-edge cross cuts the remaining corner cases down to just 7.",
+        )
+        ChallengeObjective.OLL_FULL_FACE_SOLVED -> ConceptSpotterCheck(
+            prompt = "What defines a completed OLL / Top Face Orientation step?",
+            options = listOf(
+                "All 9 top stickers match the U center color while F2L stays completely intact",
+                "All 4 sides around the top layer already form solid bars",
+                "Only the top edges are Yellow",
+            ),
+            correctIndex = 0,
+            explanation = "OLL orients the top face to a single solid color cleanly before PLL permutes the sides.",
+        )
+        ChallengeObjective.ROUX_LEFT_1X2X3_SOLVED, ChallengeObjective.ROUX_BOTH_1X2X3_SOLVED -> ConceptSpotterCheck(
+            prompt = "Which layers remain completely free after building the Left 1×2×3 First Block in Roux?",
+            options = listOf(
+                "R, r, U, and M — letting you build the Right 1×2×3 block without touching Left",
+                "Only D and B moves",
+                "Only U2 and F2 moves",
+            ),
+            correctIndex = 0,
+            explanation = "Because First Block uses only the Left column, R, r, U, and the M-slice never disturb it.",
+        )
+        ChallengeObjective.ROUX_CMLL_SOLVED -> ConceptSpotterCheck(
+            prompt = "Which pieces MUST stay solved after Roux CMLL?",
+            options = listOf(
+                "Both Left & Right 1×2×3 blocks plus all 4 U-layer corners (M/U edges may scramble)",
+                "All 6 faces completely solved",
+                "Only the White cross",
+            ),
+            correctIndex = 0,
+            explanation = "CMLL ignores the 6 last edges (M + U edges), giving you shorter, faster corner algorithms!",
+        )
+        ChallengeObjective.ZZ_EOLINE_SOLVED, ChallengeObjective.EO_ALL_GOOD_OR_F2L -> ConceptSpotterCheck(
+            prompt = "Which turns change edge orientation (flip Good <-> Bad edges) on a 3×3 cube?",
+            options = listOf(
+                "ONLY quarter turns of Front and Back (F, F', B, B')",
+                "R and U turns",
+                "F2 and B2 half turns",
+            ),
+            correctIndex = 0,
+            explanation = "Once all 12 edges are oriented GOOD via F/B quarter turns, `<R, U, L, D>` moves keep EO 100% preserved.",
+        )
+        ChallengeObjective.PETRUS_2X2X2_DBL_SOLVED -> ConceptSpotterCheck(
+            prompt = "What pieces make up the Petrus 2×2×2 DBL block?",
+            options = listOf(
+                "DBL corner, D/B/L centers, and the 3 edges between them (DB, DL, BL)",
+                "All 4 bottom cross edges and 2 top corners",
+                "Only the U face corners",
+            ),
+            correctIndex = 0,
+            explanation = "Building a solid 2×2×2 corner block frees R, U, and F for smooth expansion and mid-solve EO.",
+        )
+        ChallengeObjective.ORTEGA_FIRST_FACE_2X2 -> ConceptSpotterCheck(
+            prompt = "In 2×2 Ortega Step 1, do the side colors of your bottom face need to match each other?",
+            options = listOf(
+                "No — build any solid 4-sticker bottom face first; PBL fixes both layers' side bars later",
+                "Yes — all 4 bottom corners must match sides before OLL",
+                "Yes — only diagonal corners may differ",
+            ),
+            correctIndex = 0,
+            explanation = "Skipping bottom side matching saves 2–4 moves on average and sets up fast 1-step PBL finishes.",
+        )
+        ChallengeObjective.TOP_CORNERS_ORIENTED_2X2 -> ConceptSpotterCheck(
+            prompt = "What must stay preserved while orienting the top face on 2×2?",
+            options = listOf(
+                "Your already-built Bottom (D) face color and its side bar arrangement",
+                "Only one corner on Top",
+                "Nothing — D can break",
+            ),
+            correctIndex = 0,
+            explanation = "2×2 OLL algorithms preserve the solid D face so you flow immediately into PBL.",
+        )
+        else -> ConceptSpotterCheck(
+            prompt = "What is the key checkpoint before finishing this step?",
+            options = listOf(
+                "Preserve earlier solved sections while aligning the target pieces by reading side bars & headlights",
+                "Scramble the bottom cross to swap two top edges",
+                "Only inspect one face of the cube",
+            ),
+            correctIndex = 0,
+            explanation = "Reading 2 adjacent sides (Front + Right) lets you recognize and solve without unnecessary cube rotations.",
         )
     }
 
@@ -149,8 +291,8 @@ object LessonTeachingGuide {
         val eval = CubeGoalEvaluator.evaluate(startState, lesson.demoGoalObjective)
         val note = when {
             eval.isSatisfied -> "This state starts close to the goal to illustrate the exact alignment/finish pattern."
-            lesson.id == "beg_daisy_cross" -> "Yellow is on Top (U) and all 4 White edges start displaced in the middle layer so you can lift each petal into the Daisy one move at a time."
-            else -> "Valid starting state generated by the real ${lesson.cubeSize}×${lesson.cubeSize} cube engine. Inspect what is out of place before stepping through the moves."
+            lesson.id == "beg_daisy_cross" -> "Yellow is on Top (U) and all 4 White edges sit in the middle layer. Test a face turn below to see how one 90° lift creates a Daisy petal."
+            else -> "Live ${lesson.cubeSize}×${lesson.cubeSize} cube loaded in Stage 2. Test exploratory turns below or toggle Goal Preview to compare starting vs finished pieces."
         }
         return LessonObserveReport(
             startingNotation = lesson.demoSetupNotation.ifBlank { "(identity)" },

@@ -79,12 +79,18 @@ class DefaultAppContainer(context: Context) : AppContainer {
 
     private val firebaseInitState: Pair<Boolean, String?> by lazy {
         try {
+            val options = com.google.firebase.FirebaseOptions.fromResource(appContext)
             val app = FirebaseApp.getApps(appContext).firstOrNull()
-                ?: FirebaseApp.initializeApp(appContext)
+                ?: if (options != null) FirebaseApp.initializeApp(appContext, options) else FirebaseApp.initializeApp(appContext)
             if (app != null) {
                 true to null
             } else {
-                val reason = "Cloud backend is not configured for package ${appContext.packageName}. Local features are active; Guest Mode works offline."
+                val resId = appContext.resources.getIdentifier("google_app_id", "string", appContext.packageName)
+                val reason = if (resId == 0) {
+                    "Firebase configuration is missing for ${appContext.packageName} (google_app_id resource not generated). Local Guest Mode works offline."
+                } else {
+                    "Cloud backend is not configured for package ${appContext.packageName}. Local features are active; Guest Mode works offline."
+                }
                 Log.w(CONTAINER_TAG, reason)
                 false to reason
             }
@@ -108,6 +114,7 @@ class DefaultAppContainer(context: Context) : AppContainer {
         firestoreAvailable = cloudRepository != null,
         authAvailable = authRepository.isBackendConfigured,
         isOnline = isOnline,
+        isAuthenticated = authRepository.currentUser() != null,
         availabilityReason = backendAvailabilityReason ?: authRepository.statusNotice,
     )
 
@@ -133,17 +140,16 @@ class DefaultAppContainer(context: Context) : AppContainer {
     }
 
     override val authRepository: AuthRepository by lazy {
-        val remote = cloudRepository
-        if (!firebaseInitState.first || remote == null) {
+        if (!firebaseInitState.first) {
             UnconfiguredAuthRepository(
                 customStatusNotice = firebaseInitState.second
-                    ?: "Cloud authentication is unavailable in this build. Continue as Guest to use all local features.",
+                    ?: "Firebase configuration is missing in this build. Continue as Guest to use all local features.",
             )
         } else {
             try {
                 FirebaseAuthRepository(
                     context = appContext,
-                    cloudRepository = remote,
+                    cloudRepository = cloudRepository,
                 )
             } catch (t: Throwable) {
                 Log.e(CONTAINER_TAG, "Firebase Auth unavailable at startup; using unconfigured fallback.", t)

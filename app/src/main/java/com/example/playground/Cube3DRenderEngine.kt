@@ -281,16 +281,26 @@ internal class CubeAppearanceCache(
     fun faceBrightness(rnx: Float, rny: Float, rnz: Float): Float {
         if (!lightingEnabled) return 1f
         val ndl = (rnx * keyX + rny * keyY + rnz * keyZ).coerceIn(0f, 1f)
-        return (1f - shadeStrength) + shadeStrength * (0.28f + 0.72f * ndl)
+        val effStrength = shadeStrength * 0.72f
+        return (1f - effStrength) + effStrength * (0.42f + 0.58f * ndl)
     }
 
     fun litColorPacked(base: Color, brightness: Float): Long {
         if (!lightingEnabled || brightness >= 0.9999f) return base.value.toLong()
         val argb = (base.value.toLong() ushr 32).toInt()
         val a = (argb ushr 24) and 0xFF
-        val r = (((argb ushr 16) and 0xFF) * brightness + 0.5f).toInt().coerceIn(0, 255)
-        val g = (((argb ushr 8) and 0xFF) * brightness + 0.5f).toInt().coerceIn(0, 255)
-        val b = ((argb and 0xFF) * brightness + 0.5f).toInt().coerceIn(0, 255)
+        val baseR = (argb ushr 16) and 0xFF
+        val baseG = (argb ushr 8) and 0xFF
+        val baseB = argb and 0xFF
+        // Preserve vivid yellow/light luminance so shaded oblique faces never turn muddy olive
+        val effectiveBrightness = if (baseR >= 195 && baseG >= 180 && baseB <= 85) {
+            (0.90f + 0.10f * ((brightness - 0.65f) / 0.35f).coerceIn(0f, 1f)).coerceIn(brightness, 1f)
+        } else {
+            brightness
+        }
+        val r = (baseR * effectiveBrightness + 0.5f).toInt().coerceIn(0, 255)
+        val g = (baseG * effectiveBrightness + 0.5f).toInt().coerceIn(0, 255)
+        val b = (baseB * effectiveBrightness + 0.5f).toInt().coerceIn(0, 255)
         val packedArgb = (a shl 24) or (r shl 16) or (g shl 8) or b
         return (packedArgb.toLong() and 0xFFFFFFFFL) shl 32
     }

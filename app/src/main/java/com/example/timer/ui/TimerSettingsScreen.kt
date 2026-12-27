@@ -76,6 +76,7 @@ fun TimerSettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenArTimer: (() -> Unit)? = null,
+    onOpenAutoTrackSettings: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val s = uiState.settings
@@ -207,6 +208,17 @@ fun TimerSettingsScreen(
                                         ) {
                                             Text("Open AR Timer")
                                         }
+                                    }
+                                }
+                                if (onOpenAutoTrackSettings != null) {
+                                    OutlinedButton(
+                                        onClick = onOpenAutoTrackSettings,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("timer_settings_open_auto_track_btn"),
+                                    ) {
+                                        Text("Auto Track Settings & Calibration")
                                     }
                                 }
                             }

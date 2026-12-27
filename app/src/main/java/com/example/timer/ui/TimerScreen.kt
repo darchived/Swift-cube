@@ -85,6 +85,7 @@ fun TimerScreen(
     onOpenAssistant: () -> Unit = {},
     onOpenPlayground: () -> Unit = {},
     onOpenCameraTimer: (() -> Unit)? = null,
+    onOpenAutoTrackSettings: (() -> Unit)? = null,
     onOpenExternalTimer: (() -> Unit)? = null,
     externalTimerStatusLabel: String? = null,
     onExternalKeyEvent: ((android.view.KeyEvent) -> Boolean)? = null,
@@ -589,6 +590,7 @@ fun TimerScreen(
             onOpenAssistant = onOpenAssistant,
             onOpenPlayground = onOpenPlayground,
             onOpenCameraTimer = onOpenCameraTimer,
+            onOpenAutoTrackSettings = onOpenAutoTrackSettings,
             onOpenExternalTimer = onOpenExternalTimer,
             externalTimerStatusLabel = externalTimerStatusLabel,
             onToggleFullscreen = {

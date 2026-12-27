@@ -5,7 +5,27 @@
 **Publisher:** ST3RLIGHT · **Team:** STARDEVS  
 **Package ID (`applicationId`):** `com.stardevs.swiftcube` (Kotlin `namespace` remains `com.example`)  
 **Platform:** Native Android (Kotlin + Jetpack Compose + Material 3)  
-**Current phase:** `v1.0.2` Personalization Engine + Critical Recovery — **Debug & Diagnostic Builds + Automated Tests Passed** (`20 suites, 145 tests, 0 fail, 0 err, 0 skip`; production signing keystore, remote GitHub sync, and physical-device/ADB/camera/TTS hardware verification remain `BLOCKED` in this cloud container).
+**Current phase:** Phase 10 — Complete Recovery, Authentication Repair, Auto Track Rebuild & Learn Book Replacement — **Debug & Diagnostic Builds + Automated Tests Passed** (`24 suites, 158 tests, 0 fail, 0 err, 0 skip`; production release keystore signing, remote GitHub push/CI trigger, and physical-device/ADB/CameraX/TTS/Credential Manager verification remain `BLOCKED` in this cloud container).
+
+## Phase 10 — Complete Recovery, Auth Repair, Auto Track Rebuild & Learn Book Replacement (`versionCode = 15`)
+
+- **Firebase Auth, Google Sign-In & 6-State Backend Status (`AuthEntryScreen.kt`, `SignInScreen.kt`, `SignUpScreen.kt`, `BackendStatus.kt`, `AppContainer.kt`)**:
+  - Wired real Jetpack `CredentialManager` (`GetSignInWithGoogleOption`) + Firebase Auth directly into `AuthEntryScreen`, `SignInScreen`, and `SignUpScreen` (`Continue with Google`), decoupled `FirebaseAuth` startup initialization from Firestore availability, removed unprovisioned email/password & expiring activation-link promises, and preserved Guest Mode + Guest-to-Cloud migration.
+  - Replaced 4-state backend reporting with explicit 6-state `BackendStatus` (`CONNECTED`, `CONNECTING`, `OFFLINE`, `CONFIGURATION_MISSING`, `AUTHENTICATION_REQUIRED`, `AUTHENTICATION_FAILED`) surfaced consistently across Settings and Auth diagnostics.
+- **Top-Level Auto Track Settings & Landscape HUD (`SettingsScreen.kt`, `AutoTrackSettingsScreen.kt`, `CameraTimerScreen.kt`, `CameraTimerHudComponents.kt`)**:
+  - Added dedicated top-level Auto Track section in `SettingsScreen` + `AutoTrackSettingsScreen` and rebuilt the `CameraTimerScreen` landscape/portrait HUD with `AppBackgroundHost` wallpaper or live camera frames, top scramble strip + status badge, floating 3D cube, large tabular `tnum` timer digits + `OK / +2 / DNF / HIDE` penalty/visibility pills, corner 2D `ScrambleDiagram2D` net, and toggleable uncluttered CameraX preview drawer.
+- **Upgraded Optical Tracking & WCA Workflow (`CubeFrameAnalyzer.kt`, `PhysicalCubeMoveRecognizer.kt`, `CameraTimerViewModel.kt`)**:
+  - Added specular glare outlier rejection and adaptive neutral white-balance calibration in `CubeFrameAnalyzer`, 1-corner glare tolerance and improved turn disambiguation in `PhysicalCubeMoveRecognizer`, active solve penalty toggle + calibration status in `CameraTimerViewModel`, and full `SCRAMBLE_CHECK -> INSPECTION (8s TTS) -> AUTO-START -> LIVE TRACKING -> AUTO-STOP -> Room/DataStore sync + fresh scramble` flow.
+- **Learn Book Stage A Rebuild & Vivid 3D Yellow (`CubeAppearance.kt`, `Cube3DRenderEngine.kt`, `LessonInteractiveStageA.kt`, `MethodBookLessonScreen.kt`, `MethodBookViewModel.kt`, `BeginnerCurriculum.kt`, `CfopCurriculum.kt`)**:
+  - Restored vivid lemon-yellow 3D stickers (`CubeColor.YELLOW = 0xFFFFF000L`, updated `BuiltInCubePresets`, `CubeAppearanceCache.litColorPacked` maintaining `>= 0.90f` luminance on shaded oblique faces).
+  - Replaced static Stage A walls of text with interactive Concept Spotter checks (`LessonTeachingGuide.buildUnderstandCard(...).spotterCheck`), live interactive `OBSERVE` Sandbox with real-time `CubeGoalEvaluator` checklist & 3D Turn support, and rewritten beginner-friendly `BeginnerCurriculum` & `CfopCurriculum` guidance.
+- **Verification**:
+  - `JUNIT SUMMARY: 24 suites, 158 tests, 0 fail, 0 err, 0 skip` (`./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDiagnostic --no-configuration-cache --console=plain` -> `BUILD SUCCESSFUL`).
+  - Added/updated Phase 10 test suites: `BackendStatusTest.kt`, `SwiftCubePhase1AuthTest.kt`, `Phase10AuthAndStatusTest.kt`, `Phase10AutoTrackTest.kt`, `Phase10LearnBookAuditTest.kt`, `Phase10TimerDataBackupTest.kt`.
+  - Prohibited patterns (`signInAnonymously`, `signInWithEmailAndPassword`, `READ_EXTERNAL_STORAGE`, `READ_MEDIA_`) in `app/src/main/`: `0 matches`.
+  - Debug APK (`com.stardevs.swiftcube`, `versionCode=15`, `versionName=1.0.2`): SHA-256 `c3eaaeacf85b162695db6e5727adc77348167c76043f40409f3d26d8e6ae5535` (verified via `apksigner` `CN=Android Debug`, SHA-1 `0fa32a950ca6056c2fa6040f6fb56933f77babba`).
+  - Diagnostic APK (`com.stardevs.swiftcube.diagnostic`, `versionCode=15`, `versionName=1.0.2-diag`): SHA-256 `11eb1be33c2c0c3efe59d209df463f1ed008dbd6176a437d5f01c810e0cf4029` (verified via `apksigner` `CN=Android Debug`).
+  - **BLOCKED**: Production upload keystore release signing (`RELEASE_KEYSTORE_BASE64`), remote `git push` / GitHub Actions workflow execution, and physical-device/ADB/CameraX/TTS/Credential Manager runtime verification.
 
 ## v1.0.2 — Critical Recovery, AR Timer & Backend Diagnostics (`versionCode = 15`)
 
@@ -221,18 +241,17 @@
 
 ---
 
-## Not Connected / Planned
+## Not Connected / Future Scope
 
 - **Not provisioned in this environment**: Email/Password Firebase Auth, SMTP email verification/activation links & password reset delivery, Cloud Functions, Firebase Storage, and FCM push notification delivery.
-- **Future phases**: Expanded onboarding tour / profiles & settings (Phase 8 — NOT started), Social/Battles/Community (Phase 9), release signing & distribution prep (Phases 10–11).
 
 ---
 
 ## Known Limitations
 
-- **Version code monotonic rule**: `versionCode = 12` (`versionName = "1.0-ap-0.7.1-testing"`, `DISPLAY_VERSION = "V1-AP-0.7.1 Testing"`), bumped monotonically from `versionCode = 11`.
+- **Version code monotonic rule**: `versionCode = 15` (`versionName = "1.0.2"`, `DISPLAY_VERSION = "v1.0.2"`), bumped monotonically from `versionCode = 14`.
 - **3D Benchmark scope**: `Cube3DRenderBenchmark` measures host-JVM CPU geometry/lighting/projection/sort pipeline preparation rather than physical device GPU rasterization.
 - **Foundation scope honesty**: Method Book Roux, ZZ, and Petrus tracks remain core-foundation tracks rather than complete full-case lookup tables.
-- **No `.git` / remote in container**: `NO_GIT` inside the build container prevents running remote GitHub Actions or creating GitHub Releases directly from here.
-- **Production release signing & physical hardware**: `signingConfigs.release` awaits CI keystore secrets (`RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`); local preview APK stays debug-signed. Physical device Google Sign-In, CameraX optics, BLE timers, and GPU rasterization remain unverified in JVM/Robolectric tests.
+- **No `.git` / remote in container**: No `.git` / remote repository access inside the build container prevents pushing changes or triggering remote GitHub Actions workflows directly from here.
+- **Production release signing & physical hardware**: `signingConfigs.release` awaits CI keystore secrets (`RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`); local preview APKs stay debug-signed. Physical device Google Credential Manager Sign-In, CameraX optics, TTS voice alerts, BLE timers, and GPU rasterization remain unverified in JVM/Robolectric tests.
 - **Backups**: Pre-Phase-6 local backup stored in `/tmp/swift_cube_pre_phase6_backup/`; pre-Phase-7 backup stored in `/tmp/swift_cube_pre_phase7_backup/`.

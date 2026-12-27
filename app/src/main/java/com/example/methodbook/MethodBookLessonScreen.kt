@@ -113,7 +113,10 @@ internal fun MethodBookLessonWorkspace(
     val isSaved = lesson.id in uiState.progress.savedLessonIds
     val mastery = uiState.activeLessonRecord?.computeMasteryStatus() ?: MasteryStatus.NOT_STARTED
     val interactiveCubeAllowed = uiState.activeStage == LessonStage.STAGE_B_GUIDED ||
-        uiState.activeStage == LessonStage.STAGE_C_CHALLENGE
+        uiState.activeStage == LessonStage.STAGE_C_CHALLENGE ||
+        (uiState.activeStage == LessonStage.STAGE_A_WATCH &&
+            uiState.teachingSubStage == TeachingSubStage.OBSERVE &&
+            uiState.beforeAfterMode == BeforeAfterMode.BEFORE)
     val cubeMode = if (interactiveCubeAllowed) uiState.interactionMode else CubeInteractionMode.ORBIT
 
     Column(
@@ -520,6 +523,7 @@ internal fun LessonCubeViewport(
                     focusKind = focusKind,
                     onGestureMove = if (interactiveTurnAllowed) { move ->
                         when (uiState.activeStage) {
+                            LessonStage.STAGE_A_WATCH -> viewModel.performObserveSandboxParsedMove(move)
                             LessonStage.STAGE_B_GUIDED -> viewModel.performGuidedParsedMove(move)
                             LessonStage.STAGE_C_CHALLENGE -> viewModel.performChallengeParsedMove(move)
                             else -> Unit

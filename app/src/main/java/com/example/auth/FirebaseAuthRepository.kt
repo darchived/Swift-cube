@@ -50,7 +50,7 @@ tailrec fun Context?.findActivity(): Activity? = when (this) {
  */
 class FirebaseAuthRepository(
     context: Context,
-    private val cloudRepository: SwiftCubeCloudRepository,
+    private val cloudRepository: SwiftCubeCloudRepository?,
 ) : AuthRepository {
 
     private val appContext = context.applicationContext
@@ -60,10 +60,15 @@ class FirebaseAuthRepository(
     @Volatile
     private var cachedCloudProfile: CloudUserProfile? = null
 
-    override val isBackendConfigured: Boolean = true
+    override val isBackendConfigured: Boolean
+        get() = resolveDefaultWebClientId() != null
 
-    override val statusNotice: String =
-        "Firebase Auth (Google Sign-In) and Cloud Firestore are connected. Email/Password login, email activation links, and password reset emails are not enabled in this backend—use Continue with Google for cloud accounts or Guest Mode for local use."
+    override val statusNotice: String
+        get() = if (resolveDefaultWebClientId() != null) {
+            "Firebase Auth (Google Sign-In) is ready. Continue with Google for cloud sync or use Guest Mode offline."
+        } else {
+            "Google Sign-In OAuth client (default_web_client_id) is missing in this build."
+        }
 
     fun observeAuthState(onChanged: (AccountProfile?) -> Unit): () -> Unit {
         val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
@@ -96,7 +101,8 @@ class FirebaseAuthRepository(
      */
     suspend fun refreshCloudProfile(): CloudUserProfile? {
         val uid = auth.currentUser?.uid ?: return null
-        val result = cloudRepository.fetchUserProfile(uid)
+        val repo = cloudRepository ?: return null
+        val result = repo.fetchUserProfile(uid)
         val profile = result.getOrNull()
         if (profile != null) {
             cachedCloudProfile = profile
@@ -154,7 +160,7 @@ class FirebaseAuthRepository(
     suspend fun signInWithGoogleInteractive(activity: Activity): InteractiveGoogleAuthOutcome {
         val clientId = resolveDefaultWebClientId()
             ?: return InteractiveGoogleAuthOutcome.Failure(
-                "Google Sign-In configuration missing: default_web_client_id not found.",
+                "Google Sign-In configuration missing: default_web_client_id not found in package ${appContext.packageName}.",
             )
         val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
         val request = GetCredentialRequest.Builder()
@@ -169,6 +175,18 @@ class FirebaseAuthRepository(
                 ).await()
                 val user = firebaseResult.user
                     ?: return InteractiveGoogleAuthOutcome.Failure("Google Sign-In did not return a Firebase user.")
+
+                val repo = cloudRepository
+                if (repo == null) {
+                    return InteractiveGoogleAuthOutcome.SignedIn(
+                        buildFallbackAccountProfile(
+                            uid = user.uid,
+                            email = user.email,
+                            displayName = user.displayName ?: googleCred.displayName,
+                            emailVerified = user.isEmailVerified,
+                        ),
+                    )
+                }
 
                 val existingProfile = refreshCloudProfile()
                 if (existingProfile != null) {
@@ -188,11 +206,25 @@ class FirebaseAuthRepository(
         } catch (e: GetCredentialCancellationException) {
             Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
             InteractiveGoogleAuthOutcome.Cancelled
+        } catch (e: NoCredentialException) {
+            Log.w(AUTH_TAG, "No Google credentials available on device: ${e.message}", e)
+            InteractiveGoogleAuthOutcome.Failure(
+                "No Google account is signed in on this device or Google Play Services rejected the app signing SHA-1 fingerprint.",
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(AUTH_TAG, "Google Sign-In failed", e)
-            InteractiveGoogleAuthOutcome.Failure(e.localizedMessage ?: "Google Sign-In failed.")
+            val detail = e.localizedMessage?.takeIf { it.isNotBlank() } ?: e::class.simpleName.orEmpty()
+            val hint = if (detail.contains("developer error", ignoreCase = true) ||
+                detail.contains("10", ignoreCase = true) ||
+                detail.contains("28444", ignoreCase = true)
+            ) {
+                " (Ensure this APK's signing SHA-1 matches Firebase google-services.json)."
+            } else {
+                ""
+            }
+            InteractiveGoogleAuthOutcome.Failure("Google Sign-In failed: $detail$hint")
         }
     }
 
@@ -213,15 +245,19 @@ class FirebaseAuthRepository(
         if (clean.length < 2) {
             return Result.failure(IllegalArgumentException("Display name must be at least 2 characters."))
         }
-        return cloudRepository.updateProfileFields(displayName = clean).map {
+        val repo = cloudRepository
+            ?: return Result.failure(IllegalStateException("Cloud Firestore is unavailable on this device."))
+        return repo.updateProfileFields(displayName = clean).map {
             cachedCloudProfile = cachedCloudProfile?.copy(displayName = clean)
             clean
         }
     }
 
     suspend fun changeUsername(newUsername: String): Result<String> {
+        val repo = cloudRepository
+            ?: return Result.failure(IllegalStateException("Cloud Firestore is unavailable on this device."))
         val oldUsername = cachedCloudProfile?.username ?: currentUser()?.username.orEmpty()
-        return cloudRepository.changeUsername(oldUsername, newUsername).map { updated ->
+        return repo.changeUsername(oldUsername, newUsername).map { updated ->
             cachedCloudProfile = cachedCloudProfile?.copy(
                 username = updated,
                 usernameLower = updated.lowercase(Locale.ROOT),
@@ -230,24 +266,30 @@ class FirebaseAuthRepository(
         }
     }
 
-    suspend fun updateNotificationsEnabled(enabled: Boolean): Result<Boolean> =
-        cloudRepository.updateProfileFields(notificationsEnabled = enabled).map {
+    suspend fun updateNotificationsEnabled(enabled: Boolean): Result<Boolean> {
+        val repo = cloudRepository
+            ?: return Result.failure(IllegalStateException("Cloud Firestore is unavailable on this device."))
+        return repo.updateProfileFields(notificationsEnabled = enabled).map {
             cachedCloudProfile = cachedCloudProfile?.copy(notificationsEnabled = enabled)
             enabled
         }
+    }
 
     suspend fun deleteCurrentAccount(): AccountDeletionOutcome {
         val user = auth.currentUser ?: return AccountDeletionOutcome.Failure("No signed-in account.")
         val usernameToRelease = cachedCloudProfile?.username
         return try {
-            val cloudDelete = cloudRepository.deleteAllUserCloudData(usernameToRelease)
-            if (cloudDelete.isFailure) {
-                return AccountDeletionOutcome.Failure(
-                    formatFirestoreUserMessage(
-                        cloudDelete.exceptionOrNull()!!,
-                        "Failed to remove cloud profile data.",
-                    ),
-                )
+            val repo = cloudRepository
+            if (repo != null) {
+                val cloudDelete = repo.deleteAllUserCloudData(usernameToRelease)
+                if (cloudDelete.isFailure) {
+                    return AccountDeletionOutcome.Failure(
+                        formatFirestoreUserMessage(
+                            cloudDelete.exceptionOrNull()!!,
+                            "Failed to remove cloud profile data.",
+                        ),
+                    )
+                }
             }
             user.delete().await()
             withContext(NonCancellable) {
@@ -301,7 +343,9 @@ class FirebaseAuthRepository(
     ): AuthResult {
         val user = auth.currentUser
             ?: return AuthResult.Failure("Please sign in with Google first.")
-        val result = cloudRepository.reserveUsernameAndCreateProfile(
+        val repo = cloudRepository
+            ?: return AuthResult.Failure("Cloud Firestore is unavailable; signed in locally without cloud profile sync.")
+        val result = repo.reserveUsernameAndCreateProfile(
             username = username,
             displayName = displayName,
             email = user.email,

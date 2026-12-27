@@ -56,6 +56,7 @@ private data class TransientAuthState(
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val infoMessage: String? = null,
+    val lastAuthFailure: String? = null,
     val verifiedProfile: AccountProfile? = null,
     val pendingActivationEmail: String? = null,
     val activationStatus: ActivationLinkStatus = ActivationLinkStatus.PENDING,
@@ -120,6 +121,9 @@ data class AppUiState(
             firestoreAvailable = isAuthBackendConfigured,
             authAvailable = isAuthBackendConfigured,
             isOnline = isCloudOnline,
+            isAuthenticated = accountProfile != null,
+            isConnecting = isAuthLoading,
+            lastAuthFailure = authError,
             availabilityReason = authBackendNotice.takeIf { it.isNotBlank() && !isAuthBackendConfigured },
         )
 
@@ -153,7 +157,12 @@ class AppViewModel(
         false
     }
 
-    private fun buildBackendDiagnostics(isOnline: Boolean): BackendDiagnostics {
+    private fun buildBackendDiagnostics(
+        isOnline: Boolean,
+        isAuthenticated: Boolean = safeCurrentUser() != null,
+        isConnecting: Boolean = false,
+        lastAuthFailure: String? = null,
+    ): BackendDiagnostics {
         val fbInit = firebaseInitialized ?: authRepository.isBackendConfigured
         val fsAvail = firestoreAvailable ?: authRepository.isBackendConfigured
         return resolveBackendDiagnostics(
@@ -162,6 +171,9 @@ class AppViewModel(
             firestoreAvailable = fsAvail,
             authAvailable = authRepository.isBackendConfigured,
             isOnline = isOnline,
+            isAuthenticated = isAuthenticated,
+            isConnecting = isConnecting,
+            lastAuthFailure = lastAuthFailure,
             availabilityReason = backendAvailabilityReason ?: authRepository.statusNotice,
         )
     }
@@ -280,7 +292,12 @@ class AppViewModel(
             preferredMethod = prefs.preferredMethod,
             isAuthBackendConfigured = authRepository.isBackendConfigured,
             authBackendNotice = authRepository.statusNotice,
-            backendDiagnostics = buildBackendDiagnostics(transient.isCloudOnline),
+            backendDiagnostics = buildBackendDiagnostics(
+                isOnline = transient.isCloudOnline,
+                isAuthenticated = activeProfile != null,
+                isConnecting = transient.isLoading || transient.isSyncing,
+                lastAuthFailure = transient.lastAuthFailure,
+            ),
             accountProfile = activeProfile,
             flowState = flowState,
             isAuthLoading = transient.isLoading,
@@ -616,6 +633,7 @@ class AppViewModel(
                     isLoading = true,
                     errorMessage = null,
                     infoMessage = null,
+                    lastAuthFailure = null,
                 )
                 when (val outcome = fbAuth.signInWithGoogleInteractive(activity)) {
                     is InteractiveGoogleAuthOutcome.SignedIn -> {
@@ -629,6 +647,7 @@ class AppViewModel(
                             step = AuthScreenStep.NONE,
                             returnToDashboardOnBack = false,
                             errorMessage = null,
+                            lastAuthFailure = null,
                             infoMessage = "Signed in with Google.",
                         )
                         refreshGuestDataSummary()
@@ -639,12 +658,14 @@ class AppViewModel(
                             pendingGoogleIdentity = outcome.identity,
                             step = AuthScreenStep.GOOGLE_REGISTRATION,
                             errorMessage = null,
+                            lastAuthFailure = null,
                             infoMessage = null,
                         )
                     }
                     InteractiveGoogleAuthOutcome.Cancelled -> {
                         transientState.value = transientState.value.copy(
                             isLoading = false,
+                            lastAuthFailure = null,
                             infoMessage = "Google Sign-In was cancelled.",
                         )
                     }
@@ -652,10 +673,20 @@ class AppViewModel(
                         transientState.value = transientState.value.copy(
                             isLoading = false,
                             errorMessage = outcome.message,
+                            lastAuthFailure = outcome.message,
                         )
                     }
                 }
             }
+            return
+        }
+
+        if (fbAuth != null && activity == null) {
+            transientState.value = transientState.value.copy(
+                isLoading = false,
+                errorMessage = "Could not open Google Sign-In because no Activity context was available. Please try again.",
+                lastAuthFailure = "Missing Activity context for Credential Manager.",
+            )
             return
         }
 
@@ -664,6 +695,7 @@ class AppViewModel(
                 isLoading = true,
                 errorMessage = null,
                 infoMessage = null,
+                lastAuthFailure = null,
             )
             when (val selection = authRepository.selectGoogleAccount()) {
                 is GoogleSelectionResult.Selected -> {
@@ -672,12 +704,14 @@ class AppViewModel(
                         pendingGoogleIdentity = selection.identity,
                         step = AuthScreenStep.GOOGLE_REGISTRATION,
                         errorMessage = null,
+                        lastAuthFailure = null,
                         infoMessage = null,
                     )
                 }
                 GoogleSelectionResult.Cancelled -> {
                     transientState.value = transientState.value.copy(
                         isLoading = false,
+                        lastAuthFailure = null,
                         infoMessage = "Google account selection was cancelled.",
                     )
                 }
@@ -685,12 +719,14 @@ class AppViewModel(
                     transientState.value = transientState.value.copy(
                         isLoading = false,
                         errorMessage = selection.message,
+                        lastAuthFailure = selection.message,
                     )
                 }
                 is GoogleSelectionResult.Error -> {
                     transientState.value = transientState.value.copy(
                         isLoading = false,
                         errorMessage = selection.message,
+                        lastAuthFailure = selection.message,
                     )
                 }
             }

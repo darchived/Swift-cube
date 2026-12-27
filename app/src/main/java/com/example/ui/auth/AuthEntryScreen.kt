@@ -43,16 +43,20 @@ fun AuthEntryScreen(
     isLoading: Boolean = false,
     errorMessage: String? = null,
     infoMessage: String? = null,
-    backendStatus: BackendStatus = if (isBackendConfigured) BackendStatus.CONNECTED else BackendStatus.NOT_CONFIGURED,
+    backendStatus: BackendStatus = if (isBackendConfigured) {
+        BackendStatus.AUTHENTICATION_REQUIRED
+    } else {
+        BackendStatus.CONFIGURATION_MISSING
+    },
 ) {
     val context = LocalContext.current
     AuthScreenScaffold(
         eyebrow = "ACCOUNT ENTRY",
         title = "Choose how to enter.",
         subtitle = if (isBackendConfigured) {
-            "Continue with Google for cloud sync and online AI quota tracking, or continue locally as a guest."
+            "Continue with Google for Cloud Firestore sync and online backup, or continue locally in Guest Mode."
         } else {
-            "Sign in to sync once cloud accounts are connected, or continue locally as a guest."
+            "Continue locally in Guest Mode, or review backend status below."
         },
         onBack = null,
         modifier = modifier,
@@ -74,13 +78,16 @@ fun AuthEntryScreen(
                 )
                 Text(
                     text = when (backendStatus) {
-                        BackendStatus.CONNECTED -> "Google Sign-In · Connected"
+                        BackendStatus.CONNECTED -> "Connected · Google & Firestore active"
+                        BackendStatus.CONNECTING -> "Connecting · Verifying Google session"
                         BackendStatus.OFFLINE -> "Offline · Local guest access active"
-                        BackendStatus.NOT_CONFIGURED -> "Not configured · Local guest access active"
-                        BackendStatus.AUTH_UNAVAILABLE -> "Authentication unavailable · Local guest active"
+                        BackendStatus.CONFIGURATION_MISSING -> "Configuration missing · Local guest active"
+                        BackendStatus.AUTHENTICATION_REQUIRED -> "Firebase ready · Sign in with Google"
+                        BackendStatus.AUTHENTICATION_FAILED -> "Authentication failed · Retry or use Guest"
                     },
                     style = MonoCodeStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("auth_entry_status_label"),
                 )
             }
         }
@@ -101,49 +108,32 @@ fun AuthEntryScreen(
         Spacer(modifier = Modifier.height(SwiftCubeSpacing.Sm))
 
         Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md)) {
-            if (isBackendConfigured) {
-                Button(
-                    onClick = { onGoogleSignIn(context.findActivity()) },
-                    enabled = !isLoading,
-                    shape = MaterialTheme.shapes.small,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
-                        .testTag("auth_entry_google_button"),
-                ) {
-                    Text(if (isLoading) "Connecting to Google…" else "Continue with Google")
-                }
+            Button(
+                onClick = { onGoogleSignIn(context.findActivity()) },
+                enabled = !isLoading,
+                shape = MaterialTheme.shapes.small,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                    .testTag("auth_entry_google_button"),
+            ) {
+                Text(if (isLoading) "Connecting to Google…" else "Continue with Google")
+            }
 
-                OutlinedButton(
-                    onClick = onSignIn,
-                    shape = MaterialTheme.shapes.small,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
-                        .testTag("auth_entry_sign_in_button"),
-                ) {
-                    Text("Sign In Options", color = MaterialTheme.colorScheme.onSurface)
-                }
-            } else {
-                Button(
-                    onClick = onSignIn,
-                    shape = MaterialTheme.shapes.small,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
-                        .testTag("auth_entry_sign_in_button"),
-                ) {
-                    Text("Sign In")
-                }
+            OutlinedButton(
+                onClick = onSignIn,
+                shape = MaterialTheme.shapes.small,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                    .testTag("auth_entry_sign_in_button"),
+            ) {
+                Text("Sign In Options", color = MaterialTheme.colorScheme.onSurface)
             }
 
             OutlinedButton(
@@ -156,7 +146,7 @@ fun AuthEntryScreen(
                     .testTag("auth_entry_create_account_button"),
             ) {
                 Text(
-                    text = "Create Account",
+                    text = "Create Cloud Profile",
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }

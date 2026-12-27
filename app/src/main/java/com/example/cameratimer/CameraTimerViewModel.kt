@@ -71,6 +71,8 @@ data class CameraTimerUiState(
     val lastHandSnapshot: HandMotionSnapshot = HandMotionSnapshot(),
     val statusBanner: String? = null,
     val mediaPipeAssetPresent: Boolean = false,
+    val opticalCalibrationActive: Boolean = false,
+    val activeSolvePenalty: SolvePenalty = SolvePenalty.NONE,
 ) {
     val faceTurnCount: Int get() = recognizedMoves.count { !it.isRotation }
     val rotationCount: Int get() = recognizedMoves.count { it.isRotation }
@@ -406,6 +408,7 @@ class CameraTimerViewModel(
             trackingInterruptions = 0,
             report = null,
             savedToHistory = false,
+            activeSolvePenalty = current.inspectionPenalty,
             activeAnimation = null,
             currentStage = analyzer.detectVerifiedStage(baseState),
             statusNote = "Tracking active — solve your cube naturally in front of the camera.",
@@ -541,6 +544,9 @@ class CameraTimerViewModel(
         framesAnalyzed++
         avgFrameMs = if (framesAnalyzed == 1L) bundle.processingTimeMs else avgFrameMs * 0.85f + bundle.processingTimeMs * 0.15f
 
+        if (bundle.faceSnapshot.cubePresent && (phase == CameraSolveModePhase.SCRAMBLE_CHECK || phase == CameraSolveModePhase.INSPECTION)) {
+            frameAnalyzer.autoTuneWhiteBalance(bundle.faceSnapshot)
+        }
         val profile = _uiState.value.frameProfile.copy(
             framesAnalyzed = framesAnalyzed,
             framesSkipped = framesSkipped,
@@ -550,6 +556,7 @@ class CameraTimerViewModel(
         _uiState.value = _uiState.value.copy(
             frameProfile = profile,
             lastHandSnapshot = bundle.handMotion,
+            opticalCalibrationActive = frameAnalyzer.isCustomCalibrated,
         )
 
         processAnalyzedObservation(bundle.faceSnapshot, bundle.handMotion)
@@ -863,8 +870,11 @@ class CameraTimerViewModel(
         if (current.savedToHistory) return
 
         val effectivePenalty = when {
-            current.inspectionPenalty == SolvePenalty.DNF || !report.isVerifiedSolved -> SolvePenalty.DNF
-            current.inspectionPenalty == SolvePenalty.PLUS_TWO -> SolvePenalty.PLUS_TWO
+            current.activeSolvePenalty == SolvePenalty.DNF ||
+                current.inspectionPenalty == SolvePenalty.DNF ||
+                !report.isVerifiedSolved -> SolvePenalty.DNF
+            current.activeSolvePenalty == SolvePenalty.PLUS_TWO ||
+                current.inspectionPenalty == SolvePenalty.PLUS_TWO -> SolvePenalty.PLUS_TWO
             else -> SolvePenalty.NONE
         }
 
@@ -928,6 +938,22 @@ class CameraTimerViewModel(
 
     fun setManualMoveSheetVisible(visible: Boolean) {
         _uiState.value = _uiState.value.copy(showManualMoveSheet = visible)
+    }
+
+    fun setActiveSolvePenalty(penalty: SolvePenalty) {
+        val current = _uiState.value
+        _uiState.value = current.copy(
+            activeSolvePenalty = penalty,
+            inspectionPenalty = if (current.phase == CameraSolveModePhase.INSPECTION) penalty else current.inspectionPenalty,
+        )
+    }
+
+    fun resetOpticalCalibration() {
+        frameAnalyzer.resetCalibration()
+        _uiState.value = _uiState.value.copy(
+            opticalCalibrationActive = false,
+            statusBanner = "Lighting & white-balance baseline reset.",
+        )
     }
 
     fun setPrivacyNoticeVisible(visible: Boolean) {

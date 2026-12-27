@@ -5,7 +5,6 @@ import androidx.camera.core.ImageProxy
 import com.example.solver.ClassifiedSticker
 import com.example.solver.StickerColorClassifier
 import com.example.timer.cube.CubeColor
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -16,11 +15,13 @@ data class AnalyzedFrameBundle(
     val faceSnapshot: ObservedFaceSnapshot,
     val handMotion: HandMotionSnapshot,
     val processingTimeMs: Float,
+    val customCalibrationActive: Boolean = false,
 )
 
 /**
  * Reusable zero-allocation YUV_420_888 frame analyzer that produces:
- * 1) A centered 3x3 block-averaged front-face sticker observation (reusing StickerColorClassifier)
+ * 1) A centered 3x3 block-averaged front-face sticker observation with specular glare outlier
+ *    rejection and adaptive neutral white-balance gain normalization (reusing StickerColorClassifier)
  * 2) A 12x12 luminance & skin-ratio grid for invisible hand-motion & occlusion estimation
  *
  * Never copies or saves raw video frames to disk.
@@ -32,12 +33,46 @@ class CubeFrameAnalyzer(
 ) {
     private val lumaGrid = FloatArray(gridCols * gridRows)
     private val skinGrid = FloatArray(gridCols * gridRows)
-    private val stickerRSum = IntArray(9)
-    private val stickerGSum = IntArray(9)
-    private val stickerBSum = IntArray(9)
-    private val stickerCount = IntArray(9)
-    private val stickerLumaSqSum = FloatArray(9)
-    private val stickerLumaSum = FloatArray(9)
+    private val cellSampleR = IntArray(9)
+    private val cellSampleG = IntArray(9)
+    private val cellSampleB = IntArray(9)
+    private val cellSampleLum = FloatArray(9)
+    private val cellSampleSat = FloatArray(9)
+    private val stickerAvgR = IntArray(9)
+    private val stickerAvgG = IntArray(9)
+    private val stickerAvgB = IntArray(9)
+    private val stickerVarLuma = FloatArray(9)
+    private val stickerMeanLuma = FloatArray(9)
+
+    // Adaptive white-balance gains learned from neutral high-luminance sticker samples
+    @Volatile private var gainR: Float = 1f
+    @Volatile private var gainG: Float = 1f
+    @Volatile private var gainB: Float = 1f
+    @Volatile var isCustomCalibrated: Boolean = false
+        private set
+
+    fun calibrateFromWhiteSample(r: Int, g: Int, b: Int) {
+        val maxC = max(r, max(g, b))
+        val minC = min(r, min(g, b))
+        val sat = if (maxC <= 0) 1f else (maxC - minC).toFloat() / maxC.toFloat()
+        val lum = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
+        if (lum < 0.45f || sat > 0.28f) return
+        val avg = (r + g + b) / 3f
+        val targetR = (avg / max(1f, r.toFloat())).coerceIn(0.72f, 1.38f)
+        val targetG = (avg / max(1f, g.toFloat())).coerceIn(0.72f, 1.38f)
+        val targetB = (avg / max(1f, b.toFloat())).coerceIn(0.72f, 1.38f)
+        gainR = gainR * 0.45f + targetR * 0.55f
+        gainG = gainG * 0.45f + targetG * 0.55f
+        gainB = gainB * 0.45f + targetB * 0.55f
+        isCustomCalibrated = true
+    }
+
+    fun resetCalibration() {
+        gainR = 1f
+        gainG = 1f
+        gainB = 1f
+        isCustomCalibrated = false
+    }
 
     fun analyzeImageProxy(image: ImageProxy, timestampMs: Long): AnalyzedFrameBundle {
         val startNs = System.nanoTime()
@@ -53,6 +88,7 @@ class CubeFrameAnalyzer(
                 ),
                 handMotion = HandMotionSnapshot(sourceLabel = handTracker.trackerModeLabel, timestampMs = timestampMs),
                 processingTimeMs = (System.nanoTime() - startNs) / 1_000_000f,
+                customCalibrationActive = isCustomCalibrated,
             )
         }
 
@@ -121,14 +157,7 @@ class CubeFrameAnalyzer(
             timestampMs = timestampMs,
         )
 
-        // 2) Sample centered square ROI as a 3x3 facelet grid (5x5 sub-samples per cell to reduce glare noise).
-        stickerRSum.fill(0)
-        stickerGSum.fill(0)
-        stickerBSum.fill(0)
-        stickerCount.fill(0)
-        stickerLumaSum.fill(0f)
-        stickerLumaSqSum.fill(0f)
-
+        // 2) Sample centered square ROI as a 3x3 facelet grid with glare outlier filtering.
         val roiHalf = 0.27f
         val roiLeft = 0.5f - roiHalf
         val roiTop = 0.5f - roiHalf
@@ -144,30 +173,69 @@ class CubeFrameAnalyzer(
                 val cellIdx = sr * 3 + sc
                 val cellStartX = roiLeft + sc * cellSize
                 val cellStartY = roiTop + sr * cellSize
+                var subIdx = 0
+                var chromaticCount = 0
+
                 for (sy in 0 until 3) {
                     for (sx in 0 until 3) {
-                        // Sample inner 60% of each sticker cell to avoid black plastic borders.
                         val nx = cellStartX + cellSize * (0.25f + sx * 0.25f)
                         val ny = cellStartY + cellSize * (0.25f + sy * 0.25f)
                         val rgb = sampleRgb(nx, ny)
-                        val r = (rgb ushr 16) and 0xFF
-                        val g = (rgb ushr 8) and 0xFF
-                        val b = rgb and 0xFF
-                        stickerRSum[cellIdx] += r
-                        stickerGSum[cellIdx] += g
-                        stickerBSum[cellIdx] += b
-                        stickerCount[cellIdx]++
+                        val r = (((rgb ushr 16) and 0xFF) * gainR).toInt().coerceIn(0, 255)
+                        val g = (((rgb ushr 8) and 0xFF) * gainG).toInt().coerceIn(0, 255)
+                        val b = ((rgb and 0xFF) * gainB).toInt().coerceIn(0, 255)
                         val lum = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
-                        stickerLumaSum[cellIdx] += lum
-                        stickerLumaSqSum[cellIdx] += lum * lum
-
                         val sat = computeSaturation(r, g, b)
+
+                        cellSampleR[subIdx] = r
+                        cellSampleG[subIdx] = g
+                        cellSampleB[subIdx] = b
+                        cellSampleLum[subIdx] = lum
+                        cellSampleSat[subIdx] = sat
+                        if (sat >= 0.24f) chromaticCount++
+                        subIdx++
+
                         val w = if (sat > 0.22f || lum > 0.62f) 1f else 0.15f
                         weightedX += nx * w
                         weightedY += ny * w
                         weightTotal += w
                     }
                 }
+
+                // Specular glare rejection: if cell has >=3 chromatic samples, reject blown-out glare spots
+                var sumR = 0
+                var sumG = 0
+                var sumB = 0
+                var sumL = 0f
+                var sumL2 = 0f
+                var kept = 0
+                for (k in 0 until 9) {
+                    val isGlare = chromaticCount >= 3 && cellSampleLum[k] >= 0.90f && cellSampleSat[k] <= 0.16f
+                    if (!isGlare) {
+                        sumR += cellSampleR[k]
+                        sumG += cellSampleG[k]
+                        sumB += cellSampleB[k]
+                        sumL += cellSampleLum[k]
+                        sumL2 += cellSampleLum[k] * cellSampleLum[k]
+                        kept++
+                    }
+                }
+                if (kept == 0) {
+                    for (k in 0 until 9) {
+                        sumR += cellSampleR[k]
+                        sumG += cellSampleG[k]
+                        sumB += cellSampleB[k]
+                        sumL += cellSampleLum[k]
+                        sumL2 += cellSampleLum[k] * cellSampleLum[k]
+                    }
+                    kept = 9
+                }
+                stickerAvgR[cellIdx] = sumR / kept
+                stickerAvgG[cellIdx] = sumG / kept
+                stickerAvgB[cellIdx] = sumB / kept
+                val meanL = sumL / kept
+                stickerMeanLuma[cellIdx] = meanL
+                stickerVarLuma[cellIdx] = (sumL2 / kept - meanL * meanL).coerceAtLeast(0f)
             }
         }
 
@@ -178,24 +246,17 @@ class CubeFrameAnalyzer(
         var nonDarkCells = 0
 
         for (i in 0 until 9) {
-            val cnt = max(1, stickerCount[i])
-            val rAvg = stickerRSum[i] / cnt
-            val gAvg = stickerGSum[i] / cnt
-            val bAvg = stickerBSum[i] / cnt
-            val classified = StickerColorClassifier.classifyRgb(rAvg, gAvg, bAvg)
+            val classified = StickerColorClassifier.classifyRgb(stickerAvgR[i], stickerAvgG[i], stickerAvgB[i])
             stickers.add(classified)
-            val meanL = stickerLumaSum[i] / cnt
-            val varL = (stickerLumaSqSum[i] / cnt - meanL * meanL).coerceAtLeast(0f)
-            brightnessTotal += meanL
+            brightnessTotal += stickerMeanLuma[i]
             confidenceTotal += classified.confidence
-            varianceAccum += varL
-            if (meanL > 0.16f) nonDarkCells++
+            varianceAccum += stickerVarLuma[i]
+            if (stickerMeanLuma[i] > 0.16f) nonDarkCells++
         }
 
         val meanBrightness = brightnessTotal / 9f
         val meanConfidence = confidenceTotal / 9f
         val distinctColors = stickers.map { it.color }.toSet().size
-        // Cube presence heuristic: bright enough, low occlusion, majority cells colored/white with decent confidence.
         val cubePresent = nonDarkCells >= 7 &&
             meanBrightness > 0.18f &&
             meanConfidence >= 0.45f &&
@@ -220,7 +281,23 @@ class CubeFrameAnalyzer(
             ),
             handMotion = handMotion,
             processingTimeMs = processingMs,
+            customCalibrationActive = isCustomCalibrated,
         )
+    }
+
+    /**
+     * Gentle auto-calibration pass using clean neutral white cells from a verified frame.
+     */
+    fun autoTuneWhiteBalance(snapshot: ObservedFaceSnapshot) {
+        if (snapshot.stickers.size != 9 || !snapshot.cubePresent) return
+        val whiteSticker = snapshot.stickers.firstOrNull {
+            it.color == CubeColor.WHITE && it.confidence >= 0.85f && !it.isUncertain
+        } ?: return
+        val rgb = whiteSticker.sampledRgb
+        val r = (rgb ushr 16) and 0xFF
+        val g = (rgb ushr 8) and 0xFF
+        val b = rgb and 0xFF
+        calibrateFromWhiteSample(r, g, b)
     }
 
     fun reset() {

@@ -56,6 +56,11 @@ data class MethodBookUiState(
     val teachingSubStage: TeachingSubStage = TeachingSubStage.UNDERSTAND,
     val unrelatedPiecesMode: UnrelatedPiecesMode = UnrelatedPiecesMode.NORMAL,
     // Stage A — Watch & Understand (sub-stages 1 Understand, 2 Observe, 3 Demonstrate)
+    val understandSpotterSelected: Int? = null,
+    val understandSpotterSubmitted: Boolean = false,
+    val observeSandboxState: CubeState? = null,
+    val observeSandboxMoves: List<String> = emptyList(),
+    val observeEvaluation: ObjectiveEvaluationResult? = null,
     val demoMoves: List<ParsedCubeMove> = emptyList(),
     val demoStepIndex: Int = 0,
     val demoPlaying: Boolean = false,
@@ -135,7 +140,13 @@ data class MethodBookUiState(
             val lesson = activeLesson ?: return demoCubeState
             return when (activeStage) {
                 LessonStage.STAGE_A_WATCH -> when (beforeAfterMode) {
-                    BeforeAfterMode.BEFORE -> MethodBookCatalog.initialState(lesson.cubeSize, lesson.demoSetupNotation)
+                    BeforeAfterMode.BEFORE -> {
+                        if (teachingSubStage == TeachingSubStage.OBSERVE && observeSandboxState != null) {
+                            observeSandboxState
+                        } else {
+                            MethodBookCatalog.initialState(lesson.cubeSize, lesson.demoSetupNotation)
+                        }
+                    }
                     BeforeAfterMode.AFTER -> {
                         val base = MethodBookCatalog.initialState(lesson.cubeSize, lesson.demoSetupNotation)
                         demoMoves.fold(base) { acc, m -> acc.applyParsedMoveImmutable(m) }
@@ -334,6 +345,11 @@ class MethodBookViewModel(
                 activeLesson = lesson,
                 activeStage = startStage,
                 teachingSubStage = TeachingSubStage.UNDERSTAND,
+                understandSpotterSelected = null,
+                understandSpotterSubmitted = false,
+                observeSandboxState = demoStart,
+                observeSandboxMoves = emptyList(),
+                observeEvaluation = CubeGoalEvaluator.evaluate(demoStart, lesson.demoGoalObjective),
                 demoMoves = moves,
                 demoStepIndex = 0,
                 demoPlaying = false,
@@ -448,6 +464,60 @@ class MethodBookViewModel(
     fun setBeforeAfterMode(mode: BeforeAfterMode) {
         stopDemoPlayback()
         _uiState.update { it.copy(beforeAfterMode = mode) }
+    }
+
+    fun selectUnderstandSpotterOption(index: Int) {
+        _uiState.update {
+            it.copy(
+                understandSpotterSelected = index,
+                understandSpotterSubmitted = false,
+            )
+        }
+    }
+
+    fun submitUnderstandSpotter() {
+        val state = _uiState.value
+        if (state.understandSpotterSelected == null) return
+        _uiState.update { it.copy(understandSpotterSubmitted = true) }
+    }
+
+    fun performObserveSandboxMove(token: String) {
+        val lesson = _uiState.value.activeLesson ?: return
+        val move = CubeState.parseSingleMove(token, lesson.cubeSize) ?: return
+        performObserveSandboxParsedMove(move)
+    }
+
+    fun performObserveSandboxParsedMove(move: ParsedCubeMove) {
+        val state = _uiState.value
+        val lesson = state.activeLesson ?: return
+        val base = state.observeSandboxState ?: MethodBookCatalog.initialState(lesson.cubeSize, lesson.demoSetupNotation)
+        val nextCube = base.applyParsedMoveImmutable(move)
+        val eval = CubeGoalEvaluator.evaluate(nextCube, lesson.demoGoalObjective)
+        val anim = if (animateTurns) {
+            ActiveTurnAnimation(id = nextAnimId++, baseState = base, move = move, durationMs = 190L)
+        } else null
+        _uiState.update {
+            it.copy(
+                beforeAfterMode = BeforeAfterMode.BEFORE,
+                observeSandboxState = nextCube,
+                observeSandboxMoves = (it.observeSandboxMoves + move.raw).takeLast(24),
+                observeEvaluation = eval,
+                activeAnimation = anim,
+            )
+        }
+    }
+
+    fun resetObserveSandbox() {
+        val lesson = _uiState.value.activeLesson ?: return
+        val start = MethodBookCatalog.initialState(lesson.cubeSize, lesson.demoSetupNotation)
+        _uiState.update {
+            it.copy(
+                beforeAfterMode = BeforeAfterMode.BEFORE,
+                observeSandboxState = start,
+                observeSandboxMoves = emptyList(),
+                observeEvaluation = CubeGoalEvaluator.evaluate(start, lesson.demoGoalObjective),
+            )
+        }
     }
 
     fun setDemoSpeedMs(speedMs: Int) {

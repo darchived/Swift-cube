@@ -7,25 +7,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.example.auth.AuthValidators
 import com.example.cloud.BackendStatus
+import com.example.ui.components.HairlinePanel
 import com.example.ui.theme.SwiftCubeSpacing
 
 @Composable
@@ -42,19 +36,19 @@ fun SignInScreen(
     onClearMessages: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    backendStatus: BackendStatus = if (isBackendConfigured) BackendStatus.CONNECTED else BackendStatus.NOT_CONFIGURED,
+    onContinueAsGuest: () -> Unit = {},
+    backendStatus: BackendStatus = if (isBackendConfigured) {
+        BackendStatus.AUTHENTICATION_REQUIRED
+    } else {
+        BackendStatus.CONFIGURATION_MISSING
+    },
 ) {
-    var email by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var emailError by rememberSaveable { mutableStateOf<String?>(null) }
-    var passwordError by rememberSaveable { mutableStateOf<String?>(null) }
-
     BackHandler(onBack = onBack)
 
     AuthScreenScaffold(
         eyebrow = "SIGN IN",
-        title = "Welcome back.",
-        subtitle = "Sign in with your SWIFT CUBE account or continue with Google.",
+        title = "Sign in with Google.",
+        subtitle = "SWIFT CUBE uses Android Credential Manager and Firebase Google Sign-In so your identity is verified securely without storing a separate password.",
         onBack = onBack,
         modifier = modifier,
     ) {
@@ -68,69 +62,32 @@ fun SignInScreen(
             AuthMessageBanner(message = infoMessage, isError = false)
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md)) {
-            OutlinedTextField(
-                value = email,
-                onValueChange = {
-                    email = it
-                    emailError = null
-                    onClearMessages()
-                },
-                label = { Text("Email address") },
-                singleLine = true,
-                isError = emailError != null,
-                supportingText = emailError?.let { msg -> { Text(msg) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("sign_in_email_input"),
-            )
+        AuthPrimaryButton(
+            label = if (isLoading) "Connecting to Google…" else "Continue with Google",
+            loading = isLoading,
+            onClick = {
+                onClearMessages()
+                onGoogleSignIn()
+            },
+            testTag = "sign_in_google_button",
+        )
 
-            AuthPasswordField(
-                value = password,
-                onValueChange = {
-                    password = it
-                    passwordError = null
-                    onClearMessages()
-                },
-                label = "Password",
-                testTag = "sign_in_password_input",
-                isError = passwordError != null,
-                supportingText = passwordError,
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+        HairlinePanel {
+            Column(
+                modifier = Modifier.padding(SwiftCubeSpacing.Base),
+                verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xs),
             ) {
-                TextButton(
-                    onClick = onForgotPassword,
-                    modifier = Modifier
-                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
-                        .testTag("sign_in_forgot_password_button"),
-                ) {
-                    Text(
-                        text = "Forgot password?",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    text = "HOW CLOUD SIGN-IN WORKS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "Your Google account signs in via Android Credential Manager and unlocks Cloud Firestore sync across devices. Guest solves stay safe on this device and can be merged anytime.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-
-            AuthPrimaryButton(
-                label = "Sign In",
-                loading = isLoading,
-                onClick = {
-                    val eErr = AuthValidators.validateEmail(email)
-                    val pErr = AuthValidators.validateSignInPassword(password)
-                    emailError = eErr
-                    passwordError = pErr
-                    if (eErr == null && pErr == null) {
-                        onSignIn(email, password)
-                    }
-                },
-                testTag = "sign_in_submit_button",
-            )
         }
 
         Row(
@@ -148,17 +105,17 @@ fun SignInScreen(
         }
 
         OutlinedButton(
-            onClick = onGoogleSignIn,
+            onClick = onContinueAsGuest,
             enabled = !isLoading,
             shape = MaterialTheme.shapes.small,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
-                .testTag("sign_in_google_button"),
+                .testTag("sign_in_guest_button"),
         ) {
             Text(
-                text = "Continue with Google",
+                text = "Continue as Guest",
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
@@ -180,7 +137,7 @@ fun SignInScreen(
                     .testTag("sign_in_to_sign_up_button"),
             ) {
                 Text(
-                    text = "Create Account",
+                    text = "Create Cloud Profile",
                     color = MaterialTheme.colorScheme.onBackground,
                 )
             }

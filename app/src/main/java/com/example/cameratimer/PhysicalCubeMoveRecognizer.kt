@@ -242,7 +242,15 @@ class PhysicalCubeMoveRecognizer(
         val best = ranked.firstOrNull()
         val second = ranked.getOrNull(1)
 
-        val exactEnough = best != null && best.matchingStickers == 9
+        val exactEnough = best != null && (
+            best.matchingStickers == 9 ||
+                (
+                    best.matchingStickers == 8 &&
+                        smoothed.meanConfidence >= 0.84f &&
+                        smoothed.uncertainCount <= 1 &&
+                        (second == null || second.matchingStickers <= 7)
+                    )
+            )
         val marginOk = second == null ||
             (best != null && (best.matchingStickers > second.matchingStickers || best.confidence - second.confidence >= ambiguityMargin))
 

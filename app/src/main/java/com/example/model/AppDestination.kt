@@ -53,6 +53,7 @@ object PlatformModules {
     const val ROUTE_TIMER_CUSTOMIZE = "timer/customize"
     const val ROUTE_TIMER_SETTINGS = "timer/settings"
     const val ROUTE_TIMER_CAMERA = "timer/camera"
+    const val ROUTE_AUTO_TRACK_SETTINGS = "timer/auto_track_settings"
     const val ROUTE_TIMER_EXTERNAL = "timer/external"
     const val ROUTE_THEME_EDITOR = "personalization/theme_editor"
     const val ROUTE_ASSISTANT = "assistant"

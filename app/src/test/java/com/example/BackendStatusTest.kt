@@ -62,17 +62,32 @@ class BackendStatusTest {
     }
 
     @Test
-    fun resolveBackendDiagnostics_coversAllFourStatesAccurately() {
+    fun resolveBackendDiagnostics_coversAllSixStatesAccurately() {
         val connected = resolveBackendDiagnostics(
             packageName = "com.stardevs.swiftcube",
             firebaseAppInitialized = true,
             firestoreAvailable = true,
             authAvailable = true,
             isOnline = true,
+            isAuthenticated = true,
         )
         assertEquals(BackendStatus.CONNECTED, connected.status)
         assertEquals("Connected", connected.shortLabel)
+        assertEquals("BACKEND CONNECTED", connected.badgeTitle)
         assertFalse(connected.isDiagnosticPackage)
+
+        val connecting = resolveBackendDiagnostics(
+            packageName = "com.stardevs.swiftcube",
+            firebaseAppInitialized = true,
+            firestoreAvailable = true,
+            authAvailable = true,
+            isOnline = true,
+            isAuthenticated = false,
+            isConnecting = true,
+        )
+        assertEquals(BackendStatus.CONNECTING, connecting.status)
+        assertEquals("Connecting", connecting.shortLabel)
+        assertEquals("CONNECTING TO BACKEND", connecting.badgeTitle)
 
         val offline = resolveBackendDiagnostics(
             packageName = "com.stardevs.swiftcube",
@@ -85,32 +100,44 @@ class BackendStatusTest {
         assertEquals("Offline", offline.shortLabel)
         assertEquals("BACKEND OFFLINE", offline.badgeTitle)
 
-        val notConfigured = resolveBackendDiagnostics(
+        val configMissing = resolveBackendDiagnostics(
             packageName = "com.stardevs.swiftcube.diagnostic",
             firebaseAppInitialized = false,
             firestoreAvailable = false,
             authAvailable = false,
             isOnline = true,
         )
-        assertEquals(BackendStatus.NOT_CONFIGURED, notConfigured.status)
-        assertEquals("Not configured", notConfigured.shortLabel)
-        assertEquals("FIREBASE NOT CONFIGURED", notConfigured.badgeTitle)
-        assertTrue(notConfigured.isDiagnosticPackage)
+        assertEquals(BackendStatus.CONFIGURATION_MISSING, configMissing.status)
+        assertEquals("Configuration missing", configMissing.shortLabel)
+        assertEquals("CONFIGURATION MISSING", configMissing.badgeTitle)
+        assertTrue(configMissing.isDiagnosticPackage)
 
-        val authUnavailable = resolveBackendDiagnostics(
+        val authRequired = resolveBackendDiagnostics(
+            packageName = "com.stardevs.swiftcube",
+            firebaseAppInitialized = true,
+            firestoreAvailable = true,
+            authAvailable = true,
+            isOnline = true,
+            isAuthenticated = false,
+        )
+        assertEquals(BackendStatus.AUTHENTICATION_REQUIRED, authRequired.status)
+        assertEquals("Authentication required", authRequired.shortLabel)
+        assertEquals("AUTHENTICATION REQUIRED", authRequired.badgeTitle)
+
+        val authFailed = resolveBackendDiagnostics(
             packageName = "com.stardevs.swiftcube",
             firebaseAppInitialized = true,
             firestoreAvailable = true,
             authAvailable = false,
             isOnline = true,
         )
-        assertEquals(BackendStatus.AUTH_UNAVAILABLE, authUnavailable.status)
-        assertEquals("Authentication unavailable", authUnavailable.shortLabel)
-        assertEquals("AUTHENTICATION UNAVAILABLE", authUnavailable.badgeTitle)
+        assertEquals(BackendStatus.AUTHENTICATION_FAILED, authFailed.status)
+        assertEquals("Authentication failed", authFailed.shortLabel)
+        assertEquals("AUTHENTICATION FAILED", authFailed.badgeTitle)
     }
 
     @Test
-    fun appViewModel_derivesDistinctNotConfiguredAndAuthUnavailableStates() = runTest {
+    fun appViewModel_derivesDistinctConfigurationMissingAuthFailedAndOfflineStates() = runTest {
         val prefs = FakePreferencesRepo(UserPreferences(onboardingCompleted = true))
 
         val unconfiguredVm = AppViewModel(
@@ -119,16 +146,16 @@ class BackendStatusTest {
             firebaseInitialized = false,
             firestoreAvailable = false,
         )
-        assertEquals(BackendStatus.NOT_CONFIGURED, unconfiguredVm.uiState.value.backendStatus)
+        assertEquals(BackendStatus.CONFIGURATION_MISSING, unconfiguredVm.uiState.value.backendStatus)
 
-        val authUnavailableVm = AppViewModel(
+        val authFailedVm = AppViewModel(
             preferencesRepository = prefs,
             authRepository = UnconfiguredAuthRepository("Google Auth init failed on device."),
             firebaseInitialized = true,
             firestoreAvailable = true,
         )
-        assertEquals(BackendStatus.AUTH_UNAVAILABLE, authUnavailableVm.uiState.value.backendStatus)
-        assertTrue(authUnavailableVm.uiState.value.backendStatusDetail.contains("Google Auth init failed"))
+        assertEquals(BackendStatus.AUTHENTICATION_FAILED, authFailedVm.uiState.value.backendStatus)
+        assertTrue(authFailedVm.uiState.value.backendStatusDetail.contains("Google Auth init failed"))
 
         val offlineConnectedVm = AppViewModel(
             preferencesRepository = prefs,
@@ -176,10 +203,18 @@ class BackendStatusTest {
                         onCreateAccount = {},
                         onContinueAsGuest = {},
                     )
-                    else -> AuthEntryScreen(
+                    2 -> AuthEntryScreen(
                         isBackendConfigured = false,
                         backendNotice = "Auth disabled in build.",
-                        backendStatus = BackendStatus.AUTH_UNAVAILABLE,
+                        backendStatus = BackendStatus.AUTHENTICATION_FAILED,
+                        onSignIn = {},
+                        onCreateAccount = {},
+                        onContinueAsGuest = {},
+                    )
+                    else -> AuthEntryScreen(
+                        isBackendConfigured = true,
+                        backendNotice = "Firebase online; sign in with Google.",
+                        backendStatus = BackendStatus.AUTHENTICATION_REQUIRED,
                         onSignIn = {},
                         onCreateAccount = {},
                         onContinueAsGuest = {},
@@ -195,7 +230,11 @@ class BackendStatusTest {
 
         composeRule.runOnIdle { screenIndex = 2 }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("AUTHENTICATION UNAVAILABLE").assertIsDisplayed()
+        composeRule.onNodeWithText("AUTHENTICATION FAILED").assertIsDisplayed()
+
+        composeRule.runOnIdle { screenIndex = 3 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("AUTHENTICATION REQUIRED").assertIsDisplayed()
     }
 
     private class FakeConfiguredAuthRepository : AuthRepository {

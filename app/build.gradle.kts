@@ -93,10 +93,10 @@ secrets {
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
 }
 
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
+googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.ERROR }
 
 // Side-by-side diagnostic builds use `.diagnostic`, which is not registered in google-services.json.
-// Skip Google Services codegen for that variant only; runtime Firebase init falls back cleanly to local-only mode.
+// Skip Google Services codegen for that variant only; debug and release builds MUST include app/google-services.json.
 tasks.configureEach {
   if (name == "processDiagnosticGoogleServices") {
     enabled = false

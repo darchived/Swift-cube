@@ -93,6 +93,7 @@ fun TimerMenuSheet(
     onOpenAssistant: () -> Unit,
     onOpenPlayground: () -> Unit = {},
     onOpenCameraTimer: (() -> Unit)? = null,
+    onOpenAutoTrackSettings: (() -> Unit)? = null,
     onOpenExternalTimer: (() -> Unit)? = null,
     externalTimerStatusLabel: String? = null,
     onToggleFullscreen: () -> Unit,
@@ -372,14 +373,14 @@ fun TimerMenuSheet(
                     if (onOpenCameraTimer != null) {
                         MenuNavRow(
                             icon = Icons.Outlined.Videocam,
-                            title = "AR Timer",
-                            trailing = if (uiState.settings.arTimerEnabled) "Active · Camera" else "Off · Settings",
+                            title = "Auto Track (AR Timer)",
+                            trailing = if (uiState.settings.arTimerEnabled) "Active · Camera" else "Off · Setup",
                             onClick = {
                                 onDismiss()
                                 if (uiState.settings.arTimerEnabled) {
                                     onOpenCameraTimer()
                                 } else {
-                                    onOpenTimerSettings()
+                                    (onOpenAutoTrackSettings ?: onOpenTimerSettings).invoke()
                                 }
                             },
                             showDivider = onOpenExternalTimer != null,

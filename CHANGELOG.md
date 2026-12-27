@@ -1,6 +1,19 @@
 # Changelog — SWIFT CUBE
 
-## v1.0.2 (`versionCode = 15`, `versionName = "1.0.2"`) — Critical Recovery, AR Timer, Backend Diagnostics & Personalization Engine
+## v1.0.2 (`versionCode = 15`, `versionName = "1.0.2"`) — Phase 10 Complete Recovery, Auth Repair, Auto Track Rebuild & Learn Book Replacement
+
+### Fixed, Replaced & Added (Phase 10)
+- **Google Sign-In & 6-State Backend Status (`AuthEntryScreen`, `SignInScreen`, `SignUpScreen`, `BackendStatus`, `AppContainer`)**:
+  - Replaced unprovisioned email/password & expiring activation-link flows with direct Jetpack `CredentialManager` (`GetSignInWithGoogleOption`) Google Sign-In + Firebase Auth (`Continue with Google`), decoupled `FirebaseAuth` initialization from Firestore, and preserved Guest Mode + Guest-to-Cloud profile migration.
+  - Upgraded backend reporting to 6 explicit states (`CONNECTED`, `CONNECTING`, `OFFLINE`, `CONFIGURATION_MISSING`, `AUTHENTICATION_REQUIRED`, `AUTHENTICATION_FAILED`).
+- **Top-Level Auto Track Settings & Landscape HUD (`SettingsScreen`, `AutoTrackSettingsScreen`, `CameraTimerScreen`, `CameraTimerHudComponents`)**:
+  - Added dedicated top-level Auto Track entry in Settings + `AutoTrackSettingsScreen` and rebuilt the Auto Track HUD with `AppBackgroundHost` wallpaper or live frames, top scramble strip + status pill, floating 3D cube, large `tnum` timer digits + `OK / +2 / DNF / HIDE` pills, corner 2D `ScrambleDiagram2D` net, and toggleable clean CameraX preview drawer.
+- **Optical Tracking & WCA Flow Upgrades (`CubeFrameAnalyzer`, `PhysicalCubeMoveRecognizer`, `CameraTimerViewModel`)**:
+  - Added specular glare outlier rejection and adaptive neutral white-balance calibration in `CubeFrameAnalyzer`, 1-corner glare tolerance and improved turn disambiguation in `PhysicalCubeMoveRecognizer`, active solve penalty toggle + calibration status in `CameraTimerViewModel`, and full WCA `SCRAMBLE_CHECK -> INSPECTION (8s TTS) -> AUTO-START -> LIVE TRACKING -> AUTO-STOP -> Room/DataStore sync + fresh scramble`.
+- **Learn Book Stage A Rebuild & Vivid 3D Yellow (`CubeAppearance`, `Cube3DRenderEngine`, `LessonInteractiveStageA`, `MethodBookLessonScreen`, `MethodBookViewModel`, `BeginnerCurriculum`, `CfopCurriculum`)**:
+  - Restored vivid lemon-yellow 3D stickers (`CubeColor.YELLOW = 0xFFFFF000L`, `litColorPacked` preserving `>= 0.90f` luminance under oblique face shading).
+  - Replaced Stage A passive text with interactive Concept Spotter checks, live `OBSERVE` Sandbox with real-time `CubeGoalEvaluator` checklist & 3D Turn support, and rewritten beginner-friendly `BeginnerCurriculum` & `CfopCurriculum` notes.
+- **Tests & APK Builds**: Updated `BackendStatusTest` and `SwiftCubePhase1AuthTest`, added `Phase10AuthAndStatusTest`, `Phase10AutoTrackTest`, `Phase10LearnBookAuditTest`, and `Phase10TimerDataBackupTest`. Full verification passed **`24 suites, 158 tests, 0 fail, 0 err, 0 skip`** and built V2 debug-signed `app-debug.apk` & `app-diagnostic.apk` (`BUILD SUCCESSFUL`).
 
 ### Fixed & Completed (Recovery Validation)
 - **DataStore IOException Crash Hardening**: Added `IOException -> emptyPreferences()` recovery across all feature DataStore repositories (`TimerPreferencesRepository`, `CameraSolveRepository`, `TrainingPreferencesRepository`, `SolverPreferencesRepository`, `AssistantRepository`, `MethodBookPreferencesRepository`, `ExternalTimerRepository`, `PlaygroundPreferencesRepository`) and expanded `StartupStabilityTest.kt`.

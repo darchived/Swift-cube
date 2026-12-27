@@ -42,15 +42,16 @@ fun GoogleRegistrationScreen(
     onClearMessages: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    backendStatus: BackendStatus = if (isBackendConfigured) BackendStatus.CONNECTED else BackendStatus.NOT_CONFIGURED,
+    backendStatus: BackendStatus = if (isBackendConfigured) {
+        BackendStatus.AUTHENTICATION_REQUIRED
+    } else {
+        BackendStatus.CONFIGURATION_MISSING
+    },
 ) {
     var displayName by rememberSaveable { mutableStateOf(identity.suggestedDisplayName.take(32)) }
     var username by rememberSaveable { mutableStateOf("") }
-    var optionalPassword by rememberSaveable { mutableStateOf("") }
-    var confirmPassword by rememberSaveable { mutableStateOf("") }
     var displayNameError by rememberSaveable { mutableStateOf<String?>(null) }
     var usernameError by rememberSaveable { mutableStateOf<String?>(null) }
-    var passwordError by rememberSaveable { mutableStateOf<String?>(null) }
 
     BackHandler(onBack = onBack)
 
@@ -79,7 +80,7 @@ fun GoogleRegistrationScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "SWIFT CUBE never asks for or stores your Google password. Because Google verifies your email, no separate activation link is needed.",
+                    text = "SWIFT CUBE authenticates solely through your Google account and never asks for or stores a separate password.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -120,61 +121,20 @@ fun GoogleRegistrationScreen(
                 .testTag("google_reg_username"),
         )
 
-        AuthPasswordField(
-            value = optionalPassword,
-            onValueChange = {
-                optionalPassword = it
-                passwordError = null
-                onClearMessages()
-            },
-            label = "Optional separate SWIFT password",
-            testTag = "google_reg_password",
-            isError = passwordError != null,
-            supportingText = null,
-        )
-
-        if (optionalPassword.isNotEmpty()) {
-            AuthPasswordField(
-                value = confirmPassword,
-                onValueChange = {
-                    confirmPassword = it
-                    passwordError = null
-                    onClearMessages()
-                },
-                label = "Confirm SWIFT password",
-                testTag = "google_reg_confirm_password",
-                isError = passwordError != null,
-                supportingText = passwordError,
-            )
-        } else if (passwordError != null) {
-            Text(
-                text = passwordError.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-
         AuthPrimaryButton(
             label = "Create Google-Linked Account",
             loading = isLoading,
             onClick = {
                 val nameErr = if (displayName.trim().length < 2) "Enter a display name (at least 2 characters)." else null
                 val userErr = AuthValidators.validateUsername(username)
-                val passErr = if (optionalPassword.isNotEmpty()) {
-                    AuthValidators.validateRegistrationPassword(optionalPassword)
-                        ?: AuthValidators.validateConfirmPassword(optionalPassword, confirmPassword)
-                } else {
-                    null
-                }
                 displayNameError = nameErr
                 usernameError = userErr
-                passwordError = passErr
-                if (nameErr == null && userErr == null && passErr == null) {
+                if (nameErr == null && userErr == null) {
                     onCompleteRegistration(
                         displayName.trim(),
                         username.trim(),
-                        optionalPassword.takeIf { it.isNotEmpty() },
-                        confirmPassword.takeIf { optionalPassword.isNotEmpty() },
+                        null,
+                        null,
                     )
                 }
             },

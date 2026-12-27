@@ -103,13 +103,14 @@ fun SwiftCubeRootRouter(
         AppFlowState.SigningIn -> {
             SignInScreen(
                 isBackendConfigured = uiState.isAuthBackendConfigured,
-                backendNotice = uiState.authBackendNotice,
+                backendNotice = uiState.backendStatusDetail,
                 backendStatus = uiState.backendStatus,
                 isLoading = uiState.isAuthLoading,
                 errorMessage = uiState.authError,
                 infoMessage = uiState.authInfo,
                 onSignIn = viewModel::submitSignIn,
                 onGoogleSignIn = { viewModel.submitGoogleSignIn(activity) },
+                onContinueAsGuest = viewModel::continueAsGuest,
                 onForgotPassword = viewModel::openForgotPassword,
                 onNavigateToSignUp = { viewModel.openSignUp() },
                 onClearMessages = viewModel::clearAuthMessages,
@@ -121,13 +122,15 @@ fun SwiftCubeRootRouter(
             SignUpScreen(
                 initialLanguageCode = uiState.preferredLanguage,
                 isBackendConfigured = uiState.isAuthBackendConfigured,
-                backendNotice = uiState.authBackendNotice,
+                backendNotice = uiState.backendStatusDetail,
                 backendStatus = uiState.backendStatus,
                 isLoading = uiState.isAuthLoading,
                 errorMessage = uiState.authError,
                 infoMessage = uiState.authInfo,
                 onCreateAccount = viewModel::submitRegistration,
+                onSelectLanguage = viewModel::setPreferredLanguage,
                 onGoogleSignIn = { viewModel.submitGoogleSignIn(activity) },
+                onContinueAsGuest = viewModel::continueAsGuest,
                 onClearMessages = viewModel::clearAuthMessages,
                 onBack = viewModel::backFromAuthSubScreen,
             )
@@ -136,7 +139,7 @@ fun SwiftCubeRootRouter(
         AppFlowState.ForgotPassword -> {
             ForgotPasswordScreen(
                 isBackendConfigured = uiState.isAuthBackendConfigured,
-                backendNotice = uiState.authBackendNotice,
+                backendNotice = uiState.backendStatusDetail,
                 backendStatus = uiState.backendStatus,
                 isLoading = uiState.isAuthLoading,
                 errorMessage = uiState.authError,
@@ -154,7 +157,7 @@ fun SwiftCubeRootRouter(
             GoogleRegistrationScreen(
                 identity = flow.identity,
                 isBackendConfigured = uiState.isAuthBackendConfigured,
-                backendNotice = uiState.authBackendNotice,
+                backendNotice = uiState.backendStatusDetail,
                 backendStatus = uiState.backendStatus,
                 isLoading = uiState.isAuthLoading,
                 errorMessage = uiState.authError,
