@@ -166,6 +166,33 @@ fun TimerSettingsScreen(
                                 }
                             }
 
+                            Text("Touch activation", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Choose how many fingers must be held on the timer to activate it.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
+                                listOf(1, 2).forEach { fingers ->
+                                    val selected = s.activationFingerCount == fingers
+                                    Surface(
+                                        onClick = { onUpdateSettings { it.copy(activationFingerCount = fingers) } },
+                                        shape = MaterialTheme.shapes.small,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = "$fingers finger${if (fingers == 1) "" else "s"}",
+                                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                                style = MaterialTheme.typography.labelLarge,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
                             if (s.startMode == StartMode.HOLD_TO_START) {
                                 Text("Hold delay", style = MaterialTheme.typography.titleSmall)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
