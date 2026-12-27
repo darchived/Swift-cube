@@ -23,6 +23,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.auth.ActivationLinkStatus
 import com.example.auth.AuthValidators
+import com.example.cloud.BackendStatus
 import com.example.ui.components.HairlinePanel
 import com.example.ui.theme.SwiftCubeSpacing
 
@@ -40,6 +41,7 @@ fun ForgotPasswordScreen(
     recoveryInstructions: String? = null,
     submittedUsername: String? = null,
     onClearInstructions: () -> Unit = {},
+    backendStatus: BackendStatus = if (isBackendConfigured) BackendStatus.CONNECTED else BackendStatus.NOT_CONFIGURED,
 ) {
     var username by rememberSaveable { mutableStateOf("") }
     var usernameError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -100,8 +102,8 @@ fun ForgotPasswordScreen(
         onBack = onBack,
         modifier = modifier,
     ) {
-        if (!isBackendConfigured) {
-            AuthBackendNoticeBanner(notice = backendNotice)
+        if (backendStatus != BackendStatus.CONNECTED) {
+            AuthBackendNoticeBanner(notice = backendNotice, status = backendStatus)
         }
         if (errorMessage != null) {
             AuthMessageBanner(message = errorMessage, isError = true)

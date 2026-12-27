@@ -1,12 +1,21 @@
 # Changelog — SWIFT CUBE
 
-## v1.0.2 (`versionCode = 15`, `versionName = "1.0.2"`) — Personalization Engine
+## v1.0.2 (`versionCode = 15`, `versionName = "1.0.2"`) — Critical Recovery, AR Timer, Backend Diagnostics & Personalization Engine
 
-### Added & Changed
+### Fixed & Completed (Recovery Validation)
+- **DataStore IOException Crash Hardening**: Added `IOException -> emptyPreferences()` recovery across all feature DataStore repositories (`TimerPreferencesRepository`, `CameraSolveRepository`, `TrainingPreferencesRepository`, `SolverPreferencesRepository`, `AssistantRepository`, `MethodBookPreferencesRepository`, `ExternalTimerRepository`, `PlaygroundPreferencesRepository`) and expanded `StartupStabilityTest.kt`.
+- **AR Timer Settings & End-to-End Workflow**:
+  - Exposed **"AR Timer"** switch, **"8s Inspection Voice Alert"**, **"Verify Scramble Before Inspection"**, camera permission/App Settings actions, and direct AR launch in `TimerSettingsScreen.kt` (backed by `TimerBehaviorSettings` JSON persistence).
+  - Gated Timer bar & menu entry on `arTimerEnabled`.
+  - Implemented `SCRAMBLE_CHECK` (9/9 front sticker check + manual Confirm Scrambled) -> `INSPECTION` (15s WCA countdown, `+2`/`DNF` overtime, one-time `"8 seconds left"` Android `TextToSpeech` cue, false-positive suppression on holding/hand motion/shake/occlusion/lighting jumps) -> auto-start on first confirmed physical turn -> auto-stop on solved -> Room & DataStore solve/delete sync -> fresh WCA scramble generation, with honest `"3×3 Front-Face Optical · Local · No video saved"` subtitle, App Settings, and Retry Camera controls.
+- **Explicit 4-State Backend Diagnostics (`BackendStatus.kt`)**: Replaced ambiguous `"Not connected yet"` / `"BACKEND NOT CONNECTED"` copy across Settings and Auth banners with accurate `Connected`, `Offline` (`BACKEND OFFLINE`), `Not configured` (`FIREBASE NOT CONFIGURED`, including `.diagnostic` build disclosure), and `Authentication unavailable` (`AUTHENTICATION UNAVAILABLE`).
+- **CI Workflow v1.0.2 Alignment (`.github/workflows/android.yml`)**: Removed all stale `v1.0.1-beta` filenames/tags/titles (`v1.0.2`, `versionCode >= 15`), added `apksigner verify --print-certs` on debug & diagnostic APKs, added debug keystore SHA-1 vs `app/google-services.json` check to `$GITHUB_STEP_SUMMARY`, and generated `RELEASE_READINESS_v1.0.2.txt`.
+
+### Added & Changed (Personalization Engine)
 - **Personalization Center & Live Draft Preview**: Upgraded the Theme Editor into a 9-tab Personalization Center (`Appearance`, `Wallpapers`, `Auto Track`, `Timer`, `Surfaces`, `Type`, `Layout`, `Assistant`, `Themes`) with sticky `Apply` / `Cancel` preview bar, unsaved-draft back confirmation, DataStore `IOException` fallback, and v1.0.1 JSON migration/clamping.
 - **Accent Colors & Curated Wallpapers**: Added 8 contrast-checked UI accent presets (`SWIFT White`, `Blue`, `Purple`, `Green`, `Red`, `Orange`, `Gold`, `Custom` hex), 10 locally rendered wallpapers (`BuiltInWallpaperLayer`), zero-permission Photo Picker import with downscaling and private storage, brightness/opacity/Android 12+ blur controls, and automatic missing-wallpaper recovery to `Pure Black`.
 - **Auto Track & Timer Appearance**: Added visual-only 3D cube scale/position/style/lighting/shadow controls, `Live Camera` / `Darkened View` / `Wallpaper Frame` environment modes (without interrupting CameraX `ImageAnalysis`), optional telemetry toggle, compact 2D `ScrambleDiagram2D` net synced to `CubeState`, landscape multi-column layout, and `Standard` / `Minimal` timer display options without touching `TimerEngine` timing math.
-- **Personalization Verification Suite**: Added `PersonalizationV102Test.kt` (16 Robolectric tests; total **`18 suites, 135 tests, 0 fail, 0 err, 0 skip`**).
+- **Verification**: Full automated suite **`20 suites, 145 tests, 0 fail, 0 err, 0 skip`** (`ArTimerFeatureTest`, `BackendStatusTest`, `StartupStabilityTest`, `PersonalizationV102Test`). Debug APK, Diagnostic APK, and Debug AAB built and V2 debug-signed; production release signing, remote GitHub push/CI trigger, and physical-device verification remain blocked in this container.
 
 ---
 

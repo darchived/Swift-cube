@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.example.auth.AuthValidators
 import com.example.auth.PasswordStrength
 import com.example.auth.RegistrationLanguages
+import com.example.cloud.BackendStatus
 import com.example.ui.components.HairlinePanel
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.SwiftCubeSpacing
@@ -62,6 +63,7 @@ fun SignUpScreen(
     onClearMessages: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    backendStatus: BackendStatus = if (isBackendConfigured) BackendStatus.CONNECTED else BackendStatus.NOT_CONFIGURED,
 ) {
     var step by rememberSaveable { mutableIntStateOf(SIGN_UP_STEP_EMAIL) }
     var email by rememberSaveable { mutableStateOf("") }
@@ -178,8 +180,8 @@ fun SignUpScreen(
             }
         }
 
-        if (!isBackendConfigured) {
-            AuthBackendNoticeBanner(notice = backendNotice)
+        if (backendStatus != BackendStatus.CONNECTED) {
+            AuthBackendNoticeBanner(notice = backendNotice, status = backendStatus)
         }
         if (errorMessage != null) {
             AuthMessageBanner(message = errorMessage, isError = true)

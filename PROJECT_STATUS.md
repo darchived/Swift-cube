@@ -5,7 +5,28 @@
 **Publisher:** ST3RLIGHT · **Team:** STARDEVS  
 **Package ID (`applicationId`):** `com.stardevs.swiftcube` (Kotlin `namespace` remains `com.example`)  
 **Platform:** Native Android (Kotlin + Jetpack Compose + Material 3)  
-**Current phase:** `v1.0.2` Personalization Engine — **Debug & Diagnostic Builds + Automated Tests Passed** (`18 suites, 135 tests, 0 fail, 0 err, 0 skip`; production signing keystore, remote GitHub sync, and physical-device/ADB verification remain `BLOCKED` in this cloud container).
+**Current phase:** `v1.0.2` Personalization Engine + Critical Recovery — **Debug & Diagnostic Builds + Automated Tests Passed** (`20 suites, 145 tests, 0 fail, 0 err, 0 skip`; production signing keystore, remote GitHub sync, and physical-device/ADB/camera/TTS hardware verification remain `BLOCKED` in this cloud container).
+
+## v1.0.2 — Critical Recovery, AR Timer & Backend Diagnostics (`versionCode = 15`)
+
+- **Startup & DataStore IOException Recovery**:
+  - Hardened all remaining feature DataStore repositories (`TimerPreferencesRepository`, `CameraSolveRepository`, `TrainingPreferencesRepository`, `SolverPreferencesRepository`, `AssistantRepository`, `MethodBookPreferencesRepository`, `ExternalTimerRepository`, `PlaygroundPreferencesRepository`) with safe `.catch { IOException -> emptyPreferences() }` handlers and JSON recovery, plus corrupted-DataStore tests in `StartupStabilityTest.kt`.
+- **Complete AR Timer Workflow (`TimerSettingsScreen`, `TimerScreen`, `CameraTimerViewModel`, `CameraTimerScreen`)**:
+  - Exposed **"AR Timer"** switch (`ar_timer_switch`), **"8s Inspection Voice Alert"** (`ar_timer_voice_switch`), **"Verify Scramble Before Inspection"** (`ar_timer_scramble_verify_switch`), camera permission + App Settings + Open AR Timer shortcuts in `TimerSettingsScreen.kt` (persisted via `TimerBehaviorSettings` DataStore JSON).
+  - Gated the AR camera button on `TimerScreen` & `TimerMenuSheet` behind `arTimerEnabled`.
+  - Implemented full AR state machine: optional `SCRAMBLE_CHECK` (front-face 9/9 color match + Confirm Scrambled) -> optional `INSPECTION` countdown (`15s` WCA, `+2`/`DNF` overtime rules, one-time `"8 seconds left"` spoken cue via Android `TextToSpeech` + `VoiceAlertSequence`, false-positive suppression for hand motion/holding/shake/occlusion/lighting jumps) -> auto-start on first confirmed physical turn -> auto-stop on solved -> Room & DataStore solve/delete sync -> fresh WCA scramble generation.
+  - Added honest **"AR Timer"** / **"3×3 Front-Face Optical · Local · No video saved"** disclosure, App Settings intent, and Retry Camera action.
+- **Explicit 4-State Backend Diagnostics (`BackendStatus.kt`, `AppContainer.kt`, `AppViewModel.kt`, `SettingsScreen.kt`, `AuthSharedComponents.kt`)**:
+  - Replaced ambiguous `"Not connected yet"` / `"BACKEND NOT CONNECTED"` messages with accurate `BackendStatus`: `CONNECTED` (`Connected`), `OFFLINE` (`Offline` / `BACKEND OFFLINE`), `NOT_CONFIGURED` (`Not configured` / `FIREBASE NOT CONFIGURED`, honest `.diagnostic` disclosure), and `AUTH_UNAVAILABLE` (`Authentication unavailable` / `AUTHENTICATION UNAVAILABLE`).
+- **CI Workflow v1.0.2 Repair (`.github/workflows/android.yml`)**:
+  - Eliminated stale `v1.0.1-beta` references in APK/AAB filenames, release tags, titles, and notes (`v1.0.2`, `versionCode >= 15`), added `apksigner verify --print-certs` for debug & diagnostic APKs, debug keystore SHA-1 mismatch warning vs `app/google-services.json`, and `RELEASE_READINESS_v1.0.2.txt`.
+- **Verification**:
+  - `JUNIT SUMMARY: 20 suites, 145 tests, 0 fail, 0 err, 0 skip` (includes `ArTimerFeatureTest.kt` [6 tests], `BackendStatusTest.kt` [3 tests], `StartupStabilityTest.kt` [9 tests], and `PersonalizationV102Test.kt` [16 tests]).
+  - Prohibited patterns (`signInAnonymously`, broad storage permissions, stale `"Not connected yet"` / `"BACKEND NOT CONNECTED"` UI strings): `0`. Workflow `v1.0.1` occurrences: `0`.
+  - Debug APK (`com.stardevs.swiftcube`, `versionCode=15`, `versionName=1.0.2`): `35,505,596 bytes`, SHA-256 `2e47211a14e54c7989783856830f44a91dd275dd123b13f286cd806648eab120` (V2 verified `CN=Android Debug`, SHA-1 `0fa32a950ca6056c2fa6040f6fb56933f77babba`, matching `app/google-services.json`).
+  - Diagnostic APK (`com.stardevs.swiftcube.diagnostic`, `versionCode=15`, `versionName=1.0.2-diag`): `35,387,290 bytes`, SHA-256 `e730e2d3067d981a9333590f846bab4edf12b395b85e4b1f0e3df0ce30d18c5b` (V2 verified `CN=Android Debug`).
+  - Debug AAB: `30,453,430 bytes`, SHA-256 `9987249dae850c99736da7e1e20fb60122d5fd04b97fe9e8f1dd0ef527b25f95`.
+  - **BLOCKED**: Release APK/AAB signing (no production upload keystore secrets in container), remote `git push` / GitHub Actions execution (`NO_GIT`), and physical-device/ADB/CameraX/TTS speaker testing.
 
 ## v1.0.2 — Personalization Engine (`versionCode = 15`)
 
@@ -18,12 +39,6 @@
 - **Auto Track & Timer Appearance**:
   - Connected `CameraTimerScreen.kt` to live `effectiveConfig`: 3D tracked cube scale (`0.65×–1.45×`), X/Y offset, rendering styles (`Standard`, `Clean Outline`, `Subtle Edge`), lighting/shadow sliders, environment modes (`Live Camera`, `Darkened View`, `Wallpaper Frame` keeping CameraX `ImageAnalysis` active), optional telemetry toggle, compact 2D `ScrambleDiagram2D` net synced to authoritative `CubeState`, and wide/landscape multi-column layout.
   - Connected `TimerDisplayCanvas.kt` and `CameraTimerScreen.kt` to timer size, precision, and `Standard` / `Minimal` layout without altering `TimerEngine` timing math.
-- **Verification**:
-  - `JUNIT SUMMARY: 18 suites, 135 tests, 0 fail, 0 err, 0 skip` (includes 16 new Robolectric tests in `PersonalizationV102Test.kt`).
-  - `compile_applet`: Build succeeded. Broad storage permissions: `0`. `signInAnonymously`: `0`.
-  - Debug APK (`com.stardevs.swiftcube`, `versionCode=15`, `versionName=1.0.2`): `34,975,328 bytes`, SHA-256 `23a0605306d6b434d393d5e3807bebfd08e46cf2d0b5e737027e1cc9a94cbea9` (debug-signed V2).
-  - Diagnostic APK (`com.stardevs.swiftcube.diagnostic`, `versionCode=15`, `versionName=1.0.2-diag`): `34,857,022 bytes`, SHA-256 `a183099e9dc847e47d425023441aeccde028feb110bdb6079118b475440ff638` (debug-signed V2).
-  - Debug AAB: `30,409,368 bytes`, SHA-256 `036778aa678c89127098912c3ac43d1a2d655a90d7122be632271c3f2c9a4d69`.
 
 
 ## Startup Stability Recovery & Side-by-Side Diagnostic Build

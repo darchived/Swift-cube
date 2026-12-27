@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.cloud.BackendStatus
 import com.example.core.AppVersion
 import com.example.model.CubingDefaults
 import com.example.model.PlatformModules
@@ -96,13 +97,23 @@ fun SettingsScreen(
                 SectionHeader(title = "Account")
                 HairlinePanel {
                     val profile = uiState.accountProfile
+                    val statusLabel = when (uiState.backendStatus) {
+                        BackendStatus.CONNECTED -> "Google Sign-In · Connected"
+                        BackendStatus.OFFLINE -> "Google Sign-In · Offline"
+                        BackendStatus.NOT_CONFIGURED -> "Not configured"
+                        BackendStatus.AUTH_UNAVAILABLE -> "Authentication unavailable"
+                    }
                     if (profile != null) {
-                        KeyValueRow(label = "Status", value = "Signed in", monoValue = false)
+                        KeyValueRow(
+                            label = "Status",
+                            value = if (uiState.backendStatus == BackendStatus.OFFLINE) "Signed in · Offline" else "Signed in · Connected",
+                            monoValue = false,
+                        )
                         KeyValueRow(label = "Username", value = "@${profile.username}")
                         KeyValueRow(label = "Email", value = profile.email, monoValue = false)
                         SettingsActionRow(
                             title = "Manage Profile & Account",
-                            trailing = "Cloud",
+                            trailing = if (uiState.backendStatus == BackendStatus.OFFLINE) "Cached" else "Cloud",
                             onClick = { onNavigate(PlatformModules.ROUTE_ACCOUNT) },
                             testTag = "settings_open_account",
                             showDivider = true,
@@ -121,20 +132,29 @@ fun SettingsScreen(
                             monoValue = false,
                         )
                         KeyValueRow(
-                            label = "Online auth",
-                            value = if (uiState.isAuthBackendConfigured) "Google Sign-In · Connected" else "Not connected yet",
+                            label = "Backend status",
+                            value = statusLabel,
                             monoValue = false,
                         )
+                        if (uiState.backendStatus != BackendStatus.CONNECTED) {
+                            Text(
+                                text = uiState.backendStatusDetail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Xs),
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
                         SettingsActionRow(
                             title = "Sign In",
-                            trailing = if (uiState.isAuthBackendConfigured) "Account" else "Preview",
+                            trailing = if (uiState.backendStatus == BackendStatus.CONNECTED) "Google" else uiState.backendStatus.label,
                             onClick = onOpenSignIn,
                             testTag = "settings_open_sign_in",
                             showDivider = true,
                         )
                         SettingsActionRow(
                             title = "Create Account",
-                            trailing = if (uiState.isAuthBackendConfigured) "Register" else "Preview",
+                            trailing = if (uiState.backendStatus == BackendStatus.CONNECTED) "Register" else "Local info",
                             onClick = onOpenSignUp,
                             testTag = "settings_open_sign_up",
                             showDivider = false,

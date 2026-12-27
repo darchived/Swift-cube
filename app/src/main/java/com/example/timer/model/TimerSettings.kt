@@ -441,6 +441,9 @@ data class TimerBehaviorSettings(
     val inspectionDurationSec: Int = 15,
     val inspectionAudioAlerts: Boolean = true,
     val inspectionVisualAlerts: Boolean = true,
+    val arTimerEnabled: Boolean = false,
+    val arInspectionVoiceAlert: Boolean = true,
+    val arScrambleVerificationRequired: Boolean = true,
     val startMode: StartMode = StartMode.HOLD_TO_START,
     val touchActivationMode: TouchActivationMode = TouchActivationMode.ONE_FINGER,
     val holdDelayMs: Long = 300L, // 0, 150, 300, 500
@@ -460,6 +463,9 @@ data class TimerBehaviorSettings(
         put("inspectionDurationSec", inspectionDurationSec)
         put("inspectionAudioAlerts", inspectionAudioAlerts)
         put("inspectionVisualAlerts", inspectionVisualAlerts)
+        put("arTimerEnabled", arTimerEnabled)
+        put("arInspectionVoiceAlert", arInspectionVoiceAlert)
+        put("arScrambleVerificationRequired", arScrambleVerificationRequired)
         put("startMode", startMode.storageKey)
         put("touchActivationMode", touchActivationMode.storageKey)
         put("holdDelayMs", holdDelayMs)
@@ -485,6 +491,9 @@ data class TimerBehaviorSettings(
                     inspectionDurationSec = obj.optInt("inspectionDurationSec", 15).coerceIn(5, 60),
                     inspectionAudioAlerts = obj.optBoolean("inspectionAudioAlerts", true),
                     inspectionVisualAlerts = obj.optBoolean("inspectionVisualAlerts", true),
+                    arTimerEnabled = obj.optBoolean("arTimerEnabled", false),
+                    arInspectionVoiceAlert = obj.optBoolean("arInspectionVoiceAlert", true),
+                    arScrambleVerificationRequired = obj.optBoolean("arScrambleVerificationRequired", true),
                     startMode = StartMode.fromStorageKey(obj.optString("startMode")),
                     touchActivationMode = TouchActivationMode.fromStorageKey(obj.optString("touchActivationMode")),
                     holdDelayMs = obj.optLong("holdDelayMs", 300L).coerceIn(0L, 1_000L),

@@ -19,10 +19,14 @@ import com.example.auth.InteractiveGoogleAuthOutcome
 import com.example.auth.RegistrationLanguages
 import com.example.auth.SessionMode
 import com.example.auth.UnconfiguredAuthRepository
+import com.example.cloud.BackendDiagnostics
+import com.example.cloud.BackendStatus
 import com.example.cloud.ConnectivityObserver
 import com.example.cloud.GuestDataMigrationManager
 import com.example.cloud.GuestDataSummary
 import com.example.cloud.MigrationResult
+import com.example.cloud.resolveBackendDiagnostics
+import com.example.core.AppVersion
 import com.example.core.PreferencesRepository
 import com.example.core.UserPreferences
 import com.example.model.ThemeMode
@@ -83,6 +87,7 @@ data class AppUiState(
     val preferredMethod: String = "Beginner",
     val isAuthBackendConfigured: Boolean = false,
     val authBackendNotice: String = "",
+    val backendDiagnostics: BackendDiagnostics? = null,
     val accountProfile: AccountProfile? = null,
     val flowState: AppFlowState = AppFlowState.Loading,
     val isAuthLoading: Boolean = false,
@@ -107,6 +112,22 @@ data class AppUiState(
 
     val shouldShowOnboarding: Boolean
         get() = flowState is AppFlowState.Onboarding
+
+    val resolvedBackendDiagnostics: BackendDiagnostics
+        get() = backendDiagnostics ?: resolveBackendDiagnostics(
+            packageName = AppVersion.applicationId,
+            firebaseAppInitialized = isAuthBackendConfigured,
+            firestoreAvailable = isAuthBackendConfigured,
+            authAvailable = isAuthBackendConfigured,
+            isOnline = isCloudOnline,
+            availabilityReason = authBackendNotice.takeIf { it.isNotBlank() && !isAuthBackendConfigured },
+        )
+
+    val backendStatus: BackendStatus
+        get() = resolvedBackendDiagnostics.status
+
+    val backendStatusDetail: String
+        get() = resolvedBackendDiagnostics.detailMessage
 }
 
 class AppViewModel(
@@ -114,6 +135,10 @@ class AppViewModel(
     private val authRepository: AuthRepository = UnconfiguredAuthRepository(),
     private val guestDataMigrationManager: GuestDataMigrationManager? = null,
     private val connectivityObserver: ConnectivityObserver? = null,
+    private val packageName: String = AppVersion.applicationId,
+    private val firebaseInitialized: Boolean? = null,
+    private val firestoreAvailable: Boolean? = null,
+    private val backendAvailabilityReason: String? = null,
 ) : ViewModel() {
 
     private fun safeCurrentUser(): AccountProfile? = try {
@@ -126,6 +151,19 @@ class AppViewModel(
         connectivityObserver?.isOnlineNow() ?: false
     } catch (_: Throwable) {
         false
+    }
+
+    private fun buildBackendDiagnostics(isOnline: Boolean): BackendDiagnostics {
+        val fbInit = firebaseInitialized ?: authRepository.isBackendConfigured
+        val fsAvail = firestoreAvailable ?: authRepository.isBackendConfigured
+        return resolveBackendDiagnostics(
+            packageName = packageName,
+            firebaseAppInitialized = fbInit,
+            firestoreAvailable = fsAvail,
+            authAvailable = authRepository.isBackendConfigured,
+            isOnline = isOnline,
+            availabilityReason = backendAvailabilityReason ?: authRepository.statusNotice,
+        )
     }
 
     private val initialProfile = safeCurrentUser()
@@ -242,6 +280,7 @@ class AppViewModel(
             preferredMethod = prefs.preferredMethod,
             isAuthBackendConfigured = authRepository.isBackendConfigured,
             authBackendNotice = authRepository.statusNotice,
+            backendDiagnostics = buildBackendDiagnostics(transient.isCloudOnline),
             accountProfile = activeProfile,
             flowState = flowState,
             isAuthLoading = transient.isLoading,
@@ -265,6 +304,7 @@ class AppViewModel(
             isLoaded = false,
             isAuthBackendConfigured = authRepository.isBackendConfigured,
             authBackendNotice = authRepository.statusNotice,
+            backendDiagnostics = buildBackendDiagnostics(safeIsOnlineNow()),
         ),
     )
 
@@ -1082,6 +1122,10 @@ class AppViewModel(
         private val authRepository: AuthRepository = UnconfiguredAuthRepository(),
         private val guestDataMigrationManager: GuestDataMigrationManager? = null,
         private val connectivityObserver: ConnectivityObserver? = null,
+        private val packageName: String = AppVersion.applicationId,
+        private val firebaseInitialized: Boolean? = null,
+        private val firestoreAvailable: Boolean? = null,
+        private val backendAvailabilityReason: String? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -1093,6 +1137,10 @@ class AppViewModel(
                 authRepository = authRepository,
                 guestDataMigrationManager = guestDataMigrationManager,
                 connectivityObserver = connectivityObserver,
+                packageName = packageName,
+                firebaseInitialized = firebaseInitialized,
+                firestoreAvailable = firestoreAvailable,
+                backendAvailabilityReason = backendAvailabilityReason,
             ) as T
         }
     }

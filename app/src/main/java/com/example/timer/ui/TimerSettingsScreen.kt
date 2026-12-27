@@ -1,5 +1,12 @@
 package com.example.timer.ui
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,9 +48,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.example.timer.model.StartMode
 import com.example.timer.model.TimePrecision
 import com.example.timer.model.TimerBehaviorSettings
@@ -66,11 +75,23 @@ fun TimerSettingsScreen(
     onClearImportSummary: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenArTimer: (() -> Unit)? = null,
 ) {
+    val context = LocalContext.current
     val s = uiState.settings
     var showImportDialog by remember { mutableStateOf(false) }
     var importJson by remember { mutableStateOf("") }
     val clipboard = LocalClipboardManager.current
+    var hasCameraPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasCameraPermission = granted
+    }
 
     Box(
         modifier = modifier
@@ -105,6 +126,94 @@ fun TimerSettingsScreen(
                     .padding(SwiftCubeSpacing.Base),
                 verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xl),
             ) {
+                // AR Timer
+                Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
+                    SectionHeader("AR Timer")
+                    HairlinePanel {
+                        SettingSwitch(
+                            title = "AR Timer",
+                            subtitle = "Use your camera to track your physical cube and control the timer automatically.",
+                            checked = s.arTimerEnabled,
+                            switchTestTag = "ar_timer_switch",
+                        ) { checked ->
+                            onUpdateSettings { it.copy(arTimerEnabled = checked) }
+                        }
+                        if (s.arTimerEnabled) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            SettingSwitch(
+                                title = "8-second inspection voice alert",
+                                subtitle = "Speaks \"8 seconds left\" during AR 15-second inspection via Android Text-to-Speech.",
+                                checked = s.arInspectionVoiceAlert,
+                                switchTestTag = "ar_timer_voice_switch",
+                            ) { checked ->
+                                onUpdateSettings { it.copy(arInspectionVoiceAlert = checked) }
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            SettingSwitch(
+                                title = "Scramble verification step",
+                                subtitle = "Checks front face alignment or manual confirmation before inspection begins.",
+                                checked = s.arScrambleVerificationRequired,
+                                switchTestTag = "ar_timer_scramble_verify_switch",
+                            ) { checked ->
+                                onUpdateSettings { it.copy(arScrambleVerificationRequired = checked) }
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Column(
+                                modifier = Modifier.padding(SwiftCubeSpacing.Base),
+                                verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                            ) {
+                                Text(
+                                    text = if (hasCameraPermission) {
+                                        "Camera permission granted · Single front-face 3×3 optical tracking runs locally on-device with zero saved video."
+                                    } else {
+                                        "Camera permission is required for live optical tracking. Enable below or inside AR Timer."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
+                                    if (!hasCameraPermission) {
+                                        OutlinedButton(
+                                            onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("ar_timer_permission_button"),
+                                        ) {
+                                            Text("Allow Camera")
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                runCatching {
+                                                    context.startActivity(
+                                                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                            data = Uri.fromParts("package", context.packageName, null)
+                                                        },
+                                                    )
+                                                }
+                                            },
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) {
+                                            Text("App Settings")
+                                        }
+                                    }
+                                    if (onOpenArTimer != null) {
+                                        Button(
+                                            onClick = onOpenArTimer,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("ar_timer_open_button"),
+                                        ) {
+                                            Text("Open AR Timer")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Inspection
                 Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
                     SectionHeader("Inspection & penalties")
@@ -387,6 +496,7 @@ private fun SettingSwitch(
     title: String,
     subtitle: String,
     checked: Boolean,
+    switchTestTag: String? = null,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
@@ -402,6 +512,10 @@ private fun SettingSwitch(
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = if (switchTestTag != null) Modifier.testTag(switchTestTag) else Modifier,
+        )
     }
 }

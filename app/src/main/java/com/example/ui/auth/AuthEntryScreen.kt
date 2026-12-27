@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.auth.findActivity
+import com.example.cloud.BackendStatus
 import com.example.ui.components.HairlinePanel
 import com.example.ui.components.SwiftCubeBrandMark
 import com.example.ui.theme.MonoCodeStyle
@@ -42,6 +43,7 @@ fun AuthEntryScreen(
     isLoading: Boolean = false,
     errorMessage: String? = null,
     infoMessage: String? = null,
+    backendStatus: BackendStatus = if (isBackendConfigured) BackendStatus.CONNECTED else BackendStatus.NOT_CONFIGURED,
 ) {
     val context = LocalContext.current
     AuthScreenScaffold(
@@ -71,15 +73,23 @@ fun AuthEntryScreen(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = if (isBackendConfigured) "Google Sign-In · Firebase connected" else "Local guest access active",
+                    text = when (backendStatus) {
+                        BackendStatus.CONNECTED -> "Google Sign-In · Connected"
+                        BackendStatus.OFFLINE -> "Offline · Local guest access active"
+                        BackendStatus.NOT_CONFIGURED -> "Not configured · Local guest access active"
+                        BackendStatus.AUTH_UNAVAILABLE -> "Authentication unavailable · Local guest active"
+                    },
                     style = MonoCodeStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
 
-        if (!isBackendConfigured) {
-            AuthBackendNoticeBanner(notice = backendNotice)
+        if (backendStatus != BackendStatus.CONNECTED) {
+            AuthBackendNoticeBanner(
+                notice = backendNotice,
+                status = backendStatus,
+            )
         }
         if (errorMessage != null) {
             AuthMessageBanner(message = errorMessage, isError = true)

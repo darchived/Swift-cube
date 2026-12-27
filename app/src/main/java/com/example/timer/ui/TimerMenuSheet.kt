@@ -372,11 +372,15 @@ fun TimerMenuSheet(
                     if (onOpenCameraTimer != null) {
                         MenuNavRow(
                             icon = Icons.Outlined.Videocam,
-                            title = "Camera solve mode",
-                            trailing = "Experimental",
+                            title = "AR Timer",
+                            trailing = if (uiState.settings.arTimerEnabled) "Active · Camera" else "Off · Settings",
                             onClick = {
                                 onDismiss()
-                                onOpenCameraTimer()
+                                if (uiState.settings.arTimerEnabled) {
+                                    onOpenCameraTimer()
+                                } else {
+                                    onOpenTimerSettings()
+                                }
                             },
                             showDivider = onOpenExternalTimer != null,
                             testTag = "menu_open_camera_timer",

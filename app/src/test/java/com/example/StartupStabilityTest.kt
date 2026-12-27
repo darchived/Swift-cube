@@ -8,6 +8,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.assistant.AssistantHistoryRepository
 import com.example.assistant.AssistantMessage
+import com.example.assistant.DataStoreAssistantHistoryRepository
 import com.example.assistant.configureAppCheck
 import com.example.auth.AccountProfile
 import com.example.auth.ActivationLinkStatus
@@ -18,15 +19,24 @@ import com.example.auth.GoogleIdentity
 import com.example.auth.GoogleSelectionResult
 import com.example.auth.SessionMode
 import com.example.auth.UnconfiguredAuthRepository
+import com.example.cameratimer.DataStoreCameraSolveRepository
 import com.example.cloud.GuestDataMigrationManager
 import com.example.cloud.MigrationResult
 import com.example.core.DataStorePreferencesRepository
 import com.example.core.PreferencesRepository
 import com.example.core.UserPreferences
+import com.example.externaltimer.DataStoreExternalTimerRepository
+import com.example.methodbook.DataStoreMethodBookPreferencesRepository
 import com.example.model.ThemeMode
+import com.example.playground.DataStorePlaygroundPreferencesRepository
+import com.example.solver.DataStoreSolverPreferencesRepository
+import com.example.solver.SolverExplanationMode
+import com.example.timer.data.DataStoreTimerPreferencesRepository
 import com.example.timer.data.SolveRepository
 import com.example.timer.data.SwiftCubeDatabase
 import com.example.timer.model.SolvePenalty
+import com.example.timer.model.TimerBehaviorSettings
+import com.example.training.DataStoreTrainingPreferencesRepository
 import com.example.ui.AppViewModel
 import com.google.firebase.FirebaseApp
 import kotlinx.coroutines.Dispatchers
@@ -178,6 +188,48 @@ class StartupStabilityTest {
         assertFalse(prefs.onboardingCompleted)
         assertEquals(ThemeMode.SYSTEM, prefs.themeMode)
         assertEquals(SessionMode.LOGGED_OUT, prefs.sessionMode)
+    }
+
+    @Test
+    fun allFeatureDataStoreRepositories_recoverGracefullyOnIOException() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val failingDataStore = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow {
+                throw IOException("Simulated corrupt module DataStore file")
+            }
+
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                transform(emptyPreferences())
+        }
+
+        val timerRepo = DataStoreTimerPreferencesRepository(context, failingDataStore)
+        assertEquals(TimerBehaviorSettings(), timerRepo.settings.first())
+        assertTrue(timerRepo.customPresets.first().isEmpty())
+
+        val cameraRepo = DataStoreCameraSolveRepository(failingDataStore)
+        assertTrue(cameraRepo.records.first().isEmpty())
+
+        val trainingRepo = DataStoreTrainingPreferencesRepository(failingDataStore)
+        assertTrue(trainingRepo.progressState.first().records.isEmpty())
+
+        val solverRepo = DataStoreSolverPreferencesRepository(failingDataStore)
+        assertTrue(solverRepo.savedSolutions.first().isEmpty())
+        assertEquals(SolverExplanationMode.BEGINNER, solverRepo.explanationMode.first())
+        assertEquals(550, solverRepo.playbackSpeedMs.first())
+
+        val assistantRepo = DataStoreAssistantHistoryRepository(failingDataStore)
+        assertTrue(assistantRepo.messages.first().isEmpty())
+
+        val methodBookRepo = DataStoreMethodBookPreferencesRepository(failingDataStore)
+        assertTrue(methodBookRepo.progressState.first().lessonProgress.isEmpty())
+
+        val externalTimerRepo = DataStoreExternalTimerRepository(failingDataStore)
+        assertTrue(externalTimerRepo.preferences.first().mapping.hidEnabled)
+
+        val playgroundRepo = DataStorePlaygroundPreferencesRepository(context, failingDataStore)
+        assertEquals(3, playgroundRepo.selectedCubeSize.first())
+        assertEquals(380, playgroundRepo.playbackSpeedMs.first())
+        assertTrue(playgroundRepo.savedAlgorithms.first().isEmpty())
     }
 
     @Test

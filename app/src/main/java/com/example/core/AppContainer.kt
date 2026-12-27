@@ -12,9 +12,11 @@ import com.example.auth.FirebaseAuthRepository
 import com.example.auth.UnconfiguredAuthRepository
 import com.example.cameratimer.CameraSolveRepository
 import com.example.cameratimer.DataStoreCameraSolveRepository
+import com.example.cloud.BackendDiagnostics
 import com.example.cloud.ConnectivityObserver
 import com.example.cloud.GuestDataMigrationManager
 import com.example.cloud.SwiftCubeCloudRepository
+import com.example.cloud.resolveBackendDiagnostics
 import com.example.externaltimer.DataStoreExternalTimerRepository
 import com.example.externaltimer.ExternalTimerManager
 import com.example.externaltimer.ExternalTimerRepository
@@ -51,8 +53,10 @@ interface AppContainer {
     val preferencesRepository: PreferencesRepository
     val authRepository: AuthRepository
     val cloudRepository: SwiftCubeCloudRepository?
+    val firebaseInitialized: Boolean
     val backendAvailabilityReason: String?
     val connectivityObserver: ConnectivityObserver
+    fun backendDiagnostics(isOnline: Boolean): BackendDiagnostics
     val guestDataMigrationManager: GuestDataMigrationManager
     val assistantProvider: AssistantProvider
     val timerPreferencesRepository: TimerPreferencesRepository
@@ -92,8 +96,20 @@ class DefaultAppContainer(context: Context) : AppContainer {
         }
     }
 
+    override val firebaseInitialized: Boolean
+        get() = firebaseInitState.first
+
     override val backendAvailabilityReason: String?
         get() = firebaseInitState.second
+
+    override fun backendDiagnostics(isOnline: Boolean): BackendDiagnostics = resolveBackendDiagnostics(
+        packageName = appContext.packageName,
+        firebaseAppInitialized = firebaseInitialized,
+        firestoreAvailable = cloudRepository != null,
+        authAvailable = authRepository.isBackendConfigured,
+        isOnline = isOnline,
+        availabilityReason = backendAvailabilityReason ?: authRepository.statusNotice,
+    )
 
     override val preferencesRepository: PreferencesRepository by lazy {
         DataStorePreferencesRepository.create(appContext)

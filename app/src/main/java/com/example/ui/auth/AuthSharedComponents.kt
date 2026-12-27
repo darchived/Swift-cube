@@ -22,11 +22,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.WifiOff
+import com.example.cloud.BackendStatus
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -148,7 +151,14 @@ fun AuthScreenScaffold(
 fun AuthBackendNoticeBanner(
     notice: String,
     modifier: Modifier = Modifier,
+    status: BackendStatus = BackendStatus.NOT_CONFIGURED,
 ) {
+    val (title, icon) = when (status) {
+        BackendStatus.CONNECTED -> "BACKEND CONNECTED" to Icons.Outlined.CloudDone
+        BackendStatus.OFFLINE -> "BACKEND OFFLINE" to Icons.Outlined.WifiOff
+        BackendStatus.NOT_CONFIGURED -> "FIREBASE NOT CONFIGURED" to Icons.Outlined.CloudOff
+        BackendStatus.AUTH_UNAVAILABLE -> "AUTHENTICATION UNAVAILABLE" to Icons.Outlined.ErrorOutline
+    }
     HairlinePanel(
         modifier = modifier.testTag("auth_backend_notice"),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -160,14 +170,14 @@ fun AuthBackendNoticeBanner(
             verticalAlignment = Alignment.Top,
         ) {
             Icon(
-                imageVector = Icons.Outlined.CloudOff,
-                contentDescription = null,
+                imageVector = icon,
+                contentDescription = status.label,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "BACKEND NOT CONNECTED",
+                    text = title,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                 )

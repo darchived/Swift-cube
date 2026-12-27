@@ -98,7 +98,9 @@ class TimerViewModel(
             }
         }
         viewModelScope.launch {
-            val initialSettings = timerPreferencesRepository.settings.first()
+            val initialSettings = runCatching {
+                timerPreferencesRepository.settings.first()
+            }.getOrDefault(TimerBehaviorSettings())
             applyEngineSettings(initialSettings)
             val event = CubeEvent.fromId(initialSettings.defaultEventId)
             val defaultSession = solveRepository.ensureDefaultSessionForEvent(event.id)
@@ -110,9 +112,11 @@ class TimerViewModel(
             observeSessionsAndSolves(event, defaultSession.id)
             generateNewScramble(event)
 
-            timerPreferencesRepository.settings.collectLatest { latest ->
-                applyEngineSettings(latest)
-                _uiState.value = _uiState.value.copy(settings = latest)
+            runCatching {
+                timerPreferencesRepository.settings.collectLatest { latest ->
+                    applyEngineSettings(latest)
+                    _uiState.value = _uiState.value.copy(settings = latest)
+                }
             }
         }
         startTickerIfNeeded()

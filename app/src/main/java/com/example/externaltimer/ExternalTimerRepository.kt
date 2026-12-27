@@ -6,12 +6,15 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
 private val Context.externalTimerDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "swift_cube_external_timer",
@@ -37,19 +40,23 @@ class DataStoreExternalTimerRepository(
         val LAST_NAME = stringPreferencesKey("last_device_name")
     }
 
-    override val preferences: Flow<ExternalTimerPreferences> = dataStore.data.map { prefs ->
-        ExternalTimerPreferences(
-            mapping = ExternalTimerInputMapping(
-                startStopKeyCode = prefs[Keys.START_STOP_KEY] ?: KeyEvent.KEYCODE_SPACE,
-                inspectKeyCode = prefs[Keys.INSPECT_KEY] ?: KeyEvent.KEYCODE_I,
-                resetKeyCode = prefs[Keys.RESET_KEY] ?: KeyEvent.KEYCODE_ESCAPE,
-                debounceMs = (prefs[Keys.DEBOUNCE_MS] ?: 120L).coerceIn(40L, 500L),
-                hidEnabled = prefs[Keys.HID_ENABLED] ?: true,
-            ),
-            lastDeviceAddress = prefs[Keys.LAST_ADDRESS]?.takeIf { it.isNotBlank() },
-            lastDeviceName = prefs[Keys.LAST_NAME]?.takeIf { it.isNotBlank() },
-        )
-    }
+    override val preferences: Flow<ExternalTimerPreferences> = dataStore.data
+        .catch { err ->
+            if (err is IOException) emit(emptyPreferences()) else throw err
+        }
+        .map { prefs ->
+            ExternalTimerPreferences(
+                mapping = ExternalTimerInputMapping(
+                    startStopKeyCode = prefs[Keys.START_STOP_KEY] ?: KeyEvent.KEYCODE_SPACE,
+                    inspectKeyCode = prefs[Keys.INSPECT_KEY] ?: KeyEvent.KEYCODE_I,
+                    resetKeyCode = prefs[Keys.RESET_KEY] ?: KeyEvent.KEYCODE_ESCAPE,
+                    debounceMs = (prefs[Keys.DEBOUNCE_MS] ?: 120L).coerceIn(40L, 500L),
+                    hidEnabled = prefs[Keys.HID_ENABLED] ?: true,
+                ),
+                lastDeviceAddress = prefs[Keys.LAST_ADDRESS]?.takeIf { it.isNotBlank() },
+                lastDeviceName = prefs[Keys.LAST_NAME]?.takeIf { it.isNotBlank() },
+            )
+        }
 
     override suspend fun saveMapping(mapping: ExternalTimerInputMapping) {
         dataStore.edit { prefs ->
@@ -74,7 +81,9 @@ class DataStoreExternalTimerRepository(
     }
 
     companion object {
-        fun create(context: Context): DataStoreExternalTimerRepository =
-            DataStoreExternalTimerRepository(context.externalTimerDataStore)
+        fun create(context: Context): DataStoreExternalTimerRepository {
+            val appCtx = context.applicationContext
+            return DataStoreExternalTimerRepository(appCtx.externalTimerDataStore)
+        }
     }
 }

@@ -609,6 +609,9 @@ private fun SwiftCubeNavHost(
                     onImportBackup = timerViewModel::importBackup,
                     onClearImportSummary = timerViewModel::clearImportSummary,
                     onBack = { navController.popBackStack() },
+                    onOpenArTimer = if (cameraTimerViewModel != null) {
+                        { navController.navigate(PlatformModules.ROUTE_TIMER_CAMERA) }
+                    } else null,
                 )
             }
         }
@@ -625,6 +628,7 @@ private fun SwiftCubeNavHost(
                     initialScramble = active3x3Scramble,
                     appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
                     personalization = themeUiState?.effectiveConfig ?: com.example.personalization.AppThemeConfig(),
+                    timerSettings = timerUiState?.settings ?: com.example.timer.model.TimerBehaviorSettings(),
                     onBack = { navController.popBackStack() },
                 )
             }

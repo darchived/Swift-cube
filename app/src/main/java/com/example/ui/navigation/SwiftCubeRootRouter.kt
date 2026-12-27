@@ -88,7 +88,8 @@ fun SwiftCubeRootRouter(
             }
             AuthEntryScreen(
                 isBackendConfigured = uiState.isAuthBackendConfigured,
-                backendNotice = uiState.authBackendNotice,
+                backendNotice = uiState.backendStatusDetail,
+                backendStatus = uiState.backendStatus,
                 onSignIn = { viewModel.openSignIn(fromDashboard = false) },
                 onCreateAccount = { viewModel.openSignUp(fromDashboard = false) },
                 onContinueAsGuest = viewModel::continueAsGuest,
@@ -103,6 +104,7 @@ fun SwiftCubeRootRouter(
             SignInScreen(
                 isBackendConfigured = uiState.isAuthBackendConfigured,
                 backendNotice = uiState.authBackendNotice,
+                backendStatus = uiState.backendStatus,
                 isLoading = uiState.isAuthLoading,
                 errorMessage = uiState.authError,
                 infoMessage = uiState.authInfo,
@@ -120,6 +122,7 @@ fun SwiftCubeRootRouter(
                 initialLanguageCode = uiState.preferredLanguage,
                 isBackendConfigured = uiState.isAuthBackendConfigured,
                 backendNotice = uiState.authBackendNotice,
+                backendStatus = uiState.backendStatus,
                 isLoading = uiState.isAuthLoading,
                 errorMessage = uiState.authError,
                 infoMessage = uiState.authInfo,
@@ -134,6 +137,7 @@ fun SwiftCubeRootRouter(
             ForgotPasswordScreen(
                 isBackendConfigured = uiState.isAuthBackendConfigured,
                 backendNotice = uiState.authBackendNotice,
+                backendStatus = uiState.backendStatus,
                 isLoading = uiState.isAuthLoading,
                 errorMessage = uiState.authError,
                 infoMessage = uiState.authInfo,
@@ -151,6 +155,7 @@ fun SwiftCubeRootRouter(
                 identity = flow.identity,
                 isBackendConfigured = uiState.isAuthBackendConfigured,
                 backendNotice = uiState.authBackendNotice,
+                backendStatus = uiState.backendStatus,
                 isLoading = uiState.isAuthLoading,
                 errorMessage = uiState.authError,
                 onCompleteRegistration = viewModel::submitGoogleRegistration,

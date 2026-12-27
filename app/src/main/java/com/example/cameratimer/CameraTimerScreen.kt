@@ -1,7 +1,11 @@
 package com.example.cameratimer
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import android.speech.tts.TextToSpeech
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -86,7 +90,9 @@ import com.example.playground.CubeAppearanceConfig
 import com.example.playground.CubeInteractionMode
 import com.example.playground.InteractiveCube3D
 import com.example.timer.cube.ScrambleDiagram2D
+import com.example.timer.model.SolvePenalty
 import com.example.timer.model.TimeFormatter
+import com.example.timer.model.TimerBehaviorSettings
 import com.example.ui.components.HairlinePanel
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.SwiftCubeSpacing
@@ -114,6 +120,7 @@ fun CameraTimerScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     personalization: AppThemeConfig = AppThemeConfig(),
+    timerSettings: TimerBehaviorSettings = TimerBehaviorSettings(),
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -136,13 +143,48 @@ fun CameraTimerScreen(
         )
     }
     var cameraError by remember { mutableStateOf<String?>(null) }
+    var cameraRetryNonce by remember { mutableStateOf(0) }
+    var ttsReady by remember { mutableStateOf(false) }
+
+    val ttsEngine = remember(context) {
+        var instance: TextToSpeech? = null
+        runCatching {
+            instance = TextToSpeech(context.applicationContext) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    runCatching { instance?.language = Locale.US }
+                    ttsReady = true
+                }
+            }
+        }
+        instance
+    }
+
+    DisposableEffect(ttsEngine) {
+        onDispose {
+            runCatching {
+                ttsEngine?.stop()
+                ttsEngine?.shutdown()
+            }
+        }
+    }
+
+    LaunchedEffect(uiState.voiceAlertSequence, ttsReady) {
+        val phrase = uiState.voiceAlertText
+        if (uiState.voiceAlertSequence > 0L && uiState.inspectionVoiceAlertEnabled && !phrase.isNullOrBlank() && ttsReady) {
+            runCatching {
+                ttsEngine?.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, "swift_cube_ar_cue_${uiState.voiceAlertSequence}")
+            }
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         hasCameraPermission = granted
-        if (!granted) {
-            cameraError = "Camera permission is required for live camera tracking. Your manual timer continues to work normally."
+        cameraError = if (!granted) {
+            "Camera permission is required for live camera tracking. Your manual timer continues to work normally."
+        } else {
+            null
         }
     }
 
@@ -180,17 +222,18 @@ fun CameraTimerScreen(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Camera Solve Mode",
+                    text = "AR Timer",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "Experimental · Offline · No video saved",
+                    text = "3×3 Front-Face Optical · Local · No video saved",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             IconButton(
@@ -250,7 +293,7 @@ fun CameraTimerScreen(
                 savedRecords = uiState.savedRecords,
                 onSaveToHistory = { viewModel.saveReportToHistory() },
                 onDeleteRecord = viewModel::deleteSavedRecord,
-                onNewCameraSolve = viewModel::returnToSetup,
+                onNewCameraSolve = { viewModel.returnToSetup(generateNextScramble = true) },
                 onExitToTimer = onBack,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
@@ -345,6 +388,7 @@ fun CameraTimerScreen(
                                 initialScramble = initialScramble,
                                 appearance = effectiveAppearance,
                                 personalization = personalization,
+                                timerSettings = timerSettings,
                                 showInlineCube = false,
                                 modifier = Modifier
                                     .weight(1.2f)
@@ -362,7 +406,21 @@ fun CameraTimerScreen(
                             CleanCameraPreviewCard(
                                 hasPermission = hasCameraPermission,
                                 cameraError = cameraError,
+                                retryNonce = cameraRetryNonce,
                                 onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                                onOpenAppSettings = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                data = Uri.fromParts("package", context.packageName, null)
+                                            },
+                                        )
+                                    }
+                                },
+                                onRetryCamera = {
+                                    cameraError = null
+                                    cameraRetryNonce++
+                                },
                                 onCameraError = { cameraError = it },
                                 onFrame = viewModel::onCameraFrame,
                                 lifecycleOwner = lifecycleOwner,
@@ -395,7 +453,21 @@ fun CameraTimerScreen(
                         CleanCameraPreviewCard(
                             hasPermission = hasCameraPermission,
                             cameraError = cameraError,
+                            retryNonce = cameraRetryNonce,
                             onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                            onOpenAppSettings = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                            data = Uri.fromParts("package", context.packageName, null)
+                                        },
+                                    )
+                                }
+                            },
+                            onRetryCamera = {
+                                cameraError = null
+                                cameraRetryNonce++
+                            },
                             onCameraError = { cameraError = it },
                             onFrame = viewModel::onCameraFrame,
                             lifecycleOwner = lifecycleOwner,
@@ -411,6 +483,7 @@ fun CameraTimerScreen(
                             initialScramble = initialScramble,
                             appearance = effectiveAppearance,
                             personalization = personalization,
+                            timerSettings = timerSettings,
                             showInlineCube = true,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                         )
@@ -535,7 +608,10 @@ fun CameraTimerScreen(
 private fun CleanCameraPreviewCard(
     hasPermission: Boolean,
     cameraError: String?,
+    retryNonce: Int,
     onRequestPermission: () -> Unit,
+    onOpenAppSettings: () -> Unit,
+    onRetryCamera: () -> Unit,
     onCameraError: (String) -> Unit,
     onFrame: (androidx.camera.core.ImageProxy) -> Unit,
     lifecycleOwner: androidx.lifecycle.LifecycleOwner,
@@ -562,17 +638,27 @@ private fun CleanCameraPreviewCard(
                         modifier = Modifier.size(32.dp),
                     )
                     Text(
-                        text = "Rear camera access lets SWIFT CUBE track turns locally on-device.",
+                        text = "Rear camera access lets AR Timer track front-face 3×3 turns locally on-device.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Button(
-                        onClick = onRequestPermission,
-                        modifier = Modifier
-                            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
-                            .testTag("camera_permission_grant_btn"),
-                    ) {
-                        Text("Allow Camera")
+                    Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
+                        Button(
+                            onClick = onRequestPermission,
+                            modifier = Modifier
+                                .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                                .testTag("camera_permission_grant_btn"),
+                        ) {
+                            Text("Allow Camera")
+                        }
+                        OutlinedButton(
+                            onClick = onOpenAppSettings,
+                            modifier = Modifier
+                                .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                                .testTag("camera_open_settings_btn"),
+                        ) {
+                            Text("App Settings")
+                        }
                     }
                 }
             }
@@ -580,7 +666,7 @@ private fun CleanCameraPreviewCard(
                 Column(
                     modifier = Modifier.padding(SwiftCubeSpacing.Base),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xs),
+                    verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
                 ) {
                     Text(
                         text = "Camera unavailable",
@@ -592,6 +678,14 @@ private fun CleanCameraPreviewCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    OutlinedButton(
+                        onClick = onRetryCamera,
+                        modifier = Modifier
+                            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                            .testTag("camera_error_retry_btn"),
+                    ) {
+                        Text("Retry Camera")
+                    }
                 }
             }
             else -> {
@@ -603,7 +697,7 @@ private fun CleanCameraPreviewCard(
                     }
                 }
 
-                DisposableEffect(lifecycleOwner) {
+                DisposableEffect(lifecycleOwner, retryNonce) {
                     val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
                     var provider: ProcessCameraProvider? = null
                     val listener = Runnable {
@@ -664,6 +758,7 @@ private fun CameraControlsColumn(
     appearance: CubeAppearanceConfig,
     modifier: Modifier = Modifier,
     personalization: AppThemeConfig = AppThemeConfig(),
+    timerSettings: TimerBehaviorSettings = TimerBehaviorSettings(),
     showInlineCube: Boolean = true,
 ) {
     val isMinimal = personalization.timerStyle == TimerPresentationStyle.MINIMAL
@@ -891,15 +986,53 @@ private fun CameraControlsColumn(
                     }
                 }
                 Button(
-                    onClick = viewModel::startCameraSolve,
+                    onClick = {
+                        viewModel.beginArSession(
+                            scrambleVerificationRequired = timerSettings.arScrambleVerificationRequired,
+                            inspectionEnabled = timerSettings.inspectionEnabled,
+                            voiceAlertEnabled = timerSettings.arInspectionVoiceAlert,
+                            inspectionDurationSec = timerSettings.inspectionDurationSec,
+                        )
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
-                        .testTag("camera_start_btn"),
+                        .testTag("camera_ar_start_btn"),
                 ) {
                     Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
-                    Text("Start Camera Solve")
+                    Text(
+                        if (timerSettings.arScrambleVerificationRequired && uiState.scrambleText.isNotBlank()) {
+                            "Verify Scramble & Start AR Solve"
+                        } else if (timerSettings.inspectionEnabled) {
+                            "Start AR Inspection (${timerSettings.inspectionDurationSec}s)"
+                        } else {
+                            "Start AR Solve"
+                        },
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                ) {
+                    OutlinedButton(
+                        onClick = viewModel::startCameraSolve,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                            .testTag("camera_start_btn"),
+                    ) {
+                        Text("Quick Start")
+                    }
+                    OutlinedButton(
+                        onClick = viewModel::generateFreshScramble,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                            .testTag("camera_new_scramble_btn"),
+                    ) {
+                        Text("New Scramble")
+                    }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -918,6 +1051,124 @@ private fun CameraControlsColumn(
                         modifier = Modifier.weight(1f).heightIn(min = SwiftCubeSpacing.MinTouchTarget),
                     ) {
                         Text("Start Solved")
+                    }
+                }
+            }
+            CameraSolveModePhase.SCRAMBLE_CHECK -> {
+                HairlinePanel {
+                    Column(
+                        modifier = Modifier
+                            .padding(SwiftCubeSpacing.Base)
+                            .testTag("ar_scramble_check_panel"),
+                        verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                    ) {
+                        Text(
+                            text = "SCRAMBLE VERIFICATION · ${uiState.scrambleMatchCount}/9 FRONT STICKERS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (uiState.scrambleText.isNotBlank()) {
+                            Text(
+                                text = uiState.scrambleText,
+                                style = MonoMetricStyle,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Text(
+                            text = uiState.scrambleCheckStatus,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Button(
+                    onClick = {
+                        viewModel.confirmScrambleAndStartInspection(
+                            inspectionEnabled = timerSettings.inspectionEnabled,
+                            voiceAlertEnabled = timerSettings.arInspectionVoiceAlert,
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                        .testTag("ar_confirm_scrambled_btn"),
+                ) {
+                    Icon(Icons.Outlined.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        if (timerSettings.inspectionEnabled) {
+                            if (uiState.scrambleVerified) "Start ${timerSettings.inspectionDurationSec}s Inspection" else "Confirm Scrambled & Start Inspection"
+                        } else {
+                            "Confirm Scrambled & Start Solve"
+                        },
+                    )
+                }
+                OutlinedButton(
+                    onClick = { viewModel.returnToSetup(generateNextScramble = false) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                        .testTag("ar_cancel_check_btn"),
+                ) {
+                    Text("Back to Setup")
+                }
+            }
+            CameraSolveModePhase.INSPECTION -> {
+                val countdownLabel = when (uiState.inspectionPenalty) {
+                    SolvePenalty.DNF -> "DNF"
+                    SolvePenalty.PLUS_TWO -> "+2"
+                    SolvePenalty.NONE -> "${uiState.inspectionSecondsDisplay.coerceAtLeast(0)}s"
+                }
+                HairlinePanel {
+                    Column(
+                        modifier = Modifier
+                            .padding(SwiftCubeSpacing.Base)
+                            .testTag("ar_inspection_panel"),
+                        verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xs),
+                    ) {
+                        Text(
+                            text = "WCA INSPECTION · ${if (uiState.inspectionVoiceAlertEnabled) "VOICE AT 8s" else "SILENT"}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = countdownLabel,
+                            style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
+                            color = if (uiState.inspectionPenalty != SolvePenalty.NONE) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier.testTag("camera_inspection_countdown"),
+                        )
+                        Text(
+                            text = "Timer starts automatically on your first confirmed cube turn (holding & hand motion are ignored).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                ) {
+                    OutlinedButton(
+                        onClick = { viewModel.returnToSetup(generateNextScramble = false) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                            .testTag("ar_cancel_inspection_btn"),
+                    ) {
+                        Text("Cancel")
+                    }
+                    Button(
+                        onClick = viewModel::startCameraSolve,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                            .testTag("ar_force_start_btn"),
+                    ) {
+                        Text("Start Now")
                     }
                 }
             }

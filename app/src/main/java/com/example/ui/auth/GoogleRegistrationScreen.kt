@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.example.auth.AuthValidators
 import com.example.auth.GoogleIdentity
+import com.example.cloud.BackendStatus
 import com.example.ui.components.HairlinePanel
 import com.example.ui.theme.SwiftCubeSpacing
 
@@ -41,6 +42,7 @@ fun GoogleRegistrationScreen(
     onClearMessages: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    backendStatus: BackendStatus = if (isBackendConfigured) BackendStatus.CONNECTED else BackendStatus.NOT_CONFIGURED,
 ) {
     var displayName by rememberSaveable { mutableStateOf(identity.suggestedDisplayName.take(32)) }
     var username by rememberSaveable { mutableStateOf("") }
@@ -59,8 +61,8 @@ fun GoogleRegistrationScreen(
         onBack = onBack,
         modifier = modifier,
     ) {
-        if (!isBackendConfigured) {
-            AuthBackendNoticeBanner(notice = backendNotice)
+        if (backendStatus != BackendStatus.CONNECTED) {
+            AuthBackendNoticeBanner(notice = backendNotice, status = backendStatus)
         }
         if (errorMessage != null) {
             AuthMessageBanner(message = errorMessage, isError = true)

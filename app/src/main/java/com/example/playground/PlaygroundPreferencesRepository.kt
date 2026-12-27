@@ -7,16 +7,19 @@ import android.net.Uri
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.util.UUID
 
 private val Context.playgroundDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -41,9 +44,11 @@ interface PlaygroundPreferencesRepository {
 }
 
 class DataStorePlaygroundPreferencesRepository(
-    private val context: Context,
-    private val dataStore: DataStore<Preferences> = context.playgroundDataStore,
+    context: Context,
+    private val dataStore: DataStore<Preferences> = context.applicationContext.playgroundDataStore,
 ) : PlaygroundPreferencesRepository {
+
+    private val context: Context = context.applicationContext
 
     private object Keys {
         val SELECTED_CUBE_SIZE = intPreferencesKey("playground_cube_size")
@@ -54,15 +59,19 @@ class DataStorePlaygroundPreferencesRepository(
         val SAVED_ALGORITHMS_JSON = stringPreferencesKey("playground_saved_algorithms_json")
     }
 
-    override val selectedCubeSize: Flow<Int> = dataStore.data.map { prefs ->
+    private val safeData: Flow<Preferences> = dataStore.data.catch { err ->
+        if (err is IOException) emit(emptyPreferences()) else throw err
+    }
+
+    override val selectedCubeSize: Flow<Int> = safeData.map { prefs ->
         (prefs[Keys.SELECTED_CUBE_SIZE] ?: 3).coerceIn(2, 7)
     }
 
-    override val playbackSpeedMs: Flow<Int> = dataStore.data.map { prefs ->
+    override val playbackSpeedMs: Flow<Int> = safeData.map { prefs ->
         (prefs[Keys.PLAYBACK_SPEED_MS] ?: 380).coerceIn(120, 1200)
     }
 
-    override val activeAppearance: Flow<CubeAppearanceConfig> = dataStore.data.map { prefs ->
+    override val activeAppearance: Flow<CubeAppearanceConfig> = safeData.map { prefs ->
         val raw = prefs[Keys.ACTIVE_APPEARANCE_JSON]
         if (raw.isNullOrBlank()) {
             CubeAppearanceConfig()
@@ -72,15 +81,15 @@ class DataStorePlaygroundPreferencesRepository(
         }
     }
 
-    override val activePresetId: Flow<String> = dataStore.data.map { prefs ->
+    override val activePresetId: Flow<String> = safeData.map { prefs ->
         prefs[Keys.ACTIVE_PRESET_ID] ?: BuiltInCubePresets.swiftStandard.id
     }
 
-    override val customPresets: Flow<List<CubeAppearancePreset>> = dataStore.data.map { prefs ->
+    override val customPresets: Flow<List<CubeAppearancePreset>> = safeData.map { prefs ->
         CubeAppearancePreset.listFromJsonString(prefs[Keys.CUSTOM_PRESETS_JSON])
     }
 
-    override val savedAlgorithms: Flow<List<SavedAlgorithm>> = dataStore.data.map { prefs ->
+    override val savedAlgorithms: Flow<List<SavedAlgorithm>> = safeData.map { prefs ->
         SavedAlgorithm.listFromJsonString(prefs[Keys.SAVED_ALGORITHMS_JSON])
     }
 

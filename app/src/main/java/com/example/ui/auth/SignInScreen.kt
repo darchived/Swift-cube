@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.auth.AuthValidators
+import com.example.cloud.BackendStatus
 import com.example.ui.theme.SwiftCubeSpacing
 
 @Composable
@@ -41,6 +42,7 @@ fun SignInScreen(
     onClearMessages: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    backendStatus: BackendStatus = if (isBackendConfigured) BackendStatus.CONNECTED else BackendStatus.NOT_CONFIGURED,
 ) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
@@ -57,7 +59,7 @@ fun SignInScreen(
         modifier = modifier,
     ) {
         if (backendNotice.isNotBlank()) {
-            AuthBackendNoticeBanner(notice = backendNotice)
+            AuthBackendNoticeBanner(notice = backendNotice, status = backendStatus)
         }
         if (errorMessage != null) {
             AuthMessageBanner(message = errorMessage, isError = true)

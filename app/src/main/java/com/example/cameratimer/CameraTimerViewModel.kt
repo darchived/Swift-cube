@@ -6,10 +6,13 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.playground.ActiveTurnAnimation
 import com.example.playground.CameraState
+import com.example.timer.cube.CubeFace
 import com.example.timer.cube.CubeState
 import com.example.timer.data.SolveRepository
 import com.example.timer.model.CubeEvent
 import com.example.timer.model.SolvePenalty
+import com.example.timer.scramble.ScrambleResult
+import com.example.timer.scramble.ScrambleService
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +24,8 @@ import java.util.UUID
 
 enum class CameraSolveModePhase {
     SETUP,
+    SCRAMBLE_CHECK,
+    INSPECTION,
     RUNNING,
     PAUSED,
     REPORT,
@@ -35,7 +40,18 @@ data class CameraTimerUiState(
     val cameraState: CameraState = CameraState(yawDeg = -34f, pitchDeg = 26f, zoom = 1.0f),
     val recognitionState: RecognitionState = RecognitionState.IDLE,
     val lastTrackingEvent: TrackingEventType? = null,
-    val statusNote: String = "Experimental offline camera mode · Align your physical 3×3 cube in view.",
+    val statusNote: String = "AR Timer tracks the 3×3 front face optically; confirm/correct moves stay available.",
+    val scrambleVerified: Boolean = false,
+    val scrambleMatchCount: Int = 0,
+    val scrambleCheckStatus: String = "Apply the scramble physically, then verify or confirm below.",
+    val inspectionDurationSec: Int = 15,
+    val inspectionRemainingMs: Long = 15_000L,
+    val inspectionEightSecondAlertFired: Boolean = false,
+    val inspectionVoiceAlertEnabled: Boolean = true,
+    val inspectionPenalty: SolvePenalty = SolvePenalty.NONE,
+    val voiceAlertSequence: Long = 0L,
+    val voiceAlertText: String? = null,
+    val arFlowActive: Boolean = false,
     val elapsedMs: Long = 0L,
     val liveTps: Float = 0f,
     val avgTps: Float = 0f,
@@ -58,10 +74,13 @@ data class CameraTimerUiState(
 ) {
     val faceTurnCount: Int get() = recognizedMoves.count { !it.isRotation }
     val rotationCount: Int get() = recognizedMoves.count { it.isRotation }
+    val inspectionSecondsDisplay: Int
+        get() = ((inspectionRemainingMs + 999L) / 1_000L).toInt()
 }
 
 /**
  * MVVM ViewModel coordinating live CameraX frame analysis, invisible hand-motion tracking,
+ * AR scramble verification, 15s WCA inspection with 8s voice guidance, auto-start/auto-stop,
  * deterministic [CubeState] synchronization, monotonic solve timing, uncertainty recovery,
  * and post-solve CFOP reporting.
  *
@@ -69,6 +88,7 @@ data class CameraTimerUiState(
  * - Zero fabricated statistics or moves
  * - Zero raw video persistence
  * - Zero overlays on the camera preview (diagnostics stay strictly inside an opt-in sheet)
+ * - Honest scope disclosure: single front-face 3x3 optical tracking with deterministic propagation
  */
 class CameraTimerViewModel(
     private val cameraSolveRepository: CameraSolveRepository,
@@ -76,7 +96,9 @@ class CameraTimerViewModel(
     private val frameAnalyzer: CubeFrameAnalyzer = CubeFrameAnalyzer(),
     private val recognizer: PhysicalCubeMoveRecognizer = PhysicalCubeMoveRecognizer(),
     private val analyzer: LiveSolveAnalyzer = LiveSolveAnalyzer(),
+    private val scrambleService: ScrambleService = ScrambleService(),
     private val monotonicClockMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val onVoiceCue: ((String) -> Unit)? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CameraTimerUiState())
@@ -85,9 +107,11 @@ class CameraTimerViewModel(
     private val stateHistory = ArrayDeque<CubeState>()
     private var tickerJob: Job? = null
     private var solveStartMs: Long = 0L
+    private var inspectionStartMs: Long = 0L
     private var pausedAccumMs: Long = 0L
     private var pauseStartedMs: Long = 0L
     private var lastFrameAnalyzedMs: Long = 0L
+    private var scrambleStableMatchFrames: Int = 0
     private var nextEventId: Long = 1L
     private var nextAnimId: Long = 1L
     private var framesAnalyzed: Long = 0L
@@ -131,24 +155,225 @@ class CameraTimerViewModel(
             scrambleText = trimmed,
             startingStateValid = valid,
             cubeState = startState,
+            scrambleVerified = false,
+            scrambleMatchCount = 0,
+            scrambleCheckStatus = if (trimmed.isNotEmpty()) {
+                "Apply the scramble above, then verify front face or confirm ready."
+            } else {
+                "No scramble loaded. Generate a fresh WCA scramble or start solved."
+            },
             currentStage = if (valid) analyzer.detectVerifiedStage(startState) else CfopStage.UNSTARTED,
             statusNote = if (trimmed.isNotEmpty()) {
-                "Scramble synced. Apply the scramble physically, hold front face steady, and tap Start."
+                "Scramble synced. Apply the scramble physically, hold front face steady, and start AR Inspection or Solve."
             } else {
-                "No active 3×3 scramble. Start from solved or sync a scramble from Timer."
+                "No active 3×3 scramble. Generate a fresh scramble or start from solved."
             },
         )
     }
 
+    fun generateFreshScramble() {
+        val phase = _uiState.value.phase
+        if (phase == CameraSolveModePhase.RUNNING || phase == CameraSolveModePhase.INSPECTION) return
+        val previous = _uiState.value.scrambleText
+        viewModelScope.launch {
+            var nextNotation = ""
+            repeat(3) {
+                when (val res = scrambleService.generate(CubeEvent.THREE)) {
+                    is ScrambleResult.Success -> {
+                        if (res.notation.isNotBlank()) {
+                            nextNotation = res.notation
+                            if (nextNotation != previous) return@repeat
+                        }
+                    }
+                    is ScrambleResult.Unavailable -> Unit
+                }
+            }
+            if (nextNotation.isBlank()) {
+                _uiState.value = _uiState.value.copy(
+                    statusBanner = "Could not generate a new WCA scramble right now.",
+                )
+                return@launch
+            }
+            val startState = CubeState.solved(3).applyScramble(nextNotation)
+            val valid = startState.validate().isValid
+            _uiState.value = _uiState.value.copy(
+                phase = CameraSolveModePhase.SETUP,
+                scrambleText = nextNotation,
+                startingStateValid = valid,
+                cubeState = startState,
+                scrambleVerified = false,
+                scrambleMatchCount = 0,
+                scrambleCheckStatus = "Fresh WCA scramble ready. Apply physically before inspection.",
+                currentStage = if (valid) analyzer.detectVerifiedStage(startState) else CfopStage.UNSTARTED,
+                elapsedMs = 0L,
+                recognizedMoves = emptyList(),
+                report = null,
+                savedToHistory = false,
+                statusNote = "Fresh WCA 3×3 scramble generated.",
+            )
+        }
+    }
+
     fun resetToSolvedStart() {
         if (_uiState.value.phase == CameraSolveModePhase.RUNNING) return
+        tickerJob?.cancel()
         val solved = CubeState.solved(3)
         _uiState.value = _uiState.value.copy(
+            phase = CameraSolveModePhase.SETUP,
             scrambleText = "",
             startingStateValid = true,
             cubeState = solved,
+            scrambleVerified = false,
+            scrambleMatchCount = 0,
             currentStage = CfopStage.SOLVED,
             statusNote = "Starting from solved 3×3 state (ready for scramble or practice turns).",
+        )
+    }
+
+    /**
+     * Enters the full AR workflow: optional scramble verification -> 15s WCA inspection (with 8s voice alert)
+     * -> automatic solve start on first confirmed turn -> automatic stop on solved -> Stats/PB persistence.
+     */
+    fun beginArSession(
+        scrambleVerificationRequired: Boolean = true,
+        inspectionEnabled: Boolean = true,
+        voiceAlertEnabled: Boolean = true,
+        inspectionDurationSec: Int = 15,
+    ) {
+        val current = _uiState.value
+        val validDuration = inspectionDurationSec.coerceIn(5, 60)
+        scrambleStableMatchFrames = 0
+        if (scrambleVerificationRequired && current.scrambleText.isNotBlank() && !current.scrambleVerified) {
+            frameAnalyzer.reset()
+            recognizer.startTracking(current.cubeState)
+            _uiState.value = current.copy(
+                phase = CameraSolveModePhase.SCRAMBLE_CHECK,
+                arFlowActive = true,
+                inspectionDurationSec = validDuration,
+                inspectionVoiceAlertEnabled = voiceAlertEnabled,
+                inspectionRemainingMs = validDuration * 1_000L,
+                inspectionEightSecondAlertFired = false,
+                inspectionPenalty = SolvePenalty.NONE,
+                scrambleMatchCount = 0,
+                scrambleCheckStatus = "Hold the scrambled cube's front face centered in camera view, or tap Confirm Scrambled.",
+                recognitionState = RecognitionState.CALIBRATING,
+                statusNote = "Step 1 of 2: Verify your physical cube matches the scramble diagram.",
+            )
+            return
+        }
+        if (inspectionEnabled) {
+            startArInspection(
+                voiceAlertEnabled = voiceAlertEnabled,
+                durationSec = validDuration,
+            )
+        } else {
+            _uiState.value = current.copy(arFlowActive = true)
+            startCameraSolve()
+        }
+    }
+
+    fun confirmScrambleAndStartInspection(
+        inspectionEnabled: Boolean = true,
+        voiceAlertEnabled: Boolean = _uiState.value.inspectionVoiceAlertEnabled,
+    ) {
+        val current = _uiState.value
+        _uiState.value = current.copy(
+            scrambleVerified = true,
+            arFlowActive = true,
+            scrambleCheckStatus = "Scramble confirmed.",
+        )
+        if (inspectionEnabled) {
+            startArInspection(
+                voiceAlertEnabled = voiceAlertEnabled,
+                durationSec = current.inspectionDurationSec,
+            )
+        } else {
+            startCameraSolve()
+        }
+    }
+
+    fun startArInspection(
+        voiceAlertEnabled: Boolean = _uiState.value.inspectionVoiceAlertEnabled,
+        durationSec: Int = _uiState.value.inspectionDurationSec,
+    ) {
+        val current = _uiState.value
+        val clampedDuration = durationSec.coerceIn(5, 60)
+        val baseState = current.cubeState
+        stateHistory.clear()
+        stateHistory.addLast(baseState)
+        frameAnalyzer.reset()
+        recognizer.startTracking(baseState)
+        inspectionStartMs = monotonicClockMs()
+        pausedAccumMs = 0L
+        pauseStartedMs = 0L
+        lastFrameAnalyzedMs = 0L
+        framesAnalyzed = 0L
+        framesSkipped = 0L
+        avgFrameMs = 0f
+
+        _uiState.value = current.copy(
+            phase = CameraSolveModePhase.INSPECTION,
+            arFlowActive = true,
+            inspectionDurationSec = clampedDuration,
+            inspectionRemainingMs = clampedDuration * 1_000L,
+            inspectionEightSecondAlertFired = false,
+            inspectionVoiceAlertEnabled = voiceAlertEnabled,
+            inspectionPenalty = SolvePenalty.NONE,
+            recognitionState = RecognitionState.CALIBRATING,
+            lastTrackingEvent = null,
+            elapsedMs = 0L,
+            liveTps = 0f,
+            avgTps = 0f,
+            recognizedMoves = emptyList(),
+            uncertainPrompt = null,
+            correctionCount = 0,
+            skippedUncertainCount = 0,
+            trackingInterruptions = 0,
+            report = null,
+            savedToHistory = false,
+            activeAnimation = null,
+            currentStage = analyzer.detectVerifiedStage(baseState),
+            statusNote = "Inspection (${clampedDuration}s): Timer starts automatically on your first confirmed turn.",
+        )
+        startTicker()
+    }
+
+    /**
+     * Evaluates inspection countdown & emits the 8-second warning cue at `remaining <= 8_000L`.
+     * Exposed internally for deterministic testing with fake monotonic clocks.
+     */
+    fun tickInspection() {
+        val current = _uiState.value
+        if (current.phase != CameraSolveModePhase.INSPECTION) return
+        val totalMs = current.inspectionDurationSec * 1_000L
+        val elapsedInspection = (monotonicClockMs() - inspectionStartMs).coerceAtLeast(0L)
+        val remaining = totalMs - elapsedInspection
+
+        var updated = current.copy(inspectionRemainingMs = remaining)
+        if (remaining <= 8_000L && remaining > 0L && !current.inspectionEightSecondAlertFired) {
+            val nextSeq = current.voiceAlertSequence + 1L
+            updated = updated.copy(
+                inspectionEightSecondAlertFired = true,
+                voiceAlertSequence = if (current.inspectionVoiceAlertEnabled) nextSeq else current.voiceAlertSequence,
+                voiceAlertText = if (current.inspectionVoiceAlertEnabled) "8 seconds left" else current.voiceAlertText,
+            )
+            if (current.inspectionVoiceAlertEnabled) {
+                onVoiceCue?.invoke("8 seconds left")
+            }
+        }
+        val penalty = when {
+            remaining < -2_000L -> SolvePenalty.DNF
+            remaining <= 0L -> SolvePenalty.PLUS_TWO
+            else -> SolvePenalty.NONE
+        }
+        val note = when (penalty) {
+            SolvePenalty.PLUS_TWO -> "Inspection +2s overtime — make your first move now!"
+            SolvePenalty.DNF -> "Inspection exceeded by >2s (DNF) — start move or cancel."
+            SolvePenalty.NONE -> current.statusNote
+        }
+        _uiState.value = updated.copy(
+            inspectionPenalty = penalty,
+            statusNote = note,
         )
     }
 
@@ -215,9 +440,14 @@ class CameraTimerViewModel(
 
     fun stopAndReview() {
         val current = _uiState.value
-        if (current.phase != CameraSolveModePhase.RUNNING && current.phase != CameraSolveModePhase.PAUSED) return
+        if (current.phase != CameraSolveModePhase.RUNNING &&
+            current.phase != CameraSolveModePhase.PAUSED &&
+            current.phase != CameraSolveModePhase.INSPECTION
+        ) {
+            return
+        }
         tickerJob?.cancel()
-        val finalMs = currentElapsedMs()
+        val finalMs = if (current.phase == CameraSolveModePhase.INSPECTION) 0L else currentElapsedMs()
         val report = analyzer.buildReport(
             scramble = current.scrambleText,
             startingStateValid = current.startingStateValid,
@@ -228,6 +458,13 @@ class CameraTimerViewModel(
             skippedUncertainCount = current.skippedUncertainCount,
             trackingInterruptions = recognizer.trackingInterruptions,
         )
+        val note = when {
+            current.inspectionPenalty == SolvePenalty.DNF -> "Inspection exceeded (DNF)."
+            current.inspectionPenalty == SolvePenalty.PLUS_TWO && report.isVerifiedSolved ->
+                "Solve verified with +2 inspection penalty."
+            report.isVerifiedSolved -> "Solve verified — virtual cube matches solved state."
+            else -> "Solve stopped — final virtual cube is not yet solved."
+        }
         _uiState.value = current.copy(
             phase = CameraSolveModePhase.REPORT,
             elapsedMs = finalMs,
@@ -235,25 +472,29 @@ class CameraTimerViewModel(
             report = report,
             trackingInterruptions = recognizer.trackingInterruptions,
             recognitionState = if (report.isVerifiedSolved) RecognitionState.SOLVED_VERIFIED else RecognitionState.IDLE,
-            statusNote = if (report.isVerifiedSolved) {
-                "Solve verified — virtual cube matches solved state."
-            } else {
-                "Solve stopped — final virtual cube is not yet solved."
-            },
+            statusNote = note,
         )
+        if (current.arFlowActive && report.isVerifiedSolved && finalMs > 0L) {
+            saveReportToHistory()
+        }
     }
 
-    fun returnToSetup() {
+    fun returnToSetup(generateNextScramble: Boolean = false) {
         tickerJob?.cancel()
         recognizer.reset()
         frameAnalyzer.reset()
         stateHistory.clear()
+        scrambleStableMatchFrames = 0
         val nextScramble = _uiState.value.scrambleText
         val startState = if (nextScramble.isNotBlank()) CubeState.solved(3).applyScramble(nextScramble) else CubeState.solved(3)
         _uiState.value = _uiState.value.copy(
             phase = CameraSolveModePhase.SETUP,
+            arFlowActive = false,
             cubeState = startState,
             activeAnimation = null,
+            scrambleVerified = false,
+            scrambleMatchCount = 0,
+            inspectionPenalty = SolvePenalty.NONE,
             recognitionState = RecognitionState.IDLE,
             lastTrackingEvent = null,
             elapsedMs = 0L,
@@ -267,8 +508,11 @@ class CameraTimerViewModel(
             report = null,
             savedToHistory = false,
             currentStage = analyzer.detectVerifiedStage(startState),
-            statusNote = "Ready for next camera solve.",
+            statusNote = "Ready for next AR camera solve.",
         )
+        if (generateNextScramble) {
+            generateFreshScramble()
+        }
     }
 
     /**
@@ -277,13 +521,17 @@ class CameraTimerViewModel(
      */
     fun onCameraFrame(image: ImageProxy) {
         val nowMs = monotonicClockMs()
-        if (_uiState.value.phase != CameraSolveModePhase.RUNNING || nowMs - lastFrameAnalyzedMs < 66L) {
+        val phase = _uiState.value.phase
+        val activeAnalysis = phase == CameraSolveModePhase.RUNNING ||
+            phase == CameraSolveModePhase.INSPECTION ||
+            phase == CameraSolveModePhase.SCRAMBLE_CHECK
+        if (!activeAnalysis || nowMs - lastFrameAnalyzedMs < 66L) {
             framesSkipped++
             image.close()
             return
         }
         lastFrameAnalyzedMs = nowMs
-        val elapsedSolveMs = currentElapsedMs()
+        val elapsedSolveMs = if (phase == CameraSolveModePhase.RUNNING) currentElapsedMs() else 0L
         val bundle = try {
             frameAnalyzer.analyzeImageProxy(image, elapsedSolveMs)
         } finally {
@@ -315,38 +563,135 @@ class CameraTimerViewModel(
         handMotion: HandMotionSnapshot,
     ) {
         val current = _uiState.value
-        if (current.phase != CameraSolveModePhase.RUNNING) return
+        when (current.phase) {
+            CameraSolveModePhase.SCRAMBLE_CHECK -> {
+                handleScrambleCheckObservation(current, observation, handMotion)
+            }
+            CameraSolveModePhase.INSPECTION -> {
+                handleInspectionObservation(current, observation, handMotion)
+            }
+            CameraSolveModePhase.RUNNING -> {
+                val output = recognizer.processObservation(observation, handMotion, current.cubeState) ?: return
+                when (output) {
+                    is RecognitionOutput.StateChanged -> {
+                        _uiState.value = current.copy(
+                            recognitionState = output.state,
+                            lastTrackingEvent = output.eventType,
+                            trackingInterruptions = recognizer.trackingInterruptions,
+                            statusNote = output.note ?: current.statusNote,
+                        )
+                    }
+                    is RecognitionOutput.MoveConfirmed -> {
+                        applyAcceptedMove(
+                            moveToken = output.moveToken,
+                            newState = output.newCubeState,
+                            confidence = output.confidence,
+                            isRotation = output.isRotation,
+                            timestampMs = output.timestampMs,
+                            wasCorrected = false,
+                            originalPredicted = null,
+                            stateLabel = if (output.isRotation) RecognitionState.WHOLE_CUBE_ROTATION else RecognitionState.TURN_CONFIRMED,
+                        )
+                    }
+                    is RecognitionOutput.NeedsCorrection -> {
+                        _uiState.value = current.copy(
+                            recognitionState = RecognitionState.NEEDS_CORRECTION,
+                            uncertainPrompt = output.prompt,
+                            trackingInterruptions = recognizer.trackingInterruptions,
+                            statusNote = "Uncertain event paused progression — confirm, correct, or skip.",
+                        )
+                    }
+                }
+            }
+            else -> Unit
+        }
+    }
 
+    private fun handleScrambleCheckObservation(
+        current: CameraTimerUiState,
+        observation: ObservedFaceSnapshot,
+        handMotion: HandMotionSnapshot,
+    ) {
+        if (!observation.cubePresent || handMotion.isOccluded || handMotion.globalCameraShake >= 0.35f) {
+            scrambleStableMatchFrames = 0
+            _uiState.value = current.copy(
+                scrambleVerified = false,
+                scrambleMatchCount = 0,
+                scrambleCheckStatus = "Hold the scrambled cube's front face clearly in frame.",
+            )
+            return
+        }
+        val expectedFront = current.cubeState.getFaceStickers(CubeFace.F)
+        val observedColors = observation.colors
+        val matches = expectedFront.indices.count { i ->
+            i < observedColors.size && observedColors[i] == expectedFront[i]
+        }
+        if (matches == 9 && observation.meanConfidence >= 0.72f && !handMotion.isHoldingOnly) {
+            scrambleStableMatchFrames++
+            if (scrambleStableMatchFrames >= 2) {
+                _uiState.value = current.copy(
+                    scrambleVerified = true,
+                    scrambleMatchCount = 9,
+                    recognitionState = RecognitionState.TRACKING,
+                    scrambleCheckStatus = "Front face matches scramble (9/9). Tap Start Inspection to begin.",
+                )
+            } else {
+                _uiState.value = current.copy(
+                    scrambleMatchCount = 9,
+                    scrambleCheckStatus = "Front face matched (9/9) — verifying stability…",
+                )
+            }
+        } else {
+            scrambleStableMatchFrames = 0
+            _uiState.value = current.copy(
+                scrambleVerified = false,
+                scrambleMatchCount = matches,
+                scrambleCheckStatus = "Front face matches $matches/9 stickers against scramble diagram.",
+            )
+        }
+    }
+
+    private fun handleInspectionObservation(
+        current: CameraTimerUiState,
+        observation: ObservedFaceSnapshot,
+        handMotion: HandMotionSnapshot,
+    ) {
+        // Strict false-positive suppression during inspection: never auto-start on holding,
+        // hand motion alone, camera shake, occlusion, or sudden lighting changes.
         val output = recognizer.processObservation(observation, handMotion, current.cubeState) ?: return
         when (output) {
             is RecognitionOutput.StateChanged -> {
                 _uiState.value = current.copy(
                     recognitionState = output.state,
                     lastTrackingEvent = output.eventType,
-                    trackingInterruptions = recognizer.trackingInterruptions,
-                    statusNote = output.note ?: current.statusNote,
+                    statusNote = output.note ?: "Inspecting — move detected must be a real turn to start timer.",
                 )
             }
             is RecognitionOutput.MoveConfirmed -> {
+                // First real physical turn starts the solve automatically!
+                solveStartMs = monotonicClockMs()
+                pausedAccumMs = 0L
+                pauseStartedMs = 0L
+                stateHistory.clear()
+                stateHistory.addLast(current.cubeState)
+                _uiState.value = current.copy(
+                    phase = CameraSolveModePhase.RUNNING,
+                    elapsedMs = 0L,
+                    recognitionState = if (output.isRotation) RecognitionState.WHOLE_CUBE_ROTATION else RecognitionState.TURN_CONFIRMED,
+                    statusNote = "First turn detected (${output.moveToken}) — timer started!",
+                )
                 applyAcceptedMove(
                     moveToken = output.moveToken,
                     newState = output.newCubeState,
                     confidence = output.confidence,
                     isRotation = output.isRotation,
-                    timestampMs = output.timestampMs,
+                    timestampMs = 0L,
                     wasCorrected = false,
                     originalPredicted = null,
                     stateLabel = if (output.isRotation) RecognitionState.WHOLE_CUBE_ROTATION else RecognitionState.TURN_CONFIRMED,
                 )
             }
-            is RecognitionOutput.NeedsCorrection -> {
-                _uiState.value = current.copy(
-                    recognitionState = RecognitionState.NEEDS_CORRECTION,
-                    uncertainPrompt = output.prompt,
-                    trackingInterruptions = recognizer.trackingInterruptions,
-                    statusNote = "Uncertain event paused progression — confirm, correct, or skip.",
-                )
-            }
+            is RecognitionOutput.NeedsCorrection -> Unit // Do not interrupt inspection countdown
         }
     }
 
@@ -505,7 +850,7 @@ class CameraTimerViewModel(
             },
         )
 
-        if (newState.isSolved() && current.recognizedMoves.isNotEmpty()) {
+        if (newState.isSolved() && updatedMoves.isNotEmpty()) {
             stopAndReview()
         }
     }
@@ -517,17 +862,23 @@ class CameraTimerViewModel(
         val report = current.report ?: return
         if (current.savedToHistory) return
 
+        val effectivePenalty = when {
+            current.inspectionPenalty == SolvePenalty.DNF || !report.isVerifiedSolved -> SolvePenalty.DNF
+            current.inspectionPenalty == SolvePenalty.PLUS_TWO -> SolvePenalty.PLUS_TWO
+            else -> SolvePenalty.NONE
+        }
+
         viewModelScope.launch {
             val targetSessionId = sessionId
                 ?: solveRepository.ensureDefaultSessionForEvent(CubeEvent.THREE.id).id
             val statusTag = if (report.isVerifiedSolved) "Verified" else "Unverified"
-            val summaryNote = "[Camera · $statusTag] ${report.faceTurnCount} moves · ${String.format("%.2f", report.averageTps)} TPS"
+            val summaryNote = "[AR Camera · $statusTag] ${report.faceTurnCount} moves · ${String.format("%.2f", report.averageTps)} TPS"
             val roomId = if (report.finalTimeMs > 0L) {
                 solveRepository.saveSolve(
                     eventId = CubeEvent.THREE.id,
                     sessionId = targetSessionId,
                     rawTimeMs = report.finalTimeMs,
-                    penalty = if (report.isVerifiedSolved) SolvePenalty.NONE else SolvePenalty.DNF,
+                    penalty = effectivePenalty,
                     scramble = report.scramble,
                     note = summaryNote,
                 )
@@ -546,7 +897,7 @@ class CameraTimerViewModel(
             _uiState.value = _uiState.value.copy(
                 savedToHistory = true,
                 statusBanner = if (report.isVerifiedSolved) {
-                    "Verified camera solve saved to Timer history (no video stored)."
+                    "Verified AR solve saved to Timer history & PB stats (no video stored)."
                 } else {
                     "Unverified solve logged as DNF in Timer history with report metadata."
                 },
@@ -555,7 +906,16 @@ class CameraTimerViewModel(
     }
 
     fun deleteSavedRecord(id: String) {
-        viewModelScope.launch { cameraSolveRepository.deleteRecord(id) }
+        val target = _uiState.value.savedRecords.firstOrNull { it.id == id }
+        viewModelScope.launch {
+            cameraSolveRepository.deleteRecord(id)
+            target?.roomSolveId?.let { roomId ->
+                runCatching { solveRepository.deleteSolve(roomId) }
+            }
+            _uiState.value = _uiState.value.copy(
+                statusBanner = "Deleted saved AR solve from history & statistics.",
+            )
+        }
     }
 
     fun updateCameraState(cameraState: CameraState) {
@@ -588,18 +948,25 @@ class CameraTimerViewModel(
         tickerJob?.cancel()
         tickerJob = viewModelScope.launch {
             while (true) {
-                if (_uiState.value.phase == CameraSolveModePhase.RUNNING) {
-                    val elapsed = currentElapsedMs()
-                    val moves = _uiState.value.recognizedMoves
-                    val faceTurns = moves.count { !it.isRotation }
-                    _uiState.value = _uiState.value.copy(
-                        elapsedMs = elapsed,
-                        liveTps = analyzer.rollingTps(moves, elapsed),
-                        avgTps = if (elapsed > 0L) faceTurns / (elapsed / 1_000f) else 0f,
-                    )
-                    delay(32L)
-                } else {
-                    delay(80L)
+                when (_uiState.value.phase) {
+                    CameraSolveModePhase.INSPECTION -> {
+                        tickInspection()
+                        delay(50L)
+                    }
+                    CameraSolveModePhase.RUNNING -> {
+                        val elapsed = currentElapsedMs()
+                        val moves = _uiState.value.recognizedMoves
+                        val faceTurns = moves.count { !it.isRotation }
+                        _uiState.value = _uiState.value.copy(
+                            elapsedMs = elapsed,
+                            liveTps = analyzer.rollingTps(moves, elapsed),
+                            avgTps = if (elapsed > 0L) faceTurns / (elapsed / 1_000f) else 0f,
+                        )
+                        delay(32L)
+                    }
+                    else -> {
+                        delay(80L)
+                    }
                 }
             }
         }
@@ -613,6 +980,7 @@ class CameraTimerViewModel(
     class Factory(
         private val cameraSolveRepository: CameraSolveRepository,
         private val solveRepository: SolveRepository,
+        private val scrambleService: ScrambleService = ScrambleService(),
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -622,6 +990,7 @@ class CameraTimerViewModel(
             return CameraTimerViewModel(
                 cameraSolveRepository = cameraSolveRepository,
                 solveRepository = solveRepository,
+                scrambleService = scrambleService,
             ) as T
         }
     }

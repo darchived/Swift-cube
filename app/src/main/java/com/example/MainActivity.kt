@@ -66,6 +66,10 @@ class MainActivity : ComponentActivity() {
                     authRepository = container.authRepository,
                     guestDataMigrationManager = container.guestDataMigrationManager,
                     connectivityObserver = container.connectivityObserver,
+                    packageName = packageName,
+                    firebaseInitialized = container.firebaseInitialized,
+                    firestoreAvailable = container.cloudRepository != null,
+                    backendAvailabilityReason = container.backendAvailabilityReason,
                 ),
             )
             val timerViewModel: TimerViewModel = viewModel(
@@ -117,6 +121,7 @@ class MainActivity : ComponentActivity() {
                 factory = CameraTimerViewModel.Factory(
                     cameraSolveRepository = container.cameraSolveRepository,
                     solveRepository = container.solveRepository,
+                    scrambleService = container.scrambleService,
                 ),
             )
             val externalTimerViewModel: ExternalTimerViewModel = viewModel(

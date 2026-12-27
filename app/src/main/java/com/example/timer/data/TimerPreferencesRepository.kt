@@ -7,16 +7,19 @@ import android.net.Uri
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.timer.model.TimerBehaviorSettings
 import com.example.timer.model.TimerPreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import kotlin.math.max
 
 private val Context.timerDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -42,11 +45,15 @@ class DataStoreTimerPreferencesRepository(
         val CUSTOM_PRESETS_JSON = stringPreferencesKey("custom_presets_json")
     }
 
-    override val settings: Flow<TimerBehaviorSettings> = dataStore.data.map { prefs ->
+    private val safeData: Flow<Preferences> = dataStore.data.catch { err ->
+        if (err is IOException) emit(emptyPreferences()) else throw err
+    }
+
+    override val settings: Flow<TimerBehaviorSettings> = safeData.map { prefs ->
         TimerBehaviorSettings.fromJson(prefs[Keys.TIMER_SETTINGS_JSON])
     }
 
-    override val customPresets: Flow<List<TimerPreset>> = dataStore.data.map { prefs ->
+    override val customPresets: Flow<List<TimerPreset>> = safeData.map { prefs ->
         TimerPreset.listFromJsonString(prefs[Keys.CUSTOM_PRESETS_JSON])
     }
 

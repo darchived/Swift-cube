@@ -262,14 +262,14 @@ fun TimerScreen(
                         )
                     }
                     if (!uiState.settings.fullscreenMode) {
-                        if (onOpenCameraTimer != null) {
+                        if (onOpenCameraTimer != null && uiState.settings.arTimerEnabled) {
                             IconButton(
                                 onClick = onOpenCameraTimer,
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("timer_camera_button"),
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Videocam,
-                                    contentDescription = "Open live camera solve mode",
+                                    contentDescription = "Open AR Timer",
                                     tint = colors.icon,
                                     modifier = Modifier.size(20.dp),
                                 )
