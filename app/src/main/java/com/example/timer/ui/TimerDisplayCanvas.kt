@@ -630,6 +630,8 @@ fun TimerVisualPreviewSurface(
                             maxLines = 1,
                             modifier = if (style.timerFullWidth) Modifier.fillMaxWidth() else Modifier,
                         )
+                        val isMinimalTimer = com.example.ui.theme.LocalAppThemeConfig.current.timerStyle ==
+                            com.example.personalization.TimerPresentationStyle.MINIMAL
                         if (snapshot.phase == TimerPhase.READY && !snapshot.isHoldSatisfied) {
                             Spacer(modifier = Modifier.height(8.dp * scaleFactor))
                             LinearProgressIndicator(
@@ -640,7 +642,7 @@ fun TimerVisualPreviewSurface(
                                     .width(120.dp * scaleFactor)
                                     .height(2.dp),
                             )
-                        } else if (!isMiniPreview) {
+                        } else if (!isMiniPreview && !isMinimalTimer) {
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = timerHintText,

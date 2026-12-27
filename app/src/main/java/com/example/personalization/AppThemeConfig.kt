@@ -1,5 +1,6 @@
 package com.example.personalization
 
+import com.example.timer.model.TimePrecision
 import com.example.timer.model.TimerDensity
 import com.example.timer.model.TimerFontId
 import com.example.timer.model.TimerImageScaleMode
@@ -19,8 +20,8 @@ enum class AppBackgroundType(val storageKey: String, val label: String) {
 }
 
 /**
- * Extensible registry allowing future modules (Phases 3-8) to plug into the
- * global personalization system without refactoring theme storage.
+ * Extensible registry allowing modules to plug into the global personalization system
+ * without refactoring theme storage.
  */
 data class ModulePersonalizationSlot(
     val moduleId: String,
@@ -31,19 +32,19 @@ data class ModulePersonalizationSlot(
 
 object PersonalizationSlotRegistry {
     val slots: List<ModulePersonalizationSlot> = listOf(
-        ModulePersonalizationSlot("timer", "Precision Timer", "Phase 2", true),
-        ModulePersonalizationSlot("assistant", "SWIFT AI Assistant", "Phase 2", true),
-        ModulePersonalizationSlot("cube_3d", "3D Cube & Playground", "Phase 3", false),
-        ModulePersonalizationSlot("solver", "Cube Solver", "Phase 4", false),
-        ModulePersonalizationSlot("learning", "Learning & Algorithms", "Phase 5", false),
-        ModulePersonalizationSlot("social", "Multiplayer & Social", "Phase 7", false),
+        ModulePersonalizationSlot("timer", "Precision Timer", "Active", true),
+        ModulePersonalizationSlot("assistant", "SWIFT AI Assistant", "Active", true),
+        ModulePersonalizationSlot("cube_3d", "3D Cube & Playground", "Active", true),
+        ModulePersonalizationSlot("auto_track", "Auto Track Camera", "Active", true),
+        ModulePersonalizationSlot("solver", "Cube Solver", "Active", true),
+        ModulePersonalizationSlot("learning", "Learning & Method Book", "Active", true),
     )
 }
 
 /**
- * App-wide personalization configuration persisted via DataStore.
- * Default values keep `useDefaultPalette = true` so SWIFT CUBE preserves its
- * crisp monochrome black/white/neutral-gray identity until customized.
+ * Single source of truth for app-wide personalization persisted via DataStore.
+ * Default values strictly preserve SWIFT CUBE v1.0.1's crisp monochrome appearance:
+ * default palette, Pure Black wallpaper, SWIFT White accent, compact 2D preview enabled.
  */
 data class AppThemeConfig(
     val useDefaultPalette: Boolean = true,
@@ -54,11 +55,15 @@ data class AppThemeConfig(
     val gradientStartHex: Long = 0xFF0A0A0AL,
     val gradientEndHex: Long = 0xFF232323L,
     val gradientAngleDeg: Float = 135f,
+    val selectedWallpaperId: String = WallpaperId.PURE_BLACK.storageKey,
     val backgroundImagePath: String? = null,
     val imageScaleMode: TimerImageScaleMode = TimerImageScaleMode.CROP,
     val imageZoom: Float = 1f,
     val imageOffsetX: Float = 0f,
     val imageOffsetY: Float = 0f,
+    val wallpaperBrightness: Float = 1f, // 0.25f..1.4f
+    val wallpaperOpacity: Float = 1f, // 0f..1f
+    val wallpaperBlurDp: Float = 0f, // 0f..20f
     val overlayColorHex: Long = 0xFF000000L,
     val overlayOpacity: Float = 0.55f,
 
@@ -72,6 +77,8 @@ data class AppThemeConfig(
     val density: TimerDensity = TimerDensity.STANDARD,
 
     // Interactive controls & accents
+    val accentPreset: AccentColorPreset = AccentColorPreset.SWIFT_WHITE,
+    val customAccentHex: Long = 0xFFF5F5F5L,
     val primaryColorHex: Long = 0xFFF5F5F5L,
     val onPrimaryColorHex: Long = 0xFF0A0A0AL,
     val iconColorHex: Long = 0xFFE5E5E5L,
@@ -89,11 +96,52 @@ data class AppThemeConfig(
     // Motion & accessibility
     val reducedMotion: Boolean = false,
 
+    // Auto Track (Camera Solve Mode) appearance — visual only, never mutates CubeState or camera CV input
+    val arCubeScale: Float = 1.0f, // 0.65f..1.45f
+    val arCubePositionX: Float = 0f, // -1f..1f
+    val arCubePositionY: Float = 0f, // -1f..1f
+    val arRenderingStyle: AutoTrackCubeStyle = AutoTrackCubeStyle.STANDARD,
+    val arLightingIntensity: Float = 0.65f, // 0f..1f
+    val arShadowIntensity: Float = 0.7f, // 0f..1f
+    val arEnvironmentMode: AutoTrackEnvironmentMode = AutoTrackEnvironmentMode.CAMERA_LIVE,
+    val arShowOptionalOverlays: Boolean = true,
+
+    // Timer & 2D preview appearance — presentation only, never changes timing calculations
+    val timerTextSizeSp: Float = 68f, // 36f..104f
+    val timerDisplayPrecision: TimePrecision = TimePrecision.CENTISECONDS,
+    val timerStyle: TimerPresentationStyle = TimerPresentationStyle.STANDARD,
+    val scramblePreviewEnabled: Boolean = true,
+    val scramblePreviewSize: PreviewSizePreset = PreviewSizePreset.COMPACT,
+    val scramblePreviewPosition: PreviewPositionPreset = PreviewPositionPreset.BOTTOM,
+
     // Assistant personalization
     val assistantName: String = "SWIFT Assistant",
     val assistantLanguage: String = "en",
     val assistantCompactBubbles: Boolean = false,
 ) {
+    /**
+     * Resolves the effective UI accent foreground/background pair with guaranteed contrast.
+     */
+    fun resolveAccentPair(darkTheme: Boolean): Pair<Long, Long> {
+        val accent = if (!useDefaultPalette && accentPreset == AccentColorPreset.SWIFT_WHITE) {
+            primaryColorHex or 0xFF000000L
+        } else {
+            accentPreset.resolveArgb(darkTheme, customAccentHex)
+        }
+        val onAccent = PersonalizationColorMath.computeOnAccentArgb(accent)
+        return accent to onAccent
+    }
+
+    val resolvedWallpaper: WallpaperId
+        get() = WallpaperId.fromKey(selectedWallpaperId)
+
+    val isUsingCustomWallpaper: Boolean
+        get() = backgroundType == AppBackgroundType.IMAGE && !backgroundImagePath.isNullOrBlank()
+
+    val hasBuiltInWallpaperOverride: Boolean
+        get() = backgroundType != AppBackgroundType.IMAGE &&
+            resolvedWallpaper != WallpaperId.PURE_BLACK
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("useDefaultPalette", useDefaultPalette)
         put("backgroundType", backgroundType.storageKey)
@@ -101,11 +149,15 @@ data class AppThemeConfig(
         put("gradientStartHex", gradientStartHex)
         put("gradientEndHex", gradientEndHex)
         put("gradientAngleDeg", gradientAngleDeg.toDouble())
+        put("selectedWallpaperId", selectedWallpaperId)
         if (backgroundImagePath != null) put("backgroundImagePath", backgroundImagePath)
         put("imageScaleMode", imageScaleMode.storageKey)
         put("imageZoom", imageZoom.toDouble())
         put("imageOffsetX", imageOffsetX.toDouble())
         put("imageOffsetY", imageOffsetY.toDouble())
+        put("wallpaperBrightness", wallpaperBrightness.toDouble())
+        put("wallpaperOpacity", wallpaperOpacity.toDouble())
+        put("wallpaperBlurDp", wallpaperBlurDp.toDouble())
         put("overlayColorHex", overlayColorHex)
         put("overlayOpacity", overlayOpacity.toDouble())
         put("surfaceColorHex", surfaceColorHex)
@@ -115,6 +167,8 @@ data class AppThemeConfig(
         put("cornerRadiusDp", cornerRadiusDp.toDouble())
         put("panelAlpha", panelAlpha.toDouble())
         put("density", density.storageKey)
+        put("accentPreset", accentPreset.storageKey)
+        put("customAccentHex", customAccentHex)
         put("primaryColorHex", primaryColorHex)
         put("onPrimaryColorHex", onPrimaryColorHex)
         put("iconColorHex", iconColorHex)
@@ -127,33 +181,58 @@ data class AppThemeConfig(
         put("letterSpacingSp", letterSpacingSp.toDouble())
         put("headlineWeight", headlineWeight)
         put("reducedMotion", reducedMotion)
+        put("arCubeScale", arCubeScale.toDouble())
+        put("arCubePositionX", arCubePositionX.toDouble())
+        put("arCubePositionY", arCubePositionY.toDouble())
+        put("arRenderingStyle", arRenderingStyle.storageKey)
+        put("arLightingIntensity", arLightingIntensity.toDouble())
+        put("arShadowIntensity", arShadowIntensity.toDouble())
+        put("arEnvironmentMode", arEnvironmentMode.storageKey)
+        put("arShowOptionalOverlays", arShowOptionalOverlays)
+        put("timerTextSizeSp", timerTextSizeSp.toDouble())
+        put("timerDisplayPrecision", timerDisplayPrecision.storageKey)
+        put("timerStyle", timerStyle.storageKey)
+        put("scramblePreviewEnabled", scramblePreviewEnabled)
+        put("scramblePreviewSize", scramblePreviewSize.storageKey)
+        put("scramblePreviewPosition", scramblePreviewPosition.storageKey)
         put("assistantName", assistantName)
         put("assistantLanguage", assistantLanguage)
         put("assistantCompactBubbles", assistantCompactBubbles)
     }
 
     companion object {
+        private fun optFiniteFloat(obj: JSONObject, key: String, fallback: Double): Float {
+            val raw = obj.optDouble(key, fallback)
+            return if (raw.isFinite()) raw.toFloat() else fallback.toFloat()
+        }
+
         fun fromJson(obj: JSONObject): AppThemeConfig = AppThemeConfig(
             useDefaultPalette = obj.optBoolean("useDefaultPalette", true),
             backgroundType = AppBackgroundType.fromKey(obj.optString("backgroundType")),
             backgroundColorHex = obj.optLong("backgroundColorHex", 0xFF0A0A0AL),
             gradientStartHex = obj.optLong("gradientStartHex", 0xFF0A0A0AL),
             gradientEndHex = obj.optLong("gradientEndHex", 0xFF232323L),
-            gradientAngleDeg = obj.optDouble("gradientAngleDeg", 135.0).toFloat(),
+            gradientAngleDeg = optFiniteFloat(obj, "gradientAngleDeg", 135.0).coerceIn(0f, 360f),
+            selectedWallpaperId = WallpaperId.fromKey(obj.optString("selectedWallpaperId", "")).storageKey,
             backgroundImagePath = obj.optString("backgroundImagePath").takeIf { it.isNotBlank() },
             imageScaleMode = TimerImageScaleMode.fromKey(obj.optString("imageScaleMode")),
-            imageZoom = obj.optDouble("imageZoom", 1.0).toFloat().coerceIn(1f, 2.5f),
-            imageOffsetX = obj.optDouble("imageOffsetX", 0.0).toFloat().coerceIn(-1f, 1f),
-            imageOffsetY = obj.optDouble("imageOffsetY", 0.0).toFloat().coerceIn(-1f, 1f),
+            imageZoom = optFiniteFloat(obj, "imageZoom", 1.0).coerceIn(1f, 2.5f),
+            imageOffsetX = optFiniteFloat(obj, "imageOffsetX", 0.0).coerceIn(-1f, 1f),
+            imageOffsetY = optFiniteFloat(obj, "imageOffsetY", 0.0).coerceIn(-1f, 1f),
+            wallpaperBrightness = optFiniteFloat(obj, "wallpaperBrightness", 1.0).coerceIn(0.25f, 1.4f),
+            wallpaperOpacity = optFiniteFloat(obj, "wallpaperOpacity", 1.0).coerceIn(0f, 1f),
+            wallpaperBlurDp = optFiniteFloat(obj, "wallpaperBlurDp", 0.0).coerceIn(0f, 20f),
             overlayColorHex = obj.optLong("overlayColorHex", 0xFF000000L),
-            overlayOpacity = obj.optDouble("overlayOpacity", 0.55).toFloat().coerceIn(0f, 0.92f),
+            overlayOpacity = optFiniteFloat(obj, "overlayOpacity", 0.55).coerceIn(0f, 0.92f),
             surfaceColorHex = obj.optLong("surfaceColorHex", 0xFF141414L),
             navBarColorHex = obj.optLong("navBarColorHex", 0xFF0F0F0FL),
             borderColorHex = obj.optLong("borderColorHex", 0xFF2B2B2BL),
-            borderWidthDp = obj.optDouble("borderWidthDp", 1.0).toFloat().coerceIn(0f, 2.5f),
-            cornerRadiusDp = obj.optDouble("cornerRadiusDp", 8.0).toFloat().coerceIn(0f, 20f),
-            panelAlpha = obj.optDouble("panelAlpha", 1.0).toFloat().coerceIn(0.4f, 1f),
+            borderWidthDp = optFiniteFloat(obj, "borderWidthDp", 1.0).coerceIn(0f, 2.5f),
+            cornerRadiusDp = optFiniteFloat(obj, "cornerRadiusDp", 8.0).coerceIn(0f, 20f),
+            panelAlpha = optFiniteFloat(obj, "panelAlpha", 1.0).coerceIn(0.4f, 1f),
             density = TimerDensity.fromKey(obj.optString("density")),
+            accentPreset = AccentColorPreset.fromKey(obj.optString("accentPreset", "")),
+            customAccentHex = obj.optLong("customAccentHex", 0xFFF5F5F5L) or 0xFF000000L,
             primaryColorHex = obj.optLong("primaryColorHex", 0xFFF5F5F5L),
             onPrimaryColorHex = obj.optLong("onPrimaryColorHex", 0xFF0A0A0AL),
             iconColorHex = obj.optLong("iconColorHex", 0xFFE5E5E5L),
@@ -162,10 +241,24 @@ data class AppThemeConfig(
             fontId = TimerFontId.fromKey(obj.optString("fontId")),
             textColorHex = obj.optLong("textColorHex", 0xFFF5F5F5L),
             secondaryTextColorHex = obj.optLong("secondaryTextColorHex", 0xFFA3A3A3L),
-            fontScale = obj.optDouble("fontScale", 1.0).toFloat().coerceIn(0.85f, 1.25f),
-            letterSpacingSp = obj.optDouble("letterSpacingSp", 0.0).toFloat().coerceIn(-0.5f, 1.5f),
+            fontScale = optFiniteFloat(obj, "fontScale", 1.0).coerceIn(0.85f, 1.25f),
+            letterSpacingSp = optFiniteFloat(obj, "letterSpacingSp", 0.0).coerceIn(-0.5f, 1.5f),
             headlineWeight = obj.optInt("headlineWeight", 600).coerceIn(400, 700),
             reducedMotion = obj.optBoolean("reducedMotion", false),
+            arCubeScale = optFiniteFloat(obj, "arCubeScale", 1.0).coerceIn(0.65f, 1.45f),
+            arCubePositionX = optFiniteFloat(obj, "arCubePositionX", 0.0).coerceIn(-1f, 1f),
+            arCubePositionY = optFiniteFloat(obj, "arCubePositionY", 0.0).coerceIn(-1f, 1f),
+            arRenderingStyle = AutoTrackCubeStyle.fromKey(obj.optString("arRenderingStyle", "")),
+            arLightingIntensity = optFiniteFloat(obj, "arLightingIntensity", 0.65).coerceIn(0f, 1f),
+            arShadowIntensity = optFiniteFloat(obj, "arShadowIntensity", 0.7).coerceIn(0f, 1f),
+            arEnvironmentMode = AutoTrackEnvironmentMode.fromKey(obj.optString("arEnvironmentMode", "")),
+            arShowOptionalOverlays = obj.optBoolean("arShowOptionalOverlays", true),
+            timerTextSizeSp = optFiniteFloat(obj, "timerTextSizeSp", 68.0).coerceIn(36f, 104f),
+            timerDisplayPrecision = TimePrecision.fromStorageKey(obj.optString("timerDisplayPrecision", "")),
+            timerStyle = TimerPresentationStyle.fromKey(obj.optString("timerStyle", "")),
+            scramblePreviewEnabled = obj.optBoolean("scramblePreviewEnabled", true),
+            scramblePreviewSize = PreviewSizePreset.fromKey(obj.optString("scramblePreviewSize", "")),
+            scramblePreviewPosition = PreviewPositionPreset.fromKey(obj.optString("scramblePreviewPosition", "")),
             assistantName = obj.optString("assistantName", "SWIFT Assistant").ifBlank { "SWIFT Assistant" }.take(28),
             assistantLanguage = obj.optString("assistantLanguage", "en").ifBlank { "en" },
             assistantCompactBubbles = obj.optBoolean("assistantCompactBubbles", false),

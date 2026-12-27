@@ -1,11 +1,13 @@
 package com.example.personalization
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,9 +55,9 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import com.example.model.ThemeMode
 import com.example.timer.model.TimerDensity
 import com.example.timer.model.TimerFontId
-import com.example.timer.model.TimerImageScaleMode
 import com.example.ui.components.HairlinePanel
 import com.example.ui.components.KeyValueRow
 import com.example.ui.components.SectionHeader
@@ -82,8 +84,20 @@ fun ThemeEditorScreen(
     onClearBackgroundImage: () -> Unit,
     onDismissBanner: () -> Unit,
     onBack: () -> Unit,
+    themeMode: ThemeMode = ThemeMode.DARK,
+    onSelectThemeMode: ((ThemeMode) -> Unit)? = null,
+    onUpdatePreview: (((AppThemeConfig) -> AppThemeConfig) -> Unit)? = null,
+    onApplyPreview: (() -> Unit)? = null,
+    onCancelPreview: (() -> Unit)? = null,
 ) {
-    val cfg = uiState.config
+    val cfg = uiState.effectiveConfig
+    val editConfig = onUpdatePreview ?: onUpdateConfig
+    val isDarkTheme = when {
+        !cfg.useDefaultPalette -> com.example.personalization.PersonalizationColorMath.relativeLuminance(cfg.backgroundColorHex) < 0.5
+        themeMode == ThemeMode.DARK -> true
+        themeMode == ThemeMode.LIGHT -> false
+        else -> isSystemInDarkTheme()
+    }
     val clipboard = LocalClipboardManager.current
     var selectedTab by remember { mutableIntStateOf(0) }
     var showSaveDialog by remember { mutableStateOf(false) }
@@ -94,12 +108,35 @@ fun ThemeEditorScreen(
     var showImportDialog by remember { mutableStateOf(false) }
     var importText by remember { mutableStateOf("") }
     var confirmReset by remember { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+
+    val handleBack: () -> Unit = {
+        if (uiState.hasUnsavedChanges && onCancelPreview != null) {
+            showDiscardDialog = true
+        } else {
+            onBack()
+        }
+    }
+
+    BackHandler(enabled = uiState.hasUnsavedChanges && onCancelPreview != null) {
+        showDiscardDialog = true
+    }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri -> if (uri != null) onPickBackgroundImage(uri) }
 
-    val tabs = listOf("Background", "Surfaces", "Controls", "Type", "Layout", "Assistant", "Themes")
+    val tabs = listOf(
+        "Appearance",
+        "Wallpapers",
+        "Auto Track",
+        "Timer",
+        "Surfaces",
+        "Type",
+        "Layout",
+        "Assistant",
+        "Themes",
+    )
 
     Column(
         modifier = Modifier
@@ -107,10 +144,10 @@ fun ThemeEditorScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         TopAppBar(
-            title = { Text("Theme Editor") },
+            title = { Text("Personalization") },
             navigationIcon = {
                 IconButton(
-                    onClick = onBack,
+                    onClick = handleBack,
                     modifier = Modifier.heightIn(min = SwiftCubeSpacing.MinTouchTarget),
                 ) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
@@ -161,17 +198,17 @@ fun ThemeEditorScreen(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "LIVE APP PREVIEW",
+                            text = if (uiState.hasUnsavedChanges) "PREVIEWING UNSAVED DRAFT" else "LIVE APP PREVIEW",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (uiState.hasUnsavedChanges) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = if (cfg.useDefaultPalette) "Default SWIFT monochrome" else "Custom global theme active",
+                            text = "${cfg.accentPreset.label} · ${cfg.resolvedWallpaper.label}",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "Assistant: ${cfg.assistantName} · ${cfg.fontId.label}",
+                            text = "Cube: ${cfg.arRenderingStyle.label} (${"%.2f".format(cfg.arCubeScale)}×) · ${cfg.fontId.label}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -181,7 +218,7 @@ fun ThemeEditorScreen(
                         shape = MaterialTheme.shapes.small,
                     ) {
                         Text(
-                            text = "LIVE",
+                            text = if (uiState.hasUnsavedChanges) "DRAFT" else "LIVE",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -216,162 +253,124 @@ fun ThemeEditorScreen(
             verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Lg),
         ) {
             when (selectedTab) {
-                0 -> { // Background
-                    HairlinePanel {
-                        Column(
-                            modifier = Modifier.padding(SwiftCubeSpacing.Base),
-                            verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
-                        ) {
-                            ThemeSwitchRow(
-                                title = "Use default SWIFT monochrome palette",
-                                subtitle = "Follows Light / Dark / System mode from Settings",
-                                checked = cfg.useDefaultPalette,
-                                onCheckedChange = { useDef ->
-                                    onUpdateConfig {
-                                        it.copy(
-                                            useDefaultPalette = useDef,
-                                            backgroundType = if (useDef) AppBackgroundType.THEME_DEFAULT else AppBackgroundType.SOLID,
-                                        )
-                                    }
-                                },
-                                testTag = "theme_toggle_default_palette",
+                0 -> { // Appearance & Accents
+                    PersonalizationAccentSection(
+                        cfg = cfg,
+                        themeMode = themeMode,
+                        isDarkTheme = isDarkTheme,
+                        onSelectThemeMode = onSelectThemeMode,
+                        onUpdatePreview = editConfig,
+                    )
+                }
+
+                1 -> { // Wallpapers & Photo Picker
+                    PersonalizationWallpaperSection(
+                        cfg = cfg,
+                        onPickPhoto = {
+                            imagePicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                AppBackgroundType.entries.forEach { bgType ->
-                                    ThemeOptionChip(
-                                        label = bgType.label,
-                                        selected = cfg.backgroundType == bgType,
-                                        onClick = {
-                                            onUpdateConfig {
-                                                it.copy(
-                                                    useDefaultPalette = bgType == AppBackgroundType.THEME_DEFAULT,
-                                                    backgroundType = bgType,
-                                                )
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                            if (!cfg.useDefaultPalette && cfg.backgroundType == AppBackgroundType.SOLID) {
-                                ThemeColorSwatchRow("Global background", cfg.backgroundColorHex) { hex ->
-                                    onUpdateConfig { it.copy(backgroundColorHex = hex) }
-                                }
-                            }
-                            if (!cfg.useDefaultPalette && cfg.backgroundType == AppBackgroundType.GRADIENT) {
-                                ThemeColorSwatchRow("Gradient start", cfg.gradientStartHex) { hex ->
-                                    onUpdateConfig { it.copy(gradientStartHex = hex) }
-                                }
-                                ThemeColorSwatchRow("Gradient end", cfg.gradientEndHex) { hex ->
-                                    onUpdateConfig { it.copy(gradientEndHex = hex) }
-                                }
-                                ThemeSliderRow(
-                                    label = "Gradient angle",
-                                    value = cfg.gradientAngleDeg,
-                                    valueRange = 0f..360f,
-                                    formattedValue = "${cfg.gradientAngleDeg.roundToInt()}°",
-                                    onValueChange = { deg -> onUpdateConfig { it.copy(gradientAngleDeg = deg) } },
-                                )
-                            }
-                            if (!cfg.useDefaultPalette && cfg.backgroundType == AppBackgroundType.IMAGE) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            imagePicker.launch(
-                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                            )
-                                        },
-                                        modifier = Modifier.heightIn(min = SwiftCubeSpacing.MinTouchTarget),
-                                    ) { Text("Pick photo") }
-                                    if (!cfg.backgroundImagePath.isNullOrBlank()) {
-                                        TextButton(
-                                            onClick = onClearBackgroundImage,
-                                            modifier = Modifier.heightIn(min = SwiftCubeSpacing.MinTouchTarget),
-                                        ) { Text("Remove") }
-                                    }
-                                }
-                                Text(
-                                    text = "Uses Android Photo Picker (no storage permission required). Images are copied privately to this device.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    TimerImageScaleMode.entries.forEach { mode ->
+                        },
+                        onClearCustomPhoto = onClearBackgroundImage,
+                        onUpdatePreview = editConfig,
+                    )
+                    if (!cfg.useDefaultPalette) {
+                        HairlinePanel {
+                            Column(
+                                modifier = Modifier.padding(SwiftCubeSpacing.Base),
+                                verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
+                            ) {
+                                Text("Custom Gradient / Solid", style = MaterialTheme.typography.titleSmall)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    AppBackgroundType.entries.forEach { bgType ->
                                         ThemeOptionChip(
-                                            label = mode.label,
-                                            selected = cfg.imageScaleMode == mode,
-                                            onClick = { onUpdateConfig { it.copy(imageScaleMode = mode) } },
+                                            label = bgType.label,
+                                            selected = cfg.backgroundType == bgType,
+                                            onClick = { editConfig { it.copy(backgroundType = bgType) } },
                                         )
                                     }
                                 }
-                                ThemeSliderRow("Zoom", cfg.imageZoom, 1f..2.5f, "${"%.1f".format(cfg.imageZoom)}×") { z ->
-                                    onUpdateConfig { it.copy(imageZoom = z) }
+                                if (cfg.backgroundType == AppBackgroundType.SOLID) {
+                                    ThemeColorSwatchRow("Global background", cfg.backgroundColorHex) { hex ->
+                                        editConfig { it.copy(backgroundColorHex = hex) }
+                                    }
                                 }
-                                ThemeSliderRow("Overlay opacity", cfg.overlayOpacity, 0f..0.92f, formatPercent(cfg.overlayOpacity)) { op ->
-                                    onUpdateConfig { it.copy(overlayOpacity = op) }
-                                }
-                                ThemeSliderRow("Horizontal position", cfg.imageOffsetX, -1f..1f, "${(cfg.imageOffsetX * 100).roundToInt()}%") { ox ->
-                                    onUpdateConfig { it.copy(imageOffsetX = ox) }
-                                }
-                                ThemeSliderRow("Vertical position", cfg.imageOffsetY, -1f..1f, "${(cfg.imageOffsetY * 100).roundToInt()}%") { oy ->
-                                    onUpdateConfig { it.copy(imageOffsetY = oy) }
+                                if (cfg.backgroundType == AppBackgroundType.GRADIENT) {
+                                    ThemeColorSwatchRow("Gradient start", cfg.gradientStartHex) { hex ->
+                                        editConfig { it.copy(gradientStartHex = hex) }
+                                    }
+                                    ThemeColorSwatchRow("Gradient end", cfg.gradientEndHex) { hex ->
+                                        editConfig { it.copy(gradientEndHex = hex) }
+                                    }
+                                    ThemeSliderRow(
+                                        label = "Gradient angle",
+                                        value = cfg.gradientAngleDeg,
+                                        valueRange = 0f..360f,
+                                        formattedValue = "${cfg.gradientAngleDeg.roundToInt()}°",
+                                        onValueChange = { deg -> editConfig { it.copy(gradientAngleDeg = deg) } },
+                                    )
                                 }
                             }
                         }
                     }
                 }
 
-                1 -> { // Surfaces & Nav
+                2 -> { // Auto Track Appearance
+                    PersonalizationAutoTrackSection(
+                        cfg = cfg,
+                        onUpdatePreview = editConfig,
+                    )
+                }
+
+                3 -> { // Timer & 2D Preview
+                    PersonalizationTimerSection(
+                        cfg = cfg,
+                        onUpdatePreview = editConfig,
+                    )
+                }
+
+                4 -> { // Surfaces & Controls
                     HairlinePanel {
                         Column(
                             modifier = Modifier.padding(SwiftCubeSpacing.Base),
                             verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
                         ) {
                             ThemeColorSwatchRow("Surface / card color", cfg.surfaceColorHex) { hex ->
-                                onUpdateConfig { it.copy(useDefaultPalette = false, surfaceColorHex = hex) }
+                                editConfig { it.copy(useDefaultPalette = false, surfaceColorHex = hex) }
                             }
                             ThemeColorSwatchRow("Top & bottom bars", cfg.navBarColorHex) { hex ->
-                                onUpdateConfig { it.copy(useDefaultPalette = false, navBarColorHex = hex) }
+                                editConfig { it.copy(useDefaultPalette = false, navBarColorHex = hex) }
                             }
                             ThemeColorSwatchRow("Borders & dividers", cfg.borderColorHex) { hex ->
-                                onUpdateConfig { it.copy(useDefaultPalette = false, borderColorHex = hex) }
+                                editConfig { it.copy(useDefaultPalette = false, borderColorHex = hex) }
                             }
                             ThemeSliderRow("Panel opacity", cfg.panelAlpha, 0.4f..1f, formatPercent(cfg.panelAlpha)) { v ->
-                                onUpdateConfig { it.copy(useDefaultPalette = false, panelAlpha = v) }
+                                editConfig { it.copy(useDefaultPalette = false, panelAlpha = v) }
                             }
                             ThemeSliderRow("Border width", cfg.borderWidthDp, 0f..2.5f, "${"%.1f".format(cfg.borderWidthDp)} dp") { v ->
-                                onUpdateConfig { it.copy(useDefaultPalette = false, borderWidthDp = v) }
+                                editConfig { it.copy(useDefaultPalette = false, borderWidthDp = v) }
                             }
                             ThemeSliderRow("Corner radius", cfg.cornerRadiusDp, 0f..20f, "${cfg.cornerRadiusDp.roundToInt()} dp") { v ->
-                                onUpdateConfig { it.copy(useDefaultPalette = false, cornerRadiusDp = v) }
+                                editConfig { it.copy(useDefaultPalette = false, cornerRadiusDp = v) }
                             }
-                        }
-                    }
-                }
-
-                2 -> { // Controls
-                    HairlinePanel {
-                        Column(
-                            modifier = Modifier.padding(SwiftCubeSpacing.Base),
-                            verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
-                        ) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             ThemeColorSwatchRow("Primary accent / active button", cfg.primaryColorHex) { hex ->
-                                onUpdateConfig { it.copy(useDefaultPalette = false, primaryColorHex = hex, selectedIndicatorHex = hex) }
+                                editConfig { it.copy(useDefaultPalette = false, primaryColorHex = hex, selectedIndicatorHex = hex) }
                             }
                             ThemeColorSwatchRow("Text on accent button", cfg.onPrimaryColorHex) { hex ->
-                                onUpdateConfig { it.copy(useDefaultPalette = false, onPrimaryColorHex = hex) }
+                                editConfig { it.copy(useDefaultPalette = false, onPrimaryColorHex = hex) }
                             }
                             ThemeColorSwatchRow("Icon color", cfg.iconColorHex) { hex ->
-                                onUpdateConfig { it.copy(useDefaultPalette = false, iconColorHex = hex) }
+                                editConfig { it.copy(useDefaultPalette = false, iconColorHex = hex) }
                             }
                             ThemeColorSwatchRow("Unselected item color", cfg.unselectedContentHex) { hex ->
-                                onUpdateConfig { it.copy(useDefaultPalette = false, unselectedContentHex = hex) }
+                                editConfig { it.copy(useDefaultPalette = false, unselectedContentHex = hex) }
                             }
                         }
                     }
                 }
 
-                3 -> { // Typography
+                5 -> { // Typography
                     HairlinePanel {
                         Column(
                             modifier = Modifier.padding(SwiftCubeSpacing.Base),
@@ -383,30 +382,30 @@ fun ThemeEditorScreen(
                                     ThemeOptionChip(
                                         label = font.label,
                                         selected = cfg.fontId == font,
-                                        onClick = { onUpdateConfig { it.copy(useDefaultPalette = false, fontId = font) } },
+                                        onClick = { editConfig { it.copy(useDefaultPalette = false, fontId = font) } },
                                     )
                                 }
                             }
                             ThemeSliderRow("Text size scale", cfg.fontScale, 0.85f..1.25f, formatPercent(cfg.fontScale)) { s ->
-                                onUpdateConfig { it.copy(useDefaultPalette = false, fontScale = s) }
+                                editConfig { it.copy(useDefaultPalette = false, fontScale = s) }
                             }
                             ThemeSliderRow("Letter spacing", cfg.letterSpacingSp, -0.5f..1.5f, "${"%.2f".format(cfg.letterSpacingSp)} sp") { sp ->
-                                onUpdateConfig { it.copy(useDefaultPalette = false, letterSpacingSp = sp) }
+                                editConfig { it.copy(useDefaultPalette = false, letterSpacingSp = sp) }
                             }
                             ThemeSliderRow("Heading weight", cfg.headlineWeight.toFloat(), 400f..700f, "${cfg.headlineWeight}") { w ->
-                                onUpdateConfig { it.copy(useDefaultPalette = false, headlineWeight = (w / 100f).roundToInt() * 100) }
+                                editConfig { it.copy(useDefaultPalette = false, headlineWeight = (w / 100f).roundToInt() * 100) }
                             }
                             ThemeColorSwatchRow("Primary text color", cfg.textColorHex) { hex ->
-                                onUpdateConfig { it.copy(useDefaultPalette = false, textColorHex = hex) }
+                                editConfig { it.copy(useDefaultPalette = false, textColorHex = hex) }
                             }
                             ThemeColorSwatchRow("Secondary text color", cfg.secondaryTextColorHex) { hex ->
-                                onUpdateConfig { it.copy(useDefaultPalette = false, secondaryTextColorHex = hex) }
+                                editConfig { it.copy(useDefaultPalette = false, secondaryTextColorHex = hex) }
                             }
                         }
                     }
                 }
 
-                4 -> { // Layout & Motion
+                6 -> { // Layout & Motion
                     HairlinePanel {
                         Column(
                             modifier = Modifier.padding(SwiftCubeSpacing.Base),
@@ -418,7 +417,7 @@ fun ThemeEditorScreen(
                                     ThemeOptionChip(
                                         label = d.label,
                                         selected = cfg.density == d,
-                                        onClick = { onUpdateConfig { it.copy(density = d) } },
+                                        onClick = { editConfig { it.copy(density = d) } },
                                     )
                                 }
                             }
@@ -427,12 +426,12 @@ fun ThemeEditorScreen(
                                 title = "Reduced motion",
                                 subtitle = "Minimizes decorative animations across screens",
                                 checked = cfg.reducedMotion,
-                                onCheckedChange = { v -> onUpdateConfig { it.copy(reducedMotion = v) } },
+                                onCheckedChange = { v -> editConfig { it.copy(reducedMotion = v) } },
                                 testTag = "theme_toggle_reduced_motion",
                             )
                         }
                     }
-                    SectionHeader(title = "Future module theme slots")
+                    SectionHeader(title = "Connected module theme slots")
                     HairlinePanel {
                         PersonalizationSlotRegistry.slots.forEachIndexed { idx, slot ->
                             KeyValueRow(
@@ -444,7 +443,7 @@ fun ThemeEditorScreen(
                     }
                 }
 
-                5 -> { // Assistant
+                7 -> { // Assistant
                     HairlinePanel {
                         Column(
                             modifier = Modifier.padding(SwiftCubeSpacing.Base),
@@ -452,7 +451,7 @@ fun ThemeEditorScreen(
                         ) {
                             OutlinedTextField(
                                 value = cfg.assistantName,
-                                onValueChange = { v -> onUpdateConfig { it.copy(assistantName = v.take(28)) } },
+                                onValueChange = { v -> editConfig { it.copy(assistantName = v.take(28)) } },
                                 label = { Text("Assistant display name") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth().testTag("theme_assistant_name_input"),
@@ -463,7 +462,7 @@ fun ThemeEditorScreen(
                                     ThemeOptionChip(
                                         label = label,
                                         selected = cfg.assistantLanguage == code,
-                                        onClick = { onUpdateConfig { it.copy(assistantLanguage = code) } },
+                                        onClick = { editConfig { it.copy(assistantLanguage = code) } },
                                     )
                                 }
                             }
@@ -475,13 +474,13 @@ fun ThemeEditorScreen(
                             ThemeSwitchRow(
                                 title = "Compact chat bubbles",
                                 checked = cfg.assistantCompactBubbles,
-                                onCheckedChange = { v -> onUpdateConfig { it.copy(assistantCompactBubbles = v) } },
+                                onCheckedChange = { v -> editConfig { it.copy(assistantCompactBubbles = v) } },
                             )
                         }
                     }
                 }
 
-                6 -> { // Themes CRUD
+                8 -> { // Themes CRUD
                     Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
                         Button(
                             onClick = {
@@ -550,6 +549,66 @@ fun ThemeEditorScreen(
             }
             Spacer(modifier = Modifier.height(SwiftCubeSpacing.Xl))
         }
+
+        if (uiState.hasUnsavedChanges && onApplyPreview != null && onCancelPreview != null) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth().testTag("personalization_draft_bar"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Sm),
+                    horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Unsaved preview",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedButton(
+                        onClick = onCancelPreview,
+                        modifier = Modifier
+                            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                            .testTag("personalization_cancel_btn"),
+                    ) { Text("Cancel") }
+                    Button(
+                        onClick = onApplyPreview,
+                        modifier = Modifier
+                            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                            .testTag("personalization_apply_btn"),
+                    ) { Text("Apply") }
+                }
+            }
+        }
+    }
+
+    if (showDiscardDialog && onCancelPreview != null) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            title = { Text("Unsaved changes") },
+            text = { Text("Apply your live personalization changes or discard them before leaving?") },
+            confirmButton = {
+                Button(onClick = {
+                    onApplyPreview?.invoke()
+                    showDiscardDialog = false
+                    onBack()
+                }) { Text("Apply & Exit") }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { showDiscardDialog = false }) { Text("Stay") }
+                    TextButton(onClick = {
+                        onCancelPreview()
+                        showDiscardDialog = false
+                        onBack()
+                    }) { Text("Discard") }
+                }
+            },
+        )
     }
 
     if (showSaveDialog) {

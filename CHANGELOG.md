@@ -1,5 +1,15 @@
 # Changelog — SWIFT CUBE
 
+## v1.0.2 (`versionCode = 15`, `versionName = "1.0.2"`) — Personalization Engine
+
+### Added & Changed
+- **Personalization Center & Live Draft Preview**: Upgraded the Theme Editor into a 9-tab Personalization Center (`Appearance`, `Wallpapers`, `Auto Track`, `Timer`, `Surfaces`, `Type`, `Layout`, `Assistant`, `Themes`) with sticky `Apply` / `Cancel` preview bar, unsaved-draft back confirmation, DataStore `IOException` fallback, and v1.0.1 JSON migration/clamping.
+- **Accent Colors & Curated Wallpapers**: Added 8 contrast-checked UI accent presets (`SWIFT White`, `Blue`, `Purple`, `Green`, `Red`, `Orange`, `Gold`, `Custom` hex), 10 locally rendered wallpapers (`BuiltInWallpaperLayer`), zero-permission Photo Picker import with downscaling and private storage, brightness/opacity/Android 12+ blur controls, and automatic missing-wallpaper recovery to `Pure Black`.
+- **Auto Track & Timer Appearance**: Added visual-only 3D cube scale/position/style/lighting/shadow controls, `Live Camera` / `Darkened View` / `Wallpaper Frame` environment modes (without interrupting CameraX `ImageAnalysis`), optional telemetry toggle, compact 2D `ScrambleDiagram2D` net synced to `CubeState`, landscape multi-column layout, and `Standard` / `Minimal` timer display options without touching `TimerEngine` timing math.
+- **Personalization Verification Suite**: Added `PersonalizationV102Test.kt` (16 Robolectric tests; total **`18 suites, 135 tests, 0 fail, 0 err, 0 skip`**).
+
+---
+
 ## v1.0.1 beta (`versionCode = 14`, `versionName = "1.0.1-beta"`) — Phase 9: Full Audit, Repair & Beta Release
 
 ### Fixed & Added
@@ -9,9 +19,14 @@
 - **Timer 2D Default & Two-Finger Activation**: Defaulted scramble preview mode to `2D` and added optional `2 Fingers` touch activation (`TwoFingerTouchTracker` + persisted `TouchActivationMode` setting).
 - **Method Book Polish & Ludo Sequential Voice Coach**: Enlarged centered 3D cube viewport, removed `STAGE X OF 6` headers and `"Continue"` button, sanitized raw spoiler Hint 3 cues, and added `LudoGuidanceManager` (`TextToSpeech` single-message sequential FIFO queue) with `LudoGuidanceBar`.
 - **Full Audit Suite**: Added `Phase9FullAuditTest.kt` (`16 suites, 111 tests, 0 fail, 0 err, 0 skip`).
+- **Startup Stability Recovery & Side-by-Side Diagnostic Build**:
+  - Made Firebase + App Check initialization optional with honest local-only fallback (`AppCheckInitializer.kt`, `AppContainer.kt`, `AuthRepository.kt`, `GuestDataMigrationManager.kt`), guarded `SwiftCubeApplication`, `PreferencesRepository` (`IOException`), `AppViewModel`, and `MainActivity` (`StartupRecoveryScreen` fallback).
+  - Added side-by-side `diagnostic` buildType (`com.stardevs.swiftcube.diagnostic`, launcher label `Swift Cube Diag`, scoped `processDiagnosticGoogleServices` skip).
+  - Updated `.github/workflows/android.yml` to cache a persistent CI debug keystore (`.ci-keystore/debug.keystore`) via `actions/cache@v4` with optional `DEBUG_KEYSTORE_BASE64` secret and to build/verify/stage both `debug` and `diagnostic` APKs.
+  - Added `StartupStabilityTest.kt` (8 Robolectric tests; total **`17 suites, 119 tests, 0 fail, 0 err, 0 skip`**).
 
 ### Release Gate Disclosures
-- Debug-signed APK/AAB verified only; production release keystore signing and physical-device/ADB/TTS speaker verification remain **BLOCKED** inside this cloud container.
+- Debug-signed and diagnostic APKs/AAB verified only; production release keystore signing, remote GitHub Actions execution/branch sync, and physical-device/ADB/TTS speaker verification remain **BLOCKED** inside this cloud container.
 
 ---
 

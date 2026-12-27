@@ -7,15 +7,18 @@ import android.net.Uri
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.util.UUID
 
 private val Context.appThemeDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -31,6 +34,11 @@ interface AppThemePreferencesRepository {
     suspend fun saveCustomPresets(presets: List<AppThemePreset>)
     suspend fun copyBackgroundImage(uri: Uri): String?
     suspend fun deleteBackgroundImage(path: String?)
+    suspend fun deleteBackgroundImageIfUnused(path: String?, referencedPaths: Set<String>) {
+        if (!path.isNullOrBlank() && path !in referencedPaths) {
+            deleteBackgroundImage(path)
+        }
+    }
 }
 
 class DataStoreAppThemePreferencesRepository(
@@ -44,7 +52,15 @@ class DataStoreAppThemePreferencesRepository(
         val CUSTOM_PRESETS_JSON = stringPreferencesKey("custom_theme_presets_json")
     }
 
-    override val activeConfig: Flow<AppThemeConfig> = dataStore.data.map { prefs ->
+    private val safeData: Flow<Preferences> = dataStore.data.catch { error ->
+        if (error is IOException) {
+            emit(emptyPreferences())
+        } else {
+            throw error
+        }
+    }
+
+    override val activeConfig: Flow<AppThemeConfig> = safeData.map { prefs ->
         val raw = prefs[Keys.ACTIVE_CONFIG_JSON]
         if (raw.isNullOrBlank()) {
             AppThemeConfig()
@@ -54,11 +70,11 @@ class DataStoreAppThemePreferencesRepository(
         }
     }
 
-    override val activePresetId: Flow<String> = dataStore.data.map { prefs ->
+    override val activePresetId: Flow<String> = safeData.map { prefs ->
         prefs[Keys.ACTIVE_PRESET_ID] ?: BuiltInAppThemes.swiftMono.id
     }
 
-    override val customPresets: Flow<List<AppThemePreset>> = dataStore.data.map { prefs ->
+    override val customPresets: Flow<List<AppThemePreset>> = safeData.map { prefs ->
         AppThemePreset.listFromJsonString(prefs[Keys.CUSTOM_PRESETS_JSON])
     }
 
@@ -77,10 +93,24 @@ class DataStoreAppThemePreferencesRepository(
 
     override suspend fun copyBackgroundImage(uri: Uri): String? = withContext(Dispatchers.IO) {
         runCatching {
-            val dir = File(context.filesDir, "theme_backgrounds").apply { mkdirs() }
-            val input = context.contentResolver.openInputStream(uri) ?: return@runCatching null
-            val bitmap = input.use { BitmapFactory.decodeStream(it) } ?: return@runCatching null
+            val mime = context.contentResolver.getType(uri)
+            if (mime != null && !mime.startsWith("image/")) return@runCatching null
+
             val maxDim = 1600
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            val boundsStream = context.contentResolver.openInputStream(uri) ?: return@runCatching null
+            boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+
+            var sample = 1
+            while ((bounds.outWidth / sample) > maxDim * 2 || (bounds.outHeight / sample) > maxDim * 2) {
+                sample *= 2
+            }
+
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val input = context.contentResolver.openInputStream(uri) ?: return@runCatching null
+            val bitmap = input.use { BitmapFactory.decodeStream(it, null, decodeOpts) } ?: return@runCatching null
+
             val scaled = if (bitmap.width > maxDim || bitmap.height > maxDim) {
                 val ratio = minOf(maxDim.toFloat() / bitmap.width, maxDim.toFloat() / bitmap.height)
                 Bitmap.createScaledBitmap(
@@ -92,13 +122,14 @@ class DataStoreAppThemePreferencesRepository(
             } else {
                 bitmap
             }
+            val dir = File(context.filesDir, "theme_backgrounds").apply { mkdirs() }
             val dest = File(dir, "app_bg_${UUID.randomUUID().toString().take(8)}.jpg")
             FileOutputStream(dest).use { out ->
                 scaled.compress(Bitmap.CompressFormat.JPEG, 86, out)
             }
             if (scaled !== bitmap) scaled.recycle()
             bitmap.recycle()
-            dest.absolutePath
+            dest.takeIf { it.exists() && it.length() > 0L }?.absolutePath
         }.getOrNull()
     }
 
@@ -107,7 +138,8 @@ class DataStoreAppThemePreferencesRepository(
         withContext(Dispatchers.IO) {
             runCatching {
                 val file = File(path)
-                if (file.exists() && file.canonicalPath.startsWith(context.filesDir.canonicalPath)) {
+                val base = context.filesDir.canonicalPath
+                if (file.exists() && file.canonicalPath.startsWith(base)) {
                     file.delete()
                 }
             }

@@ -84,11 +84,11 @@ class Phase8ProductionTest {
         assertEquals("com.stardevs.swiftcube", AppVersion.applicationId)
         assertEquals("ST3RLIGHT", AppVersion.PUBLISHER)
         assertEquals("STARDEVS", AppVersion.TEAM)
-        assertTrue(AppVersion.versionCode >= 14)
-        assertTrue(AppVersion.versionName.startsWith("1.0.1"))
+        assertTrue(AppVersion.versionCode >= 15)
+        assertTrue(AppVersion.versionName.startsWith("1.0.2"))
         assertFalse(AppVersion.versionName.contains("0.9"))
         assertFalse(AppVersion.versionName.contains("0.10"))
-        assertTrue(AppVersion.displayVersion.startsWith("v1.0.1"))
+        assertTrue(AppVersion.displayVersion.startsWith("v1.0.2"))
     }
 
     @Test

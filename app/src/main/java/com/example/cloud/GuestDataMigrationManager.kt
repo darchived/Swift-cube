@@ -16,7 +16,7 @@ class GuestDataMigrationManager(
     private val solveRepository: SolveRepository,
     private val assistantHistoryRepository: AssistantHistoryRepository,
     private val preferencesRepository: PreferencesRepository,
-    private val cloudRepository: SwiftCubeCloudRepository,
+    private val cloudRepository: SwiftCubeCloudRepository? = null,
 ) {
     suspend fun inspectLocalGuestData(): GuestDataSummary {
         val sessions = solveRepository.getAllSessionsSnapshot()
@@ -37,6 +37,10 @@ class GuestDataMigrationManager(
      * Optionally pulls newer cloud sessions/solves back into Room without deleting local records.
      */
     suspend fun syncAndMigrate(pullFromCloud: Boolean = true): MigrationResult {
+        val remote = cloudRepository
+            ?: return MigrationResult.Failure(
+                "Cloud sync is unavailable because Firebase is not configured for this build. Your local data is safe and unchanged.",
+            )
         return try {
             val nowMs = System.currentTimeMillis()
             val localSessions = solveRepository.getAllSessionsSnapshot()
@@ -51,7 +55,7 @@ class GuestDataMigrationManager(
             var downloadedSolves = 0
             var skippedDuplicates = 0
 
-            val remoteSessionsResult = cloudRepository.fetchSessions()
+            val remoteSessionsResult = remote.fetchSessions()
             if (remoteSessionsResult.isFailure) {
                 return MigrationResult.Failure(
                     formatFirestoreUserMessage(
@@ -77,14 +81,14 @@ class GuestDataMigrationManager(
                     deleted = false,
                     clientUpdatedAtMs = maxOf(sess.createdAtMs, nowMs),
                 )
-                cloudRepository.upsertSession(key, dto).onSuccess {
+                remote.upsertSession(key, dto).onSuccess {
                     uploadedSessions++
                 }.onFailure { err ->
                     return MigrationResult.Failure(formatFirestoreUserMessage(err, "Failed uploading session ${sess.name}."))
                 }
             }
 
-            val remoteSolvesResult = cloudRepository.fetchSolves()
+            val remoteSolvesResult = remote.fetchSolves()
             if (remoteSolvesResult.isFailure) {
                 return MigrationResult.Failure(
                     formatFirestoreUserMessage(
@@ -114,7 +118,7 @@ class GuestDataMigrationManager(
                     deleted = false,
                     clientUpdatedAtMs = maxOf(solve.timestampMs, nowMs),
                 )
-                cloudRepository.upsertSolve(solveKey, dto).onSuccess {
+                remote.upsertSolve(solveKey, dto).onSuccess {
                     uploadedSolves++
                 }.onFailure { err ->
                     return MigrationResult.Failure(formatFirestoreUserMessage(err, "Failed uploading solve record."))
@@ -173,11 +177,11 @@ class GuestDataMigrationManager(
             // Upload local assistant messages & preferences snapshot (non-destructive)
             val messages = assistantHistoryRepository.messages.first()
             for (msg in messages.takeLast(120)) {
-                cloudRepository.saveAssistantMessage(msg, modelTag = if (msg.isOfflineReply) "offline" else "gemini")
+                remote.saveAssistantMessage(msg, modelTag = if (msg.isOfflineReply) "offline" else "gemini")
             }
 
             val prefs = preferencesRepository.preferences.first()
-            cloudRepository.uploadModuleSnapshot(
+            remote.uploadModuleSnapshot(
                 moduleKey = "timer_settings",
                 data = mapOf(
                     "preferredEvent" to prefs.preferredEvent,

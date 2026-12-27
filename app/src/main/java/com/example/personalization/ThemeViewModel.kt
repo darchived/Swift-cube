@@ -10,9 +10,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 data class ThemeUiState(
     val config: AppThemeConfig = AppThemeConfig(),
+    val previewConfig: AppThemeConfig? = null,
     val activePresetId: String = BuiltInAppThemes.swiftMono.id,
     val customPresets: List<AppThemePreset> = emptyList(),
     val exportedJson: String? = null,
@@ -20,6 +23,13 @@ data class ThemeUiState(
 ) {
     val allPresets: List<AppThemePreset>
         get() = BuiltInAppThemes.all + customPresets
+
+    /** Live configuration rendered across the app (unsaved preview draft when active, else saved). */
+    val effectiveConfig: AppThemeConfig
+        get() = previewConfig ?: config
+
+    val hasUnsavedChanges: Boolean
+        get() = previewConfig != null && previewConfig != config
 }
 
 class ThemeViewModel(
@@ -28,9 +38,12 @@ class ThemeViewModel(
 
     private val _uiState = MutableStateFlow(ThemeUiState())
     val uiState: StateFlow<ThemeUiState> = _uiState.asStateFlow()
+    private val activeSaves = AtomicInteger(0)
+    private val hasUserEdited = AtomicBoolean(false)
 
     init {
         viewModelScope.launch {
+            var isFirstEmission = true
             combine(
                 repository.activeConfig,
                 repository.activePresetId,
@@ -38,37 +51,145 @@ class ThemeViewModel(
             ) { cfg, presetId, custom ->
                 Triple(cfg, presetId, custom)
             }.collect { (cfg, presetId, custom) ->
-                _uiState.value = _uiState.value.copy(
-                    config = cfg,
-                    activePresetId = presetId,
-                    customPresets = custom,
-                )
+                val skipStaleInitial = isFirstEmission && hasUserEdited.get()
+                isFirstEmission = false
+                if (!skipStaleInitial && activeSaves.get() == 0) {
+                    _uiState.value = _uiState.value.copy(
+                        config = cfg,
+                        activePresetId = presetId,
+                        customPresets = custom,
+                    )
+                }
+            }
+        }
+    }
+
+    /** Updates draft preview without persisting until [applyPreview] is called. */
+    fun updatePreview(transform: (AppThemeConfig) -> AppThemeConfig) {
+        val base = _uiState.value.previewConfig ?: _uiState.value.config
+        _uiState.value = _uiState.value.copy(previewConfig = transform(base))
+    }
+
+    /** Persists active draft preview changes to DataStore. */
+    fun applyPreview() {
+        val draft = _uiState.value.previewConfig ?: return
+        val presetId = _uiState.value.activePresetId
+        val prevImagePath = _uiState.value.config.backgroundImagePath
+        hasUserEdited.set(true)
+        activeSaves.incrementAndGet()
+        _uiState.value = _uiState.value.copy(
+            config = draft,
+            previewConfig = null,
+            statusBanner = "Personalization applied and saved.",
+        )
+        viewModelScope.launch {
+            try {
+                repository.saveActiveTheme(draft, presetId)
+                if (prevImagePath != null && prevImagePath != draft.backgroundImagePath) {
+                    val referenced = _uiState.value.customPresets.mapNotNull { it.config.backgroundImagePath }.toSet() +
+                        setOfNotNull(draft.backgroundImagePath)
+                    repository.deleteBackgroundImageIfUnused(prevImagePath, referenced)
+                }
+            } finally {
+                activeSaves.decrementAndGet()
+            }
+        }
+    }
+
+    /** Discards unsaved preview draft changes and restores saved configuration. */
+    fun cancelPreview() {
+        val discardedPath = _uiState.value.previewConfig?.backgroundImagePath
+        val savedPath = _uiState.value.config.backgroundImagePath
+        _uiState.value = _uiState.value.copy(previewConfig = null)
+        if (discardedPath != null && discardedPath != savedPath) {
+            viewModelScope.launch {
+                val referenced = _uiState.value.customPresets.mapNotNull { it.config.backgroundImagePath }.toSet() +
+                    setOfNotNull(savedPath)
+                repository.deleteBackgroundImageIfUnused(discardedPath, referenced)
             }
         }
     }
 
     fun updateConfig(transform: (AppThemeConfig) -> AppThemeConfig) {
-        val next = transform(_uiState.value.config)
+        val next = transform(_uiState.value.effectiveConfig)
         val presetId = _uiState.value.activePresetId
-        _uiState.value = _uiState.value.copy(config = next)
+        hasUserEdited.set(true)
+        activeSaves.incrementAndGet()
+        _uiState.value = _uiState.value.copy(config = next, previewConfig = null)
         viewModelScope.launch {
-            repository.saveActiveTheme(next, presetId)
+            try {
+                repository.saveActiveTheme(next, presetId)
+            } finally {
+                activeSaves.decrementAndGet()
+            }
         }
     }
 
     fun applyPreset(preset: AppThemePreset) {
+        hasUserEdited.set(true)
+        activeSaves.incrementAndGet()
         _uiState.value = _uiState.value.copy(
             config = preset.config,
+            previewConfig = null,
             activePresetId = preset.id,
             statusBanner = "Applied theme '${preset.name}'.",
         )
         viewModelScope.launch {
-            repository.saveActiveTheme(preset.config, preset.id)
+            try {
+                repository.saveActiveTheme(preset.config, preset.id)
+            } finally {
+                activeSaves.decrementAndGet()
+            }
         }
     }
 
     fun resetToDefault() {
-        applyPreset(BuiltInAppThemes.swiftMono)
+        val prevPath = _uiState.value.config.backgroundImagePath
+        val defaultPreset = BuiltInAppThemes.swiftMono
+        hasUserEdited.set(true)
+        activeSaves.incrementAndGet()
+        _uiState.value = _uiState.value.copy(
+            config = defaultPreset.config,
+            previewConfig = null,
+            activePresetId = defaultPreset.id,
+            statusBanner = "Restored SWIFT CUBE v1.0.1 defaults.",
+        )
+        viewModelScope.launch {
+            try {
+                repository.saveActiveTheme(defaultPreset.config, defaultPreset.id)
+                if (prevPath != null) {
+                    val referenced = _uiState.value.customPresets.mapNotNull { it.config.backgroundImagePath }.toSet()
+                    repository.deleteBackgroundImageIfUnused(prevPath, referenced)
+                }
+            } finally {
+                activeSaves.decrementAndGet()
+            }
+        }
+    }
+
+    /** Safely recovers to Pure Black if a stored custom wallpaper file was deleted externally. */
+    fun recoverMissingWallpaper() {
+        val current = _uiState.value.config
+        if (current.backgroundImagePath == null) return
+        val recovered = current.copy(
+            backgroundImagePath = null,
+            backgroundType = AppBackgroundType.THEME_DEFAULT,
+            selectedWallpaperId = WallpaperId.PURE_BLACK.storageKey,
+        )
+        hasUserEdited.set(true)
+        activeSaves.incrementAndGet()
+        _uiState.value = _uiState.value.copy(
+            config = recovered,
+            previewConfig = null,
+            statusBanner = "Missing custom wallpaper restored to Pure Black.",
+        )
+        viewModelScope.launch {
+            try {
+                repository.saveActiveTheme(recovered, _uiState.value.activePresetId)
+            } finally {
+                activeSaves.decrementAndGet()
+            }
+        }
     }
 
     fun saveNewPreset(name: String, config: AppThemeConfig = _uiState.value.config) {
@@ -121,16 +242,18 @@ class ThemeViewModel(
     }
 
     fun exportPresetJson(preset: AppThemePreset) {
-        _uiState.value = _uiState.value.copy(exportedJson = preset.toJson().toString(2))
+        val sanitized = preset.copy(config = preset.config.copy(backgroundImagePath = null))
+        _uiState.value = _uiState.value.copy(exportedJson = sanitized.toJson().toString(2))
     }
 
     fun exportCurrentAsJson() {
+        val active = _uiState.value.effectiveConfig
         val temp = AppThemePreset(
             id = _uiState.value.activePresetId,
             name = _uiState.value.allPresets.firstOrNull { it.id == _uiState.value.activePresetId }?.name
                 ?: "Current Theme",
             isBuiltIn = false,
-            config = _uiState.value.config.copy(backgroundImagePath = null),
+            config = active.copy(backgroundImagePath = null),
         )
         exportPresetJson(temp)
     }
@@ -157,36 +280,44 @@ class ThemeViewModel(
 
     fun setBackgroundImage(uri: Uri) {
         viewModelScope.launch {
-            val prevPath = _uiState.value.config.backgroundImagePath
+            val prevDraftPath = _uiState.value.previewConfig?.backgroundImagePath
+            val savedPath = _uiState.value.config.backgroundImagePath
             val path = repository.copyBackgroundImage(uri)
             if (path == null) {
-                showBanner("Could not import selected image.")
+                showBanner("Could not import selected image. Use a valid photo file.")
                 return@launch
             }
-            updateConfig {
+            updatePreview {
                 it.copy(
-                    useDefaultPalette = false,
                     backgroundType = AppBackgroundType.IMAGE,
                     backgroundImagePath = path,
                 )
             }
-            if (prevPath != path) {
-                repository.deleteBackgroundImage(prevPath)
+            if (prevDraftPath != null && prevDraftPath != savedPath && prevDraftPath != path) {
+                val referenced = _uiState.value.customPresets.mapNotNull { it.config.backgroundImagePath }.toSet() +
+                    setOfNotNull(savedPath, path)
+                repository.deleteBackgroundImageIfUnused(prevDraftPath, referenced)
             }
-            showBanner("Global background image saved locally.")
+            showBanner("Wallpaper preview ready. Tap Apply to save.")
         }
     }
 
     fun clearBackgroundImage() {
-        val prevPath = _uiState.value.config.backgroundImagePath
-        updateConfig {
+        val prevDraftPath = _uiState.value.previewConfig?.backgroundImagePath
+        val savedPath = _uiState.value.config.backgroundImagePath
+        updatePreview {
             it.copy(
                 backgroundImagePath = null,
-                backgroundType = AppBackgroundType.SOLID,
+                backgroundType = AppBackgroundType.THEME_DEFAULT,
+                selectedWallpaperId = WallpaperId.PURE_BLACK.storageKey,
             )
         }
-        viewModelScope.launch {
-            repository.deleteBackgroundImage(prevPath)
+        if (prevDraftPath != null && prevDraftPath != savedPath) {
+            viewModelScope.launch {
+                val referenced = _uiState.value.customPresets.mapNotNull { it.config.backgroundImagePath }.toSet() +
+                    setOfNotNull(savedPath)
+                repository.deleteBackgroundImageIfUnused(prevDraftPath, referenced)
+            }
         }
     }
 

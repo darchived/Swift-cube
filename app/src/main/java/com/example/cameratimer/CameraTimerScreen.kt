@@ -65,19 +65,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.personalization.AppThemeConfig
+import com.example.personalization.AutoTrackEnvironmentMode
+import com.example.personalization.BuiltInWallpaperLayer
+import com.example.personalization.PreviewPositionPreset
+import com.example.personalization.TimerPresentationStyle
 import com.example.playground.CubeAppearanceConfig
 import com.example.playground.CubeInteractionMode
 import com.example.playground.InteractiveCube3D
+import com.example.timer.cube.ScrambleDiagram2D
 import com.example.timer.model.TimeFormatter
-import com.example.timer.model.TimePrecision
 import com.example.ui.components.HairlinePanel
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.SwiftCubeSpacing
@@ -104,9 +113,22 @@ fun CameraTimerScreen(
     appearance: CubeAppearanceConfig,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    personalization: AppThemeConfig = AppThemeConfig(),
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val effectiveAppearance = remember(
+        appearance,
+        personalization.arRenderingStyle,
+        personalization.arLightingIntensity,
+        personalization.arShadowIntensity,
+    ) {
+        personalization.arRenderingStyle.applyToCubeAppearance(
+            base = appearance,
+            lightingIntensity = personalization.arLightingIntensity,
+            shadowIntensity = personalization.arShadowIntensity,
+        )
+    }
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -238,34 +260,135 @@ fun CameraTimerScreen(
                 val previewHeight = (maxHeight * 0.34f).coerceIn(170.dp, 280.dp)
 
                 if (isWide) {
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        CleanCameraPreviewCard(
-                            hasPermission = hasCameraPermission,
-                            cameraError = cameraError,
-                            onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                            onCameraError = { cameraError = it },
-                            onFrame = viewModel::onCameraFrame,
-                            lifecycleOwner = lifecycleOwner,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .padding(SwiftCubeSpacing.Md),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .width(1.dp)
-                                .fillMaxHeight()
-                                .background(MaterialTheme.colorScheme.outlineVariant),
-                        )
-                        CameraControlsColumn(
-                            uiState = uiState,
-                            viewModel = viewModel,
-                            initialScramble = initialScramble,
-                            appearance = appearance,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                        )
+                    val activeScramble = uiState.scrambleText.ifBlank { initialScramble }
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        // Scramble strip anchored at top in landscape mode
+                        if (activeScramble.isNotBlank()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("camera_landscape_scramble"),
+                            ) {
+                                Text(
+                                    text = activeScramble,
+                                    style = MonoMetricStyle,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(
+                                        horizontal = SwiftCubeSpacing.Base,
+                                        vertical = SwiftCubeSpacing.Xs,
+                                    ),
+                                )
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+
+                        if (personalization.scramblePreviewEnabled &&
+                            personalization.scramblePreviewPosition == PreviewPositionPreset.TOP
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(personalization.scramblePreviewSize.heightDp.dp)
+                                    .padding(horizontal = SwiftCubeSpacing.Md, vertical = 4.dp)
+                                    .testTag("camera_preview_2d_container"),
+                            ) {
+                                ScrambleDiagram2D(cubeState = uiState.cubeState)
+                            }
+                        }
+
+                        Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            // Left-middle: Live tracked 3D AR cube (driven by authoritative uiState.cubeState)
+                            Box(
+                                modifier = Modifier
+                                    .weight(0.95f)
+                                    .fillMaxHeight()
+                                    .padding(SwiftCubeSpacing.Sm)
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                    .testTag("camera_ar_cube_container"),
+                            ) {
+                                if (personalization.arEnvironmentMode == AutoTrackEnvironmentMode.WALLPAPER_BACKDROP) {
+                                    BuiltInWallpaperLayer(
+                                        wallpaperId = personalization.resolvedWallpaper,
+                                        alpha = personalization.wallpaperOpacity,
+                                        brightness = personalization.wallpaperBrightness,
+                                    )
+                                }
+                                InteractiveCube3D(
+                                    cubeState = uiState.cubeState,
+                                    appearance = effectiveAppearance,
+                                    cameraState = uiState.cameraState,
+                                    onCameraChanged = viewModel::updateCameraState,
+                                    interactionMode = CubeInteractionMode.ORBIT,
+                                    activeAnimation = uiState.activeAnimation,
+                                    showFaceLabels = personalization.arShowOptionalOverlays,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            val scale = personalization.arCubeScale.coerceIn(0.65f, 1.45f)
+                                            scaleX = scale
+                                            scaleY = scale
+                                            translationX = personalization.arCubePositionX.coerceIn(-1f, 1f) * 60f
+                                            translationY = personalization.arCubePositionY.coerceIn(-1f, 1f) * 60f
+                                        },
+                                )
+                            }
+
+                            // Center: Timer & controls (keeps camera live and uncluttered alongside)
+                            CameraControlsColumn(
+                                uiState = uiState,
+                                viewModel = viewModel,
+                                initialScramble = initialScramble,
+                                appearance = effectiveAppearance,
+                                personalization = personalization,
+                                showInlineCube = false,
+                                modifier = Modifier
+                                    .weight(1.2f)
+                                    .fillMaxHeight(),
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .fillMaxHeight()
+                                    .background(MaterialTheme.colorScheme.outlineVariant),
+                            )
+
+                            // Live CameraX feed (ImageAnalysis stays active in ALL environment modes)
+                            CleanCameraPreviewCard(
+                                hasPermission = hasCameraPermission,
+                                cameraError = cameraError,
+                                onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                                onCameraError = { cameraError = it },
+                                onFrame = viewModel::onCameraFrame,
+                                lifecycleOwner = lifecycleOwner,
+                                environmentMode = personalization.arEnvironmentMode,
+                                modifier = Modifier
+                                    .weight(0.9f)
+                                    .fillMaxHeight()
+                                    .padding(SwiftCubeSpacing.Sm),
+                            )
+                        }
+
+                        if (personalization.scramblePreviewEnabled &&
+                            personalization.scramblePreviewPosition == PreviewPositionPreset.BOTTOM
+                        ) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(personalization.scramblePreviewSize.heightDp.dp)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                    .padding(horizontal = SwiftCubeSpacing.Md, vertical = 4.dp)
+                                    .testTag("camera_preview_2d_container"),
+                            ) {
+                                ScrambleDiagram2D(cubeState = uiState.cubeState)
+                            }
+                        }
                     }
                 } else {
                     Column(modifier = Modifier.fillMaxSize()) {
@@ -276,6 +399,7 @@ fun CameraTimerScreen(
                             onCameraError = { cameraError = it },
                             onFrame = viewModel::onCameraFrame,
                             lifecycleOwner = lifecycleOwner,
+                            environmentMode = personalization.arEnvironmentMode,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(previewHeight)
@@ -285,7 +409,9 @@ fun CameraTimerScreen(
                             uiState = uiState,
                             viewModel = viewModel,
                             initialScramble = initialScramble,
-                            appearance = appearance,
+                            appearance = effectiveAppearance,
+                            personalization = personalization,
+                            showInlineCube = true,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                         )
                     }
@@ -414,6 +540,7 @@ private fun CleanCameraPreviewCard(
     onFrame: (androidx.camera.core.ImageProxy) -> Unit,
     lifecycleOwner: androidx.lifecycle.LifecycleOwner,
     modifier: Modifier = Modifier,
+    environmentMode: AutoTrackEnvironmentMode = AutoTrackEnvironmentMode.CAMERA_LIVE,
 ) {
     Box(
         modifier = modifier
@@ -511,11 +638,18 @@ private fun CleanCameraPreviewCard(
                     }
                 }
 
-                // 100% clean preview surface — NO overlays drawn above AndroidView!
+                // 100% clean preview surface — ZERO skeletons, dots, numbers, or tracking lines drawn above AndroidView!
                 AndroidView(
                     factory = { previewView },
                     modifier = Modifier.fillMaxSize().testTag("camera_clean_preview"),
                 )
+                if (environmentMode == AutoTrackEnvironmentMode.CAMERA_DARKENED) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.45f)),
+                    )
+                }
             }
         }
     }
@@ -529,13 +663,34 @@ private fun CameraControlsColumn(
     initialScramble: String,
     appearance: CubeAppearanceConfig,
     modifier: Modifier = Modifier,
+    personalization: AppThemeConfig = AppThemeConfig(),
+    showInlineCube: Boolean = true,
 ) {
+    val isMinimal = personalization.timerStyle == TimerPresentationStyle.MINIMAL
+    val timerFontSize = (personalization.timerTextSizeSp * 0.56f).coerceIn(24f, 52f).sp
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
             .padding(SwiftCubeSpacing.Base),
         verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
     ) {
+        if (personalization.scramblePreviewEnabled &&
+            showInlineCube &&
+            personalization.scramblePreviewPosition == PreviewPositionPreset.TOP
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(personalization.scramblePreviewSize.heightDp.dp)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.medium)
+                    .padding(4.dp)
+                    .testTag("camera_preview_2d_container"),
+            ) {
+                ScrambleDiagram2D(cubeState = uiState.cubeState)
+            }
+        }
+
         // Elapsed timer & live metrics strip (OUTSIDE preview)
         HairlinePanel {
             Column(
@@ -548,39 +703,48 @@ private fun CameraControlsColumn(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = TimeFormatter.format(uiState.elapsedMs, TimePrecision.CENTISECONDS),
-                        style = MaterialTheme.typography.headlineLarge,
+                        text = TimeFormatter.format(uiState.elapsedMs, personalization.timerDisplayPrecision),
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontSize = timerFontSize,
+                            fontFeatureSettings = "tnum",
+                        ),
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.testTag("camera_elapsed_time"),
                     )
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = uiState.currentStage.label.uppercase(),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = uiState.recognitionState.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    if (!isMinimal) {
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = uiState.currentStage.label.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = uiState.recognitionState.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    StatCell("MOVES", "${uiState.faceTurnCount}")
-                    StatCell("ROTATIONS", "${uiState.rotationCount}")
-                    StatCell("LIVE TPS", String.format(Locale.US, "%.2f", uiState.liveTps))
-                    StatCell("AVG TPS", String.format(Locale.US, "%.2f", uiState.avgTps))
+                if (personalization.arShowOptionalOverlays && !isMinimal) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        StatCell("MOVES", "${uiState.faceTurnCount}")
+                        StatCell("ROTATIONS", "${uiState.rotationCount}")
+                        StatCell("LIVE TPS", String.format(Locale.US, "%.2f", uiState.liveTps))
+                        StatCell("AVG TPS", String.format(Locale.US, "%.2f", uiState.avgTps))
+                    }
                 }
-                Text(
-                    text = uiState.statusNote,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (!isMinimal || uiState.statusNote.contains("error", ignoreCase = true) || uiState.statusNote.contains("warning", ignoreCase = true)) {
+                    Text(
+                        text = uiState.statusNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 
@@ -658,23 +822,59 @@ private fun CameraControlsColumn(
             }
         }
 
-        // Synchronized real 3D cube preview
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(180.dp)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
-                .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.medium),
-        ) {
-            InteractiveCube3D(
-                cubeState = uiState.cubeState,
-                appearance = appearance,
-                cameraState = uiState.cameraState,
-                onCameraChanged = viewModel::updateCameraState,
-                interactionMode = CubeInteractionMode.ORBIT,
-                activeAnimation = uiState.activeAnimation,
-                showFaceLabels = true,
-            )
+        // Synchronized real 3D cube preview (portrait inline; landscape shows it dedicated left-middle)
+        if (showInlineCube) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(180.dp)
+                    .clip(MaterialTheme.shapes.medium)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.medium)
+                    .testTag("camera_ar_cube_container"),
+            ) {
+                if (personalization.arEnvironmentMode == AutoTrackEnvironmentMode.WALLPAPER_BACKDROP) {
+                    BuiltInWallpaperLayer(
+                        wallpaperId = personalization.resolvedWallpaper,
+                        alpha = personalization.wallpaperOpacity,
+                        brightness = personalization.wallpaperBrightness,
+                    )
+                }
+                InteractiveCube3D(
+                    cubeState = uiState.cubeState,
+                    appearance = appearance,
+                    cameraState = uiState.cameraState,
+                    onCameraChanged = viewModel::updateCameraState,
+                    interactionMode = CubeInteractionMode.ORBIT,
+                    activeAnimation = uiState.activeAnimation,
+                    showFaceLabels = personalization.arShowOptionalOverlays,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val scale = personalization.arCubeScale.coerceIn(0.65f, 1.45f)
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = personalization.arCubePositionX.coerceIn(-1f, 1f) * 60f
+                            translationY = personalization.arCubePositionY.coerceIn(-1f, 1f) * 60f
+                        },
+                )
+            }
+
+            if (personalization.scramblePreviewEnabled &&
+                personalization.scramblePreviewPosition == PreviewPositionPreset.BOTTOM
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(personalization.scramblePreviewSize.heightDp.dp)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.medium)
+                        .padding(4.dp)
+                        .testTag("camera_preview_2d_container"),
+                ) {
+                    ScrambleDiagram2D(cubeState = uiState.cubeState)
+                }
+            }
         }
 
         // Primary transport controls

@@ -624,6 +624,7 @@ private fun SwiftCubeNavHost(
                     viewModel = cameraTimerViewModel,
                     initialScramble = active3x3Scramble,
                     appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
+                    personalization = themeUiState?.effectiveConfig ?: com.example.personalization.AppThemeConfig(),
                     onBack = { navController.popBackStack() },
                 )
             }
@@ -656,6 +657,11 @@ private fun SwiftCubeNavHost(
                     onClearBackgroundImage = themeViewModel::clearBackgroundImage,
                     onDismissBanner = themeViewModel::dismissBanner,
                     onBack = { navController.popBackStack() },
+                    themeMode = uiState.themeMode,
+                    onSelectThemeMode = onSelectThemeMode,
+                    onUpdatePreview = themeViewModel::updatePreview,
+                    onApplyPreview = themeViewModel::applyPreview,
+                    onCancelPreview = themeViewModel::cancelPreview,
                 )
             }
         }

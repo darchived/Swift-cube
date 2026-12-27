@@ -46,10 +46,13 @@ interface AuthRepository {
  * Honest default implementation used when Firebase has not been provisioned yet.
  * Rejects every online authentication action transparently instead of faking success.
  */
-class UnconfiguredAuthRepository : AuthRepository {
+class UnconfiguredAuthRepository(
+    customStatusNotice: String? = null,
+) : AuthRepository {
     override val isBackendConfigured: Boolean = false
     override val statusNotice: String =
-        "Online authentication is not connected yet. Firebase Auth must be configured before sign-in, account creation, email activation links, or Google Sign-In can work. You can continue as a guest to use local features."
+        customStatusNotice?.takeIf { it.isNotBlank() }
+            ?: "Online authentication is not connected yet. Firebase Auth must be configured before sign-in, account creation, email activation links, or Google Sign-In can work. You can continue as a guest to use local features."
 
     override fun currentUser(): AccountProfile? = null
 

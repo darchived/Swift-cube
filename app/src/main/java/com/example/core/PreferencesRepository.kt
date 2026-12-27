@@ -8,6 +8,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.auth.RegistrationLanguages
@@ -16,10 +17,12 @@ import com.example.model.CubingDefaults
 import com.example.model.ThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 
 private val Context.swiftCubePreferences: DataStore<Preferences> by preferencesDataStore(
     name = "swift_cube_preferences",
@@ -90,7 +93,15 @@ class DataStorePreferencesRepository(
         val LOCAL_NOTIFICATIONS_ENABLED = booleanPreferencesKey("local_notifications_enabled")
     }
 
-    override val preferences: Flow<UserPreferences> = dataStore.data.map { prefs ->
+    override val preferences: Flow<UserPreferences> = dataStore.data
+        .catch { error ->
+            if (error is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw error
+            }
+        }
+        .map { prefs ->
         UserPreferences(
             themeMode = ThemeMode.fromStorageKey(prefs[Keys.THEME_MODE]),
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,

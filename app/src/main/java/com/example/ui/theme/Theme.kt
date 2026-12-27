@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.ThemeMode
+import com.example.personalization.AccentColorPreset
 import com.example.personalization.AppThemeConfig
 import com.example.timer.ui.resolveFontWeight
 import com.example.timer.ui.resolveTimerFont
@@ -86,12 +87,13 @@ private fun buildCustomColorScheme(cfg: AppThemeConfig): ColorScheme {
     val bg = Color(cfg.backgroundColorHex.toInt())
     val surface = Color(cfg.surfaceColorHex.toInt()).copy(alpha = cfg.panelAlpha)
     val nav = Color(cfg.navBarColorHex.toInt()).copy(alpha = cfg.panelAlpha)
-    val primary = Color(cfg.primaryColorHex.toInt())
-    val onPrimary = Color(cfg.onPrimaryColorHex.toInt())
+    val isDarkBg = bg.luminance() < 0.5f
+    val (accentArgb, onAccentArgb) = cfg.resolveAccentPair(isDarkBg)
+    val primary = if (cfg.accentPreset != AccentColorPreset.SWIFT_WHITE) Color(accentArgb.toInt()) else Color(cfg.primaryColorHex.toInt())
+    val onPrimary = if (cfg.accentPreset != AccentColorPreset.SWIFT_WHITE) Color(onAccentArgb.toInt()) else Color(cfg.onPrimaryColorHex.toInt())
     val text = Color(cfg.textColorHex.toInt())
     val secondaryText = Color(cfg.secondaryTextColorHex.toInt())
     val border = Color(cfg.borderColorHex.toInt())
-    val isDarkBg = bg.luminance() < 0.5f
 
     return if (isDarkBg) {
         darkColorScheme(
@@ -213,7 +215,7 @@ fun SwiftCubeTheme(
     content: @Composable () -> Unit,
 ) {
     val darkTheme = resolveDarkTheme(themeMode, appThemeConfig)
-    val colorScheme = when {
+    val baseScheme = when {
         !appThemeConfig.useDefaultPalette -> buildCustomColorScheme(appThemeConfig)
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
@@ -223,9 +225,31 @@ fun SwiftCubeTheme(
         else -> SwiftCubeLightColorScheme
     }
 
+    val colorScheme = if (appThemeConfig.accentPreset != AccentColorPreset.SWIFT_WHITE) {
+        val (accentArgb, onAccentArgb) = appThemeConfig.resolveAccentPair(darkTheme)
+        val accent = Color(accentArgb.toInt())
+        val onAccent = Color(onAccentArgb.toInt())
+        baseScheme.copy(
+            primary = accent,
+            onPrimary = onAccent,
+            tertiary = accent,
+            onTertiary = onAccent,
+        )
+    } else {
+        baseScheme
+    }
+
+    // Keep transparent background when a built-in procedural wallpaper or custom image is active
+    // so child Scaffolds let AppBackgroundHost shine through without reducing legibility.
+    val surfaceScheme = if (appThemeConfig.hasBuiltInWallpaperOverride || appThemeConfig.isUsingCustomWallpaper) {
+        colorScheme.copy(background = Color.Transparent)
+    } else {
+        colorScheme
+    }
+
     CompositionLocalProvider(LocalAppThemeConfig provides appThemeConfig) {
         MaterialTheme(
-            colorScheme = colorScheme,
+            colorScheme = surfaceScheme,
             typography = buildCustomTypography(appThemeConfig),
             shapes = buildCustomShapes(appThemeConfig),
             content = content,

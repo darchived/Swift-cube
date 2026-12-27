@@ -1,11 +1,49 @@
 # SWIFT CUBE — Project Status
 
-**Current version:** `SWIFT CUBE v1.0.1 beta` (Phase 9: Full Audit, Repair & Beta Release — versions `0.9` and `0.10` intentionally skipped)  
-**Gradle values:** `versionCode = 14` · `versionName = "1.0.1-beta"` (`displayVersion = "v1.0.1 beta"`)  
+**Current version:** `SWIFT CUBE v1.0.2` (Personalization Engine — versions `0.9` and `0.10` intentionally skipped)  
+**Gradle values:** `versionCode = 15` · `versionName = "1.0.2"` (`displayVersion = "v1.0.2"`)  
 **Publisher:** ST3RLIGHT · **Team:** STARDEVS  
 **Package ID (`applicationId`):** `com.stardevs.swiftcube` (Kotlin `namespace` remains `com.example`)  
 **Platform:** Native Android (Kotlin + Jetpack Compose + Material 3)  
-**Current phase:** Phase 9 — **Debug Build & Automated Tests Passed** (`16 suites, 111 tests, 0 fail, 0 err, 0 skip`; production signing keystore and physical-device/ADB verification remain `BLOCKED` in this cloud container).
+**Current phase:** `v1.0.2` Personalization Engine — **Debug & Diagnostic Builds + Automated Tests Passed** (`18 suites, 135 tests, 0 fail, 0 err, 0 skip`; production signing keystore, remote GitHub sync, and physical-device/ADB verification remain `BLOCKED` in this cloud container).
+
+## v1.0.2 — Personalization Engine (`versionCode = 15`)
+
+- **Personalization Center & Live Draft Preview**:
+  - Extended `AppThemeConfig`, `PersonalizationModels.kt`, `AppThemePreferencesRepository.kt`, and `ThemeViewModel.kt` with `previewConfig`/`effectiveConfig` live draft preview (`updatePreview`, `applyPreview`, `cancelPreview`, `BackHandler` unsaved-change prompt), DataStore `IOException` recovery, JSON migration + clamping, and unused-only wallpaper cleanup (`deleteBackgroundImageIfUnused`).
+  - Replaced the legacy Theme Editor with the 9-tab Personalization Center (`Appearance`, `Wallpapers`, `Auto Track`, `Timer`, `Surfaces`, `Type`, `Layout`, `Assistant`, `Themes`) via `PersonalizationCenterSections.kt` and `ThemeEditorScreen.kt`.
+- **Accents, Curated Wallpapers & Zero-Permission Photo Picker**:
+  - Added 8 WCAG contrast-checked accent presets (`SWIFT White`, `Blue`, `Purple`, `Green`, `Red`, `Orange`, `Gold`, `Custom` hex input) in `Theme.kt` that style UI controls without altering Rubik's Cube sticker colors.
+  - Added 10 locally rendered monochrome/dark wallpapers (`BuiltInWallpaperLayer` in `AppBackgroundHost.kt`), zero-permission Photo Picker import (`ActivityResultContracts.PickVisualMedia`), downscaling + private internal storage, brightness/opacity/Android 12+ blur controls, and automatic recovery (`recoverMissingWallpaper`) to `Pure Black` if a local file is missing.
+- **Auto Track & Timer Appearance**:
+  - Connected `CameraTimerScreen.kt` to live `effectiveConfig`: 3D tracked cube scale (`0.65×–1.45×`), X/Y offset, rendering styles (`Standard`, `Clean Outline`, `Subtle Edge`), lighting/shadow sliders, environment modes (`Live Camera`, `Darkened View`, `Wallpaper Frame` keeping CameraX `ImageAnalysis` active), optional telemetry toggle, compact 2D `ScrambleDiagram2D` net synced to authoritative `CubeState`, and wide/landscape multi-column layout.
+  - Connected `TimerDisplayCanvas.kt` and `CameraTimerScreen.kt` to timer size, precision, and `Standard` / `Minimal` layout without altering `TimerEngine` timing math.
+- **Verification**:
+  - `JUNIT SUMMARY: 18 suites, 135 tests, 0 fail, 0 err, 0 skip` (includes 16 new Robolectric tests in `PersonalizationV102Test.kt`).
+  - `compile_applet`: Build succeeded. Broad storage permissions: `0`. `signInAnonymously`: `0`.
+  - Debug APK (`com.stardevs.swiftcube`, `versionCode=15`, `versionName=1.0.2`): `34,975,328 bytes`, SHA-256 `23a0605306d6b434d393d5e3807bebfd08e46cf2d0b5e737027e1cc9a94cbea9` (debug-signed V2).
+  - Diagnostic APK (`com.stardevs.swiftcube.diagnostic`, `versionCode=15`, `versionName=1.0.2-diag`): `34,857,022 bytes`, SHA-256 `a183099e9dc847e47d425023441aeccde028feb110bdb6079118b475440ff638` (debug-signed V2).
+  - Debug AAB: `30,409,368 bytes`, SHA-256 `036778aa678c89127098912c3ac43d1a2d655a90d7122be632271c3f2c9a4d69`.
+
+
+## Startup Stability Recovery & Side-by-Side Diagnostic Build
+
+- **Optional Firebase & Local-Only Fallback**:
+  - `AppCheckInitializer.kt` returns `AppCheckInitResult`, checks `FirebaseApp.getApps(context)` / `FirebaseApp.initializeApp(context)` null-safety before `getInstance()`, and catches `Throwable` without bypassing App Check when configured.
+  - `AppContainer.kt` exposes nullable `cloudRepository: SwiftCubeCloudRepository?` + `backendAvailabilityReason: String?` and falls back to `UnconfiguredAuthRepository(reason)` + `OfflineSpeedcubingAssistantProvider()` when Firebase is missing or fails to initialize.
+  - `GuestDataMigrationManager.kt` accepts nullable `cloudRepository` and fails honestly without modifying local Room data when offline/unconfigured.
+  - `SwiftCubeApplication.kt`, `PreferencesRepository.kt`, `AppViewModel.kt`, and `MainActivity.kt` guard JCA provider init, DataStore `IOException` reads, auth/connectivity startup reads, and container lookup (with safe `StartupRecoveryScreen` fallback).
+- **Side-by-Side Diagnostic Build & Stable CI Debug Signing**:
+  - Added `diagnostic` buildType in `app/build.gradle.kts` (`applicationIdSuffix = ".diagnostic"`, `versionNameSuffix = "-diag"`, `signingConfig = signingConfigs.getByName("debugConfig")`, `matchingFallbacks += listOf("debug")`), distinct launcher label in `app/src/diagnostic/res/values/strings.xml` (`Swift Cube Diag`), and scoped `processDiagnosticGoogleServices` skip (leaving `debug` and `release` untouched).
+  - Updated `.github/workflows/android.yml` to replace ephemeral `debug.keystore` generation+deletion with persistent `actions/cache@v4` (`.ci-keystore/debug.keystore`) plus optional `DEBUG_KEYSTORE_BASE64` secret, and to build/verify/stage both `debug` (`com.stardevs.swiftcube`) and `diagnostic` (`com.stardevs.swiftcube.diagnostic`) APKs with `SHA256SUMS.txt`.
+- **Verification**:
+  - `JUNIT SUMMARY: 17 suites, 119 tests, 0 fail, 0 err, 0 skip` (includes 8 new Robolectric tests in `StartupStabilityTest.kt`).
+  - `compile_applet`: Build succeeded. Prohibited patterns: `0 matches` in `app/src/main/java/com/example/`.
+  - Debug APK (`com.stardevs.swiftcube`, `versionCode=14`, `versionName=1.0.1-beta`): `34,934,519 bytes`, SHA-256 `c5fdd1c9acb3d5d6093c042429e97a0efc7c456f6032337f6aa1ea06b7338ae0` (debug-signed V2).
+  - Diagnostic APK (`com.stardevs.swiftcube.diagnostic`, `versionCode=14`, `versionName=1.0.1-beta-diag`): `34,758,722 bytes`, SHA-256 `18e67a3e3af2b870d577528c206b7f9e90c25cd913b818bbf1c53e9434ddbce0` (debug-signed V2).
+  - Debug AAB: `30,317,799 bytes`, SHA-256 `3847e5f7ced49e407e08021c946e73618553040a4d354ccb5184b7dd7abeb6d1`.
+  - Signing cert (`CN=Android Debug, O=Android, C=US` — **NOT production**): SHA-1 `0F:A3:2A:95:0C:A6:05:6C:2F:A6:04:0F:6F:B5:69:33:F7:7B:AB:BA`, SHA-256 `E4:3E:7E:1E:29:40:B1:36:AB:D2:E6:18:5C:0D:7B:2D:4F:4F:93:AA:4A:0D:EF:E8:68:02:82:14:44:A2:7E:EB`.
+  - **BLOCKED**: No `.git` / GitHub remote access in this container (cannot inspect/merge `darchived/Swift-cube` PR #2 or trigger remote CI), no production upload keystore, and no emulator/ADB/physical device for install or launch verification.
 
 ## Phase 9 — `v1.0.1 beta` (`versionCode = 14`)
 
@@ -25,10 +63,8 @@
   - Added `com.example.ludo.LudoGuidanceManager` (`TextToSpeech` + `UtteranceProgressListener` single-message FIFO sequential queue with dedup, mute, replay, skip, dismiss, and dispose teardown) and compact monochrome `LudoGuidanceBar.kt` wired below the cube viewport.
 - **Version Note**: Prompt header specifies `v1.0.1 beta` while body mentions `v1.0.0`; bumped monotonically to `versionCode = 14`, `versionName = "1.0.1-beta"`, `displayVersion = "v1.0.1 beta"` (`app/build.gradle.kts`, `AppVersion.kt`, `.github/workflows/android.yml`, `metadata.json`).
 - **Verification**:
-  - `JUNIT SUMMARY: 16 suites, 111 tests, 0 fail, 0 err, 0 skip` (includes `Phase9FullAuditTest.kt` auditing all lessons, demos, challenges, quizzes, 10 fresh TNoodle 3×3 scrambles, yellow color, Ortega dynamic mask, 2D default, all 6 `TwoFingerTouchTracker` cases, 5-section tour, Ludo TTS queue, and Method Book UI).
+  - Phase 9 baseline: `16 suites, 111 tests, 0 fail, 0 err, 0 skip`; superseded by Recovery build above (`17 suites, 119 tests`).
   - Prohibited patterns & stale tour/Method Book strings: `0 matches` in `app/src/main/`.
-  - Debug APK: `app/build/outputs/apk/debug/app-debug.apk` (`34,860,640 bytes`, SHA-256 `4a48986c825ce998546b01ad26c6d09ea41b6cec00ba7833954cb35fb93b9a95`, debug-signed only).
-  - Debug AAB: `app/build/outputs/bundle/debug/app-debug.aab` (`30,310,453 bytes`, SHA-256 `ac974b675f0d0c261ee011d573c0d99d4b42e05f85bc4e055fa9382c23fa3ad1`, debug-signed only).
   - **BLOCKED**: Production upload keystore signing, Play Store publication, and physical-device/ADB/TTS speaker verification cannot run in this cloud container.
 
 ## Phase 8 — `v1.0.0` Release Candidate (`versionCode = 13`)

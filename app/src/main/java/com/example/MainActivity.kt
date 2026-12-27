@@ -6,12 +6,20 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.assistant.AssistantViewModel
@@ -34,11 +42,23 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // STEP 1: Configure App Check with launch intent before any UI, ViewModels, or Firebase calls
+        // STEP 1: Configure optional App Check with launch intent before any UI, ViewModels, or Firebase calls.
+        // Returns cleanly in local-only builds (e.g., side-by-side `.diagnostic` package).
         configureAppCheck(this, intent)
 
         enableEdgeToEdge()
-        val container = (application as SwiftCubeApplication).container
+        val app = application as? SwiftCubeApplication
+        val container = app?.container
+        if (container == null) {
+            val detail = app?.startupError ?: "Application container was unavailable."
+            setContent {
+                SwiftCubeTheme(dynamicColor = false) {
+                    StartupRecoveryScreen(detail = detail)
+                }
+            }
+            return
+        }
+
         setContent {
             val viewModel: AppViewModel = viewModel(
                 factory = AppViewModel.Factory(
@@ -123,13 +143,14 @@ class MainActivity : ComponentActivity() {
             SwiftCubeTheme(
                 themeMode = uiState.themeMode,
                 dynamicColor = false,
-                appThemeConfig = themeState.config,
+                appThemeConfig = themeState.effectiveConfig,
             ) {
-                val darkTheme = resolveDarkTheme(uiState.themeMode, themeState.config)
+                val darkTheme = resolveDarkTheme(uiState.themeMode, themeState.effectiveConfig)
                 SyncSystemBars(activity = this, darkTheme = darkTheme)
 
                 AppBackgroundHost(
-                    config = themeState.config,
+                    config = themeState.effectiveConfig,
+                    onMissingWallpaper = themeViewModel::recoverMissingWallpaper,
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     SwiftCubeRootRouter(
@@ -147,6 +168,38 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun StartupRecoveryScreen(detail: String) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "SWIFT CUBE",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = "Startup hit an unexpected error before launching the workspace. Please restart the app or reinstall the matching build.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
         }
     }
 }

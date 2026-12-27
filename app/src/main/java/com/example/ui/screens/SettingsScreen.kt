@@ -316,8 +316,8 @@ fun SettingsScreen(
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     SettingsActionRow(
-                        title = "Global Theme Editor",
-                        subtitle = "Colors, borders, radius, spacing, backgrounds, presets & reset.",
+                        title = "Personalization",
+                        subtitle = "Wallpapers, accents, Auto Track cube, timer, preview, presets & reset.",
                         trailing = "App-wide",
                         onClick = { onNavigate(PlatformModules.ROUTE_THEME_EDITOR) },
                         testTag = "settings_open_theme_editor",

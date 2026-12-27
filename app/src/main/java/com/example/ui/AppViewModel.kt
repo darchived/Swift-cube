@@ -116,11 +116,25 @@ class AppViewModel(
     private val connectivityObserver: ConnectivityObserver? = null,
 ) : ViewModel() {
 
+    private fun safeCurrentUser(): AccountProfile? = try {
+        authRepository.currentUser()
+    } catch (_: Throwable) {
+        null
+    }
+
+    private fun safeIsOnlineNow(): Boolean = try {
+        connectivityObserver?.isOnlineNow() ?: false
+    } catch (_: Throwable) {
+        false
+    }
+
+    private val initialProfile = safeCurrentUser()
+
     private val transientState = MutableStateFlow(
         TransientAuthState(
-            verifiedProfile = authRepository.currentUser(),
-            profileDisplayName = authRepository.currentUser()?.username.orEmpty(),
-            isCloudOnline = connectivityObserver?.isOnlineNow() ?: false,
+            verifiedProfile = initialProfile,
+            profileDisplayName = initialProfile?.username.orEmpty(),
+            isCloudOnline = safeIsOnlineNow(),
         ),
     )
 
@@ -130,17 +144,20 @@ class AppViewModel(
     init {
         val fbAuth = authRepository as? FirebaseAuthRepository
         if (fbAuth != null) {
-            removeAuthListener = fbAuth.observeAuthState { profile ->
-                transientState.value = transientState.value.copy(
-                    verifiedProfile = profile,
-                    profileDisplayName = fbAuth.currentCloudProfile()?.displayName
-                        ?: profile?.username.orEmpty(),
-                    notificationsEnabled = fbAuth.currentCloudProfile()?.notificationsEnabled ?: false,
-                )
+            runCatching {
+                removeAuthListener = fbAuth.observeAuthState { profile ->
+                    transientState.value = transientState.value.copy(
+                        verifiedProfile = profile,
+                        profileDisplayName = runCatching { fbAuth.currentCloudProfile()?.displayName }.getOrNull()
+                            ?: profile?.username.orEmpty(),
+                        notificationsEnabled = runCatching { fbAuth.currentCloudProfile()?.notificationsEnabled }.getOrNull()
+                            ?: false,
+                    )
+                }
             }
-            if (fbAuth.currentUser() != null) {
+            if (safeCurrentUser() != null) {
                 viewModelScope.launch {
-                    val cloud = fbAuth.refreshCloudProfile()
+                    val cloud = runCatching { fbAuth.refreshCloudProfile() }.getOrNull()
                     if (cloud != null) {
                         transientState.value = transientState.value.copy(
                             verifiedProfile = cloud.toAccountProfile(),
@@ -153,15 +170,21 @@ class AppViewModel(
         }
         connectivityObserver?.let { observer ->
             viewModelScope.launch {
-                observer.isOnline.collect { online ->
-                    transientState.value = transientState.value.copy(isCloudOnline = online)
+                try {
+                    observer.isOnline.collect { online ->
+                        transientState.value = transientState.value.copy(isCloudOnline = online)
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    transientState.value = transientState.value.copy(isCloudOnline = false)
                 }
             }
         }
     }
 
     override fun onCleared() {
-        removeAuthListener?.invoke()
+        runCatching { removeAuthListener?.invoke() }
         removeAuthListener = null
         super.onCleared()
     }
@@ -170,7 +193,7 @@ class AppViewModel(
         preferencesRepository.preferences,
         transientState,
     ) { prefs: UserPreferences, transient: TransientAuthState ->
-        val activeProfile = transient.verifiedProfile ?: authRepository.currentUser()
+        val activeProfile = transient.verifiedProfile ?: safeCurrentUser()
         val effectiveSessionMode = when {
             activeProfile != null -> SessionMode.AUTHENTICATED
             prefs.sessionMode == SessionMode.GUEST -> SessionMode.GUEST

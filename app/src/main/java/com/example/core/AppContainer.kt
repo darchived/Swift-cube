@@ -1,12 +1,15 @@
 package com.example.core
 
 import android.content.Context
+import android.util.Log
 import com.example.assistant.AssistantHistoryRepository
 import com.example.assistant.AssistantProvider
 import com.example.assistant.DataStoreAssistantHistoryRepository
 import com.example.assistant.FirebaseAiAssistantProvider
+import com.example.assistant.OfflineSpeedcubingAssistantProvider
 import com.example.auth.AuthRepository
 import com.example.auth.FirebaseAuthRepository
+import com.example.auth.UnconfiguredAuthRepository
 import com.example.cameratimer.CameraSolveRepository
 import com.example.cameratimer.DataStoreCameraSolveRepository
 import com.example.cloud.ConnectivityObserver
@@ -31,16 +34,24 @@ import com.example.timer.data.TimerPreferencesRepository
 import com.example.timer.scramble.ScrambleService
 import com.example.training.DataStoreTrainingPreferencesRepository
 import com.example.training.TrainingPreferencesRepository
+import com.google.firebase.FirebaseApp
+
+private const val CONTAINER_TAG = "AppContainer"
 
 /**
  * Lightweight manual dependency container for SWIFT CUBE.
- * Provides lazy local repositories alongside Phase 7 Firebase Auth, Cloud Firestore,
+ * Provides lazy local repositories alongside optional Phase 7 Firebase Auth, Cloud Firestore,
  * Guest Data Migration, Connectivity, and Firebase AI Logic assistant services.
+ *
+ * When Firebase config is absent or initialization fails (e.g., `.diagnostic` side-by-side
+ * package or offline/unconfigured environment), cloud services fall back safely to honest
+ * local-only implementations instead of crashing startup.
  */
 interface AppContainer {
     val preferencesRepository: PreferencesRepository
     val authRepository: AuthRepository
-    val cloudRepository: SwiftCubeCloudRepository
+    val cloudRepository: SwiftCubeCloudRepository?
+    val backendAvailabilityReason: String?
     val connectivityObserver: ConnectivityObserver
     val guestDataMigrationManager: GuestDataMigrationManager
     val assistantProvider: AssistantProvider
@@ -62,6 +73,28 @@ interface AppContainer {
 class DefaultAppContainer(context: Context) : AppContainer {
     private val appContext = context.applicationContext
 
+    private val firebaseInitState: Pair<Boolean, String?> by lazy {
+        try {
+            val app = FirebaseApp.getApps(appContext).firstOrNull()
+                ?: FirebaseApp.initializeApp(appContext)
+            if (app != null) {
+                true to null
+            } else {
+                val reason = "Cloud backend is not configured for package ${appContext.packageName}. Local features are active; Guest Mode works offline."
+                Log.w(CONTAINER_TAG, reason)
+                false to reason
+            }
+        } catch (t: Throwable) {
+            val detail = t.message?.take(120) ?: t::class.simpleName.orEmpty()
+            val reason = "Cloud backend initialization unavailable ($detail). Local features are active; Guest Mode works offline."
+            Log.w(CONTAINER_TAG, reason, t)
+            false to reason
+        }
+    }
+
+    override val backendAvailabilityReason: String?
+        get() = firebaseInitState.second
+
     override val preferencesRepository: PreferencesRepository by lazy {
         DataStorePreferencesRepository.create(appContext)
     }
@@ -70,22 +103,56 @@ class DefaultAppContainer(context: Context) : AppContainer {
         ConnectivityObserver(appContext)
     }
 
-    override val cloudRepository: SwiftCubeCloudRepository by lazy {
-        SwiftCubeCloudRepository(appContext)
+    override val cloudRepository: SwiftCubeCloudRepository? by lazy {
+        if (!firebaseInitState.first) {
+            null
+        } else {
+            try {
+                SwiftCubeCloudRepository(appContext)
+            } catch (t: Throwable) {
+                Log.e(CONTAINER_TAG, "Firestore unavailable at startup; continuing in local-only mode.", t)
+                null
+            }
+        }
     }
 
     override val authRepository: AuthRepository by lazy {
-        FirebaseAuthRepository(
-            context = appContext,
-            cloudRepository = cloudRepository,
-        )
+        val remote = cloudRepository
+        if (!firebaseInitState.first || remote == null) {
+            UnconfiguredAuthRepository(
+                customStatusNotice = firebaseInitState.second
+                    ?: "Cloud authentication is unavailable in this build. Continue as Guest to use all local features.",
+            )
+        } else {
+            try {
+                FirebaseAuthRepository(
+                    context = appContext,
+                    cloudRepository = remote,
+                )
+            } catch (t: Throwable) {
+                Log.e(CONTAINER_TAG, "Firebase Auth unavailable at startup; using unconfigured fallback.", t)
+                UnconfiguredAuthRepository(
+                    customStatusNotice = "Firebase Auth could not initialize on this build (${t.message?.take(100) ?: t::class.simpleName}). Continue as Guest for local access.",
+                )
+            }
+        }
     }
 
     override val assistantProvider: AssistantProvider by lazy {
-        FirebaseAiAssistantProvider(
-            connectivityObserver = connectivityObserver,
-            cloudRepository = cloudRepository,
-        )
+        val remote = cloudRepository
+        if (!firebaseInitState.first || remote == null) {
+            OfflineSpeedcubingAssistantProvider()
+        } else {
+            try {
+                FirebaseAiAssistantProvider(
+                    connectivityObserver = connectivityObserver,
+                    cloudRepository = remote,
+                )
+            } catch (t: Throwable) {
+                Log.e(CONTAINER_TAG, "Firebase AI Logic unavailable at startup; using offline help fallback.", t)
+                OfflineSpeedcubingAssistantProvider()
+            }
+        }
     }
 
     override val timerPreferencesRepository: TimerPreferencesRepository by lazy {

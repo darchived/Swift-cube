@@ -16,9 +16,9 @@ android {
     applicationId = "com.stardevs.swiftcube"
     minSdk = 24
     targetSdk = 37
-    val baseVersionCode = 14
-    val baseVersionName = "1.0.1-beta"
-    val baseDisplayVersion = "v1.0.1 beta"
+    val baseVersionCode = 15
+    val baseVersionName = "1.0.2"
+    val baseDisplayVersion = "v1.0.2"
     val ciVersionCode = System.getenv("CI_VERSION_CODE")?.toIntOrNull()?.takeIf { it in baseVersionCode..2_100_000_000 }
     val ciVersionName = System.getenv("CI_VERSION_NAME")?.takeIf { it.isNotBlank() }
     val ciDisplayVersion = System.getenv("CI_DISPLAY_VERSION")?.takeIf { it.isNotBlank() }?.replace("\"", "")
@@ -62,6 +62,13 @@ android {
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
     }
+    create("diagnostic") {
+      initWith(getByName("debug"))
+      applicationIdSuffix = ".diagnostic"
+      versionNameSuffix = "-diag"
+      matchingFallbacks += listOf("debug")
+      signingConfig = signingConfigs.getByName("debugConfig")
+    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
@@ -87,6 +94,14 @@ secrets {
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
+
+// Side-by-side diagnostic builds use `.diagnostic`, which is not registered in google-services.json.
+// Skip Google Services codegen for that variant only; runtime Firebase init falls back cleanly to local-only mode.
+tasks.configureEach {
+  if (name == "processDiagnosticGoogleServices") {
+    enabled = false
+  }
+}
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.

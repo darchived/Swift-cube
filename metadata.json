@@ -1,6 +1,6 @@
 {
   "name": "Swift Cube",
-  "description": "Precision Android speedcubing platform by ST3RLIGHT / STARDEVS (v1.0.1 beta): timer, WCA scrambles, 3D playground, solver, Method Book with Ludo voice coach, Training Lab, Firebase sync, and AI Assistant.",
+  "description": "Precision Android speedcubing platform by ST3RLIGHT / STARDEVS (v1.0.2): personalization engine, curated wallpapers, Auto Track cube styling, timer, WCA scrambles, 3D playground, solver, Method Book with Ludo voice coach, Training Lab, Firebase sync, and AI Assistant.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
