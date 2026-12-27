@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.methodbook.MethodBookCatalog
+import com.example.methodbook.CubeGoalEvaluator
 import com.example.timer.cube.CubeState
 import com.example.timer.cube.MoveParseResult
 import com.example.timer.model.CubeEvent
@@ -76,6 +77,47 @@ class Phase9CubeLearningIntegrityTest {
             "Phase 9 algorithm integrity failures (${failures.size}):\n" + failures.take(100).joinToString("\n"),
             failures.isEmpty(),
         )
+    }
+
+    @Test
+    fun everyLessonDemonstrationActuallyReachesItsDeclaredLearningGoal() {
+        val failures = mutableListOf<String>()
+        MethodBookCatalog.lessons.forEach { lesson ->
+            val start = MethodBookCatalog.initialState(lesson.cubeSize, lesson.demoSetupNotation)
+            val afterDemo = start.applyScramble(lesson.demoAlgorithm)
+            val result = CubeGoalEvaluator.evaluate(afterDemo, lesson.demoGoalObjective)
+            if (!result.isSatisfied) {
+                failures += "${lesson.id}: demo does not reach ${lesson.demoGoalObjective}: ${result.statusLine}"
+            }
+            if (lesson.demoSteps.isEmpty()) failures += "${lesson.id}: no teaching breakdown steps"
+            if (lesson.guidedMovePadTokens.isEmpty()) failures += "${lesson.id}: no guided practice move choices"
+            if (lesson.challengeVariants.size < 2) failures += "${lesson.id}: fewer than two independent challenge variants"
+            if (lesson.understandingQuestions.isEmpty()) failures += "${lesson.id}: no understanding questions"
+            lesson.understandingQuestions.forEach { question ->
+                if (question.options.size < 2 || question.correctOptionIndex !in question.options.indices) {
+                    failures += "${lesson.id}/${question.id}: invalid quiz options or answer index"
+                }
+                if (question.explanation.isBlank()) failures += "${lesson.id}/${question.id}: missing answer explanation"
+            }
+        }
+        assertTrue(
+            "Phase 9 teaching-quality failures (${failures.size}):\n" + failures.take(150).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun timerDefaultsAndFingerActivationPreferencePersist() {
+        val defaults = com.example.timer.model.TimerBehaviorSettings()
+        assertTrue("One-finger activation must be the default", defaults.activationFingerCount == 1)
+        assertTrue("Inspection should remain enabled by default", defaults.inspectionEnabled)
+        assertTrue("2D scramble preview should be the default", defaults.style.scramblePreviewMode == "2d")
+
+        val twoFinger = defaults.copy(activationFingerCount = 2, inspectionEnabled = false)
+        val restored = com.example.timer.model.TimerBehaviorSettings.fromJson(twoFinger.toJson().toString())
+        assertTrue("Two-finger preference did not persist", restored.activationFingerCount == 2)
+        assertTrue("Inspection toggle did not persist", !restored.inspectionEnabled)
+        assertTrue("2D preview default was not retained", restored.style.scramblePreviewMode == "2d")
     }
 
     @Test
