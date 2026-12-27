@@ -101,7 +101,10 @@ class PersonalizationV102Test {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         context = ApplicationProvider.getApplicationContext()
-        dsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        // Keep the test DataStore actor on the same deterministic dispatcher as viewModelScope.
+        // Using Dispatchers.IO here lets repository writes race independently of the test Main
+        // dispatcher, which made ViewModel-driven persistence assertions intermittently time out.
+        dsScope = CoroutineScope(SupervisorJob() + testDispatcher)
         tempFiles = mutableListOf()
     }
 
