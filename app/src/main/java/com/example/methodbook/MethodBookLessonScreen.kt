@@ -39,11 +39,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ludo.LudoGuidanceBar
+import com.example.ludo.LudoGuidanceManager
 import com.example.playground.CubeAppearanceConfig
 import com.example.playground.CubeFocusKind
 import com.example.playground.CubeInteractionMode
@@ -64,6 +72,43 @@ internal fun MethodBookLessonWorkspace(
     modifier: Modifier = Modifier,
 ) {
     BackHandler { viewModel.closeLesson() }
+
+    val context = LocalContext.current
+    val ludoManager = remember(context) { LudoGuidanceManager(context) }
+    val ludoState by ludoManager.state.collectAsStateWithLifecycle()
+
+    DisposableEffect(ludoManager) {
+        onDispose { ludoManager.dispose() }
+    }
+
+    LaunchedEffect(lesson.id, uiState.activeStage, uiState.teachingSubStage) {
+        val guidanceText = when (uiState.activeStage) {
+            LessonStage.STAGE_A_WATCH -> when (uiState.teachingSubStage) {
+                TeachingSubStage.UNDERSTAND -> "${lesson.title}. ${lesson.conceptSummary}"
+                TeachingSubStage.OBSERVE -> "Inspect the scrambled starting cube before moving. ${lesson.highlightedPiecesNote}"
+                TeachingSubStage.DEMONSTRATE -> "Follow each move step by step and watch how the target pieces line up."
+            }
+            LessonStage.STAGE_B_GUIDED -> "Your turn. Apply each move shown on the 3D cube using Turn mode."
+            LessonStage.STAGE_C_CHALLENGE -> "Challenge started from a valid unsolved state. Use hints if you need help spotting the pieces."
+            LessonStage.STAGE_D_CHECK -> "Answer the understanding check to confirm what happens in this step."
+        }
+        ludoManager.replaceAndSpeak(guidanceText, tag = "${lesson.id}_${uiState.activeStage}_${uiState.teachingSubStage}")
+    }
+
+    LaunchedEffect(uiState.activeStage, uiState.teachingSubStage, uiState.demoStepIndex) {
+        if (uiState.activeStage == LessonStage.STAGE_A_WATCH &&
+            uiState.teachingSubStage == TeachingSubStage.DEMONSTRATE &&
+            uiState.beforeAfterMode == BeforeAfterMode.PLAYBACK
+        ) {
+            val step = lesson.demoSteps.getOrNull(uiState.demoStepIndex)
+            if (step != null && uiState.demoStepIndex > 0) {
+                ludoManager.enqueue(
+                    "Step ${uiState.demoStepIndex + 1}: ${step.moveToken}. ${step.purposeNote}",
+                    tag = "demo_step_${uiState.demoStepIndex}",
+                )
+            }
+        }
+    }
 
     val isSaved = lesson.id in uiState.progress.savedLessonIds
     val mastery = uiState.activeLessonRecord?.computeMasteryStatus() ?: MasteryStatus.NOT_STARTED
@@ -156,15 +201,17 @@ internal fun MethodBookLessonWorkspace(
 
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val isWide = maxWidth >= 680.dp
-            val viewportHeight = (maxHeight * 0.36f).coerceIn(180.dp, 300.dp)
+            val viewportHeight = (maxHeight * 0.45f).coerceIn(250.dp, 380.dp)
 
             if (isWide) {
                 Row(modifier = Modifier.fillMaxSize()) {
                     Column(
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(1.1f)
                             .fillMaxHeight()
                             .padding(SwiftCubeSpacing.Md),
+                        verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         LessonCubeViewport(
                             cubeState = uiState.currentLessonCubeState,
@@ -175,6 +222,13 @@ internal fun MethodBookLessonWorkspace(
                             viewModel = viewModel,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                         )
+                        LudoGuidanceBar(
+                            state = ludoState,
+                            onToggleMute = ludoManager::toggleMuted,
+                            onReplay = ludoManager::replayCurrent,
+                            onSkip = ludoManager::skipCurrent,
+                            onDismiss = ludoManager::stopAndClear,
+                        )
                     }
                     Box(
                         modifier = Modifier
@@ -184,7 +238,7 @@ internal fun MethodBookLessonWorkspace(
                     )
                     Column(
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(0.9f)
                             .fillMaxHeight()
                             .verticalScroll(rememberScrollState())
                             .padding(SwiftCubeSpacing.Base),
@@ -199,7 +253,10 @@ internal fun MethodBookLessonWorkspace(
                     }
                 }
             } else {
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     LessonCubeViewport(
                         cubeState = uiState.currentLessonCubeState,
                         uiState = uiState,
@@ -212,9 +269,18 @@ internal fun MethodBookLessonWorkspace(
                             .height(viewportHeight)
                             .padding(horizontal = SwiftCubeSpacing.Md, vertical = SwiftCubeSpacing.Sm),
                     )
+                    LudoGuidanceBar(
+                        state = ludoState,
+                        onToggleMute = ludoManager::toggleMuted,
+                        onReplay = ludoManager::replayCurrent,
+                        onSkip = ludoManager::skipCurrent,
+                        onDismiss = ludoManager::stopAndClear,
+                        modifier = Modifier.padding(horizontal = SwiftCubeSpacing.Md, vertical = 2.dp),
+                    )
                     Column(
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
                             .padding(SwiftCubeSpacing.Base),
                     ) {
@@ -264,29 +330,25 @@ private fun LessonStageStrip(
             TeachingSubStage.entries.forEach { sub ->
                 val selected = selectedStage == LessonStage.STAGE_A_WATCH && selectedSubStage == sub
                 StageTabItem(
-                    stepNumber = "${sub.number}",
-                    label = sub.label,
+                    label = if (sub == TeachingSubStage.DEMONSTRATE) "Demo" else sub.label,
                     selected = selected,
                     tag = "lesson_substage_${sub.name.lowercase()}",
                     onClick = { onSelectSubStage(sub) },
                 )
             }
             StageTabItem(
-                stepNumber = "4",
                 label = "Guided",
                 selected = selectedStage == LessonStage.STAGE_B_GUIDED,
                 tag = "lesson_stage_1",
                 onClick = { onSelectStage(LessonStage.STAGE_B_GUIDED) },
             )
             StageTabItem(
-                stepNumber = "5",
                 label = "Challenge",
                 selected = selectedStage == LessonStage.STAGE_C_CHALLENGE,
                 tag = "lesson_stage_2",
                 onClick = { onSelectStage(LessonStage.STAGE_C_CHALLENGE) },
             )
             StageTabItem(
-                stepNumber = "6",
                 label = "Check",
                 selected = selectedStage == LessonStage.STAGE_D_CHECK,
                 tag = "lesson_stage_3",
@@ -299,7 +361,6 @@ private fun LessonStageStrip(
 
 @Composable
 private fun StageTabItem(
-    stepNumber: String,
     label: String,
     selected: Boolean,
     tag: String,
@@ -317,20 +378,13 @@ private fun StageTabItem(
             modifier = Modifier
                 .heightIn(min = SwiftCubeSpacing.MinTouchTarget),
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(horizontal = 10.dp),
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.padding(horizontal = 12.dp),
             ) {
                 Text(
-                    text = stepNumber,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-                Text(
                     text = label,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )

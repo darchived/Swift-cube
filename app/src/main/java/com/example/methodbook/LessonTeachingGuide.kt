@@ -206,6 +206,15 @@ object LessonTeachingGuide {
             when {
                 idx == 0 && hint.startsWith("Inspect target piece positions") -> specific1
                 idx == 1 && hint.startsWith("Set up the pieces cleanly") -> specific2
+                idx == 2 && hint.startsWith("Reference sequence:") -> {
+                    val seq = hint.removePrefix("Reference sequence:").trim()
+                    val firstTwo = seq.split(Regex("\\s+")).filter { it.isNotBlank() }.take(2).joinToString(" ")
+                    if (firstTwo.isNotEmpty()) {
+                        "Opening cue: start with $firstTwo, then keep watching the highlighted target pieces."
+                    } else {
+                        specific2
+                    }
+                }
                 else -> hint
             }
         }

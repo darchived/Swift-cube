@@ -93,7 +93,7 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
             (q.contains("backup") || q.contains("export") || q.contains("import") || q.contains("data") || q.contains("loss")) &&
                 !q.contains("status") && !q.contains("version") ->
                 AssistantReply(
-                    text = "Your solves and sessions are saved locally on this device in Room. To back them up, open Timer Settings and export a JSON backup (swift_cube_backup_v1). Cloud sync is planned for Phase 7–8 and is not connected yet.",
+                    text = "Your solves and sessions are saved locally on this device in Room. To back them up, open Timer Settings and export a JSON backup (swift_cube_backup_v1). Sign in from Settings to enable cloud sync with Cloud Firestore.",
                     actions = listOf(
                         AssistantAction("Open Timer Settings", PlatformModules.ROUTE_TIMER_SETTINGS),
                     ),
@@ -130,7 +130,7 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
                         "• Interactive Method Book (Phase 5): Active with 4-stage learning, verified Algorithm Library, Daily Challenges, Skill Achievements, and evidence-gated Mastery tracking (${context.methodBookMasteredCount}/${context.methodBookTotalLessons.coerceAtLeast(1)} mastered).\n" +
                         "• Training & Performance Lab (Phase 6): Active with Training Dashboard, optimal Cross Trainer (<= 8 HTM BFS), F2L/OLL/PLL Recognition & Practice Trainers, Algorithm Execution Timing Lab, Inspection & Planning Trainer (isolated from Timer DB), personalized adaptive training plans, and Statistics & Progress tracking (${context.trainingTotalSessions} drills logged, today ${context.trainingTodaySessions}/${context.trainingDailyGoal}).\n" +
                         "• Local storage: Room DB for Timer solves/sessions, DataStore for theme, playground, solver, method book, training & assistant history.\n" +
-                        "• Online AI & cloud backend: Deferred until Phase 7 (not connected yet).",
+                        "• Cloud & AI: Firebase Authentication (Google Sign-In), Cloud Firestore sync, and Firebase AI Logic Gemini assistant with automatic offline fallback.",
                     actions = listOf(
                         AssistantAction("Open Training Lab", PlatformModules.ROUTE_TRAINING),
                         AssistantAction("Open Method Book", PlatformModules.ROUTE_METHOD_BOOK),

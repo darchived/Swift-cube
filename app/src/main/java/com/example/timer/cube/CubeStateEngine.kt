@@ -22,7 +22,7 @@ enum class CubeColor(val argb: Long, val code: Char, val label: String) {
     WHITE(0xFFFFFFFFL, 'W', "White"),
     RED(0xFFC62828L, 'R', "Red"),
     GREEN(0xFF2E7D32L, 'G', "Green"),
-    YELLOW(0xFFF9A825L, 'Y', "Yellow"),
+    YELLOW(0xFFFFE600L, 'Y', "Yellow"),
     ORANGE(0xFFEF6C00L, 'O', "Orange"),
     BLUE(0xFF1565C0L, 'B', "Blue"),
     ;

@@ -1,5 +1,20 @@
 # Changelog — SWIFT CUBE
 
+## v1.0.1 beta (`versionCode = 14`, `versionName = "1.0.1-beta"`) — Phase 9: Full Audit, Repair & Beta Release
+
+### Fixed & Added
+- **True Yellow Cube Color**: Fixed `CubeColor.YELLOW` (`0xFFFFE600`) and colored built-in presets (`0xFFFFEA00`, `0xFFE8D000`) so yellow no longer looks orange under shading.
+- **Dynamic Ortega Focus Mask**: Updated `ORTEGA_FIRST_FACE` to highlight the dominant bottom-face color instead of hardcoding white.
+- **Unified 5-Section Tour**: Replaced the legacy 8-step/6-step tours with one unified tour covering exactly `Dashboard`, `Timer`, `Play`, `Learn`, `Settings` with zero stale `"Upcoming"` or `"not connected yet"` text.
+- **Timer 2D Default & Two-Finger Activation**: Defaulted scramble preview mode to `2D` and added optional `2 Fingers` touch activation (`TwoFingerTouchTracker` + persisted `TouchActivationMode` setting).
+- **Method Book Polish & Ludo Sequential Voice Coach**: Enlarged centered 3D cube viewport, removed `STAGE X OF 6` headers and `"Continue"` button, sanitized raw spoiler Hint 3 cues, and added `LudoGuidanceManager` (`TextToSpeech` single-message sequential FIFO queue) with `LudoGuidanceBar`.
+- **Full Audit Suite**: Added `Phase9FullAuditTest.kt` (`16 suites, 111 tests, 0 fail, 0 err, 0 skip`).
+
+### Release Gate Disclosures
+- Debug-signed APK/AAB verified only; production release keystore signing and physical-device/ADB/TTS speaker verification remain **BLOCKED** inside this cloud container.
+
+---
+
 ## v1.0.0 (`versionCode = 13`, `versionName = "1.0.0"`) — Phase 8: Production Release Candidate & App Completion
 *(Versions `0.9` and `0.10` intentionally skipped.)*
 

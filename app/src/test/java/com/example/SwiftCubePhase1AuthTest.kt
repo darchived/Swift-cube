@@ -395,14 +395,14 @@ class SwiftCubePhase1AuthTest {
         testDispatcher.scheduler.advanceUntilIdle()
         composeTestRule.waitForIdle()
 
-        // 2. Interactive tour verifies Previous/Next and Skip Tour -> Auth Entry
-        composeTestRule.onNodeWithText("Home & Settings.").assertIsDisplayed()
+        // 2. Interactive 5-section tour verifies Previous/Next and Skip Tour -> Auth Entry
+        composeTestRule.onNodeWithTag("onboarding_section_title_dashboard").assertIsDisplayed()
         composeTestRule.onNodeWithTag("onboarding_continue_button").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Timer & Scramble Generator.").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("onboarding_section_title_timer").assertIsDisplayed()
         composeTestRule.onNodeWithTag("onboarding_back_button").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Home & Settings.").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("onboarding_section_title_dashboard").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("onboarding_skip_button").performClick()
         testDispatcher.scheduler.advanceUntilIdle()

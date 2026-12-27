@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.example.timer.model.StartMode
 import com.example.timer.model.TimePrecision
 import com.example.timer.model.TimerBehaviorSettings
+import com.example.timer.model.TouchActivationMode
 import com.example.timer.scramble.ScrambleService
 import com.example.ui.components.HairlinePanel
 import com.example.ui.components.KeyValueRow
@@ -165,6 +166,40 @@ fun TimerSettingsScreen(
                                     }
                                 }
                             }
+
+                            Text("Touch activation", style = MaterialTheme.typography.titleSmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
+                                TouchActivationMode.entries.forEach { mode ->
+                                    val selected = s.touchActivationMode == mode
+                                    Surface(
+                                        onClick = { onUpdateSettings { it.copy(touchActivationMode = mode) } },
+                                        shape = MaterialTheme.shapes.small,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("timer_touch_mode_${mode.storageKey}"),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = mode.label,
+                                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                                style = MaterialTheme.typography.labelLarge,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Text(
+                                text = if (s.touchActivationMode == TouchActivationMode.TWO_FINGER) {
+                                    "Requires two fingers held simultaneously on the timer pad to arm and start."
+                                } else {
+                                    "Default single-finger hold or tap activation on the timer pad."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
 
                             if (s.startMode == StartMode.HOLD_TO_START) {
                                 Text("Hold delay", style = MaterialTheme.typography.titleSmall)

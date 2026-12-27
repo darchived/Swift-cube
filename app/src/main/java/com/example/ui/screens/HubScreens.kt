@@ -191,11 +191,7 @@ private fun ModuleHubTemplate(
             if (modules.any { !it.isImplemented }) {
                 HairlinePanel {
                     Text(
-                        text = if (modules.any { it.isImplemented }) {
-                            "Planned modules shown above are not implemented yet. No simulated data or mock actions are active."
-                        } else {
-                            stringResource(R.string.dest_not_implemented_notice)
-                        },
+                        text = stringResource(R.string.dest_not_implemented_notice),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(SwiftCubeSpacing.Base),

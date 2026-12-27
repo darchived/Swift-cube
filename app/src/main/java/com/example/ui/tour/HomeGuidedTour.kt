@@ -60,39 +60,33 @@ object HomeTourCatalog {
     val steps: List<HomeTourStep> = listOf(
         HomeTourStep(
             targetId = "workspace",
-            title = "Workspace Overview",
-            description = "Tracks your live best single, current Ao5, active event, method, and account status — always showing honest device values.",
+            title = "Dashboard",
+            description = "Tracks your live best single, current Ao5, active event, method, and recent solves — always using honest device values.",
             tip = "Sign in anytime from Settings to sync sessions across devices.",
         ),
         HomeTourStep(
             targetId = "timer",
-            title = "Precision Timer",
-            description = "Open the WCA-ready timer with monotonic clock timing, inspection, penalties, Camera Solve Tracking, and external BLE timers.",
+            title = "Timer",
+            description = "Competition-ready timing with WCA TNoodle scrambles, 2D default preview, optional inspection, 1-finger or 2-finger hold, penalties, and stats.",
             tip = "Hold directly on the timer digits to arm inspection or start.",
         ),
         HomeTourStep(
             targetId = "play",
-            title = "Play & Solve",
+            title = "Play",
             description = "Explore the interactive 2×2–7×7 3D Playground or solve scrambled 2×2 and 3×3 cubes step by step.",
-            tip = "Send any state directly between the Playground and Solver.",
+            tip = "Send any cube state directly between the Playground and Solver.",
         ),
         HomeTourStep(
             targetId = "learn",
-            title = "Learn & Train",
-            description = "Work through the 6-stage Method Book curriculum and practice Cross, F2L, and Last Layer in the Training Lab.",
-            tip = "Every lesson starts from a real scrambled cube state.",
-        ),
-        HomeTourStep(
-            targetId = "assistant",
-            title = "SWIFT AI Assistant",
-            description = "Ask coaching questions about solves, recognition, or algorithms using Online Gemini with automatic Offline Help fallback.",
-            tip = "Switch to Offline-only mode anytime in Settings → Privacy.",
+            title = "Learn",
+            description = "Work through Beginner LBL, CFOP, Roux, ZZ, Petrus, and Ortega in the Method Book with Ludo voice guidance and Training Lab drills.",
+            tip = "Every lesson starts from a valid scrambled cube state.",
         ),
         HomeTourStep(
             targetId = "theme",
-            title = "Theme & Personalization",
-            description = "Customize global themes, custom backgrounds, borders, spacing, typography, presets, and restore defaults anytime.",
-            tip = "All personalization settings persist locally on restart.",
+            title = "Settings",
+            description = "Configure themes, timer controls, Google Sign-In, Cloud Firestore sync, AI Assistant privacy, backups, and tour replay.",
+            tip = "You can replay this 5-section tour anytime from Settings.",
         ),
     )
 }
@@ -225,7 +219,7 @@ fun HomeGuidedTourOverlay(
                             modifier = Modifier.testTag("tour_prompt_title"),
                         )
                         Text(
-                            text = "Take a short spotlight walkthrough of your Home workspace, Timer, 3D tools, Method Book, AI Assistant, and Theme Editor. You can skip anytime or replay it later in Settings.",
+                            text = "Take a short 5-section walkthrough of Dashboard, Timer, Play, Learn, and Settings. You can skip anytime or replay it later in Settings.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

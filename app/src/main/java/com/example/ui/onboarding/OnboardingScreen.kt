@@ -30,16 +30,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.ModelTraining
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Shuffle
-import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material3.Button
@@ -75,179 +67,119 @@ import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.SwiftCubeSpacing
 
-private data class TourModuleItem(
+data class TourHighlightItem(
     val icon: ImageVector,
     val title: String,
-    val status: String,
-    val isActive: Boolean,
     val description: String,
 )
 
-private data class TourStepSpec(
+data class TourSectionSpec(
+    val id: String,
     val indexLabel: String,
+    val sectionName: String,
     val title: String,
     val body: String,
     val previewHeader: String,
     val previewMetric: String,
     val previewNote: String,
-    val modules: List<TourModuleItem>,
+    val items: List<TourHighlightItem>,
 )
 
-private val tourSteps: List<TourStepSpec> = listOf(
-    TourStepSpec(
-        indexLabel = "01 / CORE WORKSPACE",
-        title = "Home & Settings.",
-        body = "Your central starting point stays monochrome, structured, and free of placeholder data.",
-        previewHeader = "WORKSPACE",
-        previewMetric = "00",
-        previewNote = "Live overview updates only from real recorded solves",
-        modules = listOf(
-            TourModuleItem(
-                icon = Icons.Outlined.Home,
-                title = "Home",
-                status = "Active",
-                isActive = true,
-                description = "Quick access to every section, honest empty states, and recent activity once solves exist.",
-            ),
-            TourModuleItem(
-                icon = Icons.Outlined.Settings,
-                title = "Settings",
-                status = "Active",
-                isActive = true,
-                description = "Light, dark, and system monochrome themes, default event/method, account status, and tour replay.",
-            ),
-        ),
-    ),
-    TourStepSpec(
-        indexLabel = "02 / TIMING & SCRAMBLES",
-        title = "Timer & Scramble Generator.",
-        body = "Precision timing and authentic event-appropriate scrambles built without fabricated results.",
-        previewHeader = "TIMING",
-        previewMetric = "0.00",
-        previewNote = "Monotonic clock engine and WCA TNoodle scrambles",
-        modules = listOf(
-            TourModuleItem(
-                icon = Icons.Outlined.Timer,
-                title = "Timer",
-                status = "Phase 2",
-                isActive = true,
-                description = "Hold-to-start, inspection countdown, +2/DNF penalties, sessions, and hardware keyboard controls.",
-            ),
-            TourModuleItem(
-                icon = Icons.Outlined.Shuffle,
-                title = "Scramble Generator",
-                status = "Phase 2",
-                isActive = true,
-                description = "Real WCA TNoodle scramble generation across supported puzzle events, with copy and history navigation.",
+/**
+ * Unified 5-section product tour covering exactly:
+ * Dashboard, Timer, Play, Learn, Settings.
+ */
+object SwiftTourSections {
+    val all: List<TourSectionSpec> = listOf(
+        TourSectionSpec(
+            id = "dashboard",
+            indexLabel = "01 / DASHBOARD",
+            sectionName = "Dashboard",
+            title = "Dashboard",
+            body = "Your monochrome command center tracks real session metrics, quick launchers, and recent recorded solves.",
+            previewHeader = "WORKSPACE OVERVIEW",
+            previewMetric = "Ao5",
+            previewNote = "Best single, averages, active event, and recent solves",
+            items = listOf(
+                TourHighlightItem(
+                    icon = Icons.Outlined.Home,
+                    title = "Live Metrics & Quick Launch",
+                    description = "Jump straight into Timer, 3D Playground, Solver, Method Book, Training Lab, and SWIFT AI Assistant with zero fabricated numbers.",
+                ),
             ),
         ),
-    ),
-    TourStepSpec(
-        indexLabel = "03 / PLAY & SOLVE",
-        title = "3D Playground & Solver.",
-        body = "Upcoming interactive cube manipulation and mathematical solving tools.",
-        previewHeader = "UPCOMING · PHASES 3–4",
-        previewMetric = "3×3",
-        previewNote = "Planned — not implemented yet",
-        modules = listOf(
-            TourModuleItem(
-                icon = Icons.Outlined.ViewInAr,
-                title = "3D Playground",
-                status = "Upcoming · Phase 3",
-                isActive = false,
-                description = "Interactive 3D cube with manual turns, camera orbit, zoom, undo/redo, and algorithm playback.",
-            ),
-            TourModuleItem(
-                icon = Icons.Outlined.Extension,
-                title = "Solver",
-                status = "Upcoming · Phase 4",
-                isActive = false,
-                description = "Manual sticker or scramble input, solvability validation, genuine solving engine, and step playback.",
+        TourSectionSpec(
+            id = "timer",
+            indexLabel = "02 / TIMER",
+            sectionName = "Timer",
+            title = "Timer",
+            body = "Competition-ready monotonic timing with WCA TNoodle scrambles, 2D/3D preview, penalties, sessions, and statistics.",
+            previewHeader = "WCA TIMING",
+            previewMetric = "0.00",
+            previewNote = "1-finger or 2-finger hold-to-start, inspection, +2 / DNF",
+            items = listOf(
+                TourHighlightItem(
+                    icon = Icons.Outlined.Timer,
+                    title = "Precision Timing & Analytics",
+                    description = "Optional WCA inspection, 1-finger or 2-finger activation, 2D default scramble preview, Camera Solve mode, external BLE timers, and Ao5/Ao12/Ao100 charts.",
+                ),
             ),
         ),
-    ),
-    TourStepSpec(
-        indexLabel = "04 / LEARN & TRAIN",
-        title = "Method Book & Training.",
-        body = "Upcoming structured lessons and targeted drills for beginners through advanced solvers.",
-        previewHeader = "UPCOMING · PHASES 5–6",
-        previewMetric = "OLL",
-        previewNote = "Planned — not implemented yet",
-        modules = listOf(
-            TourModuleItem(
-                icon = Icons.AutoMirrored.Outlined.MenuBook,
-                title = "Method Book",
-                status = "Upcoming · Phase 5",
-                isActive = false,
-                description = "Guided tracks for Beginner, CFOP, Roux, ZZ, and Petrus with verified algorithms and progress tracking.",
-            ),
-            TourModuleItem(
-                icon = Icons.Outlined.ModelTraining,
-                title = "Training",
-                status = "Upcoming · Phase 6",
-                isActive = false,
-                description = "OLL, PLL, F2L, and Cross drills with recognition practice and weak-case tracking.",
+        TourSectionSpec(
+            id = "play",
+            indexLabel = "03 / PLAY",
+            sectionName = "Play",
+            title = "Play",
+            body = "Hands-on 3D cube manipulation and mathematical solving tools ready for every WCA cube size.",
+            previewHeader = "3D PLAYGROUND & SOLVER",
+            previewMetric = "2×2–7×7",
+            previewNote = "Interactive orbit/turns, optimal 2×2 BFS & 3×3 Kociemba",
+            items = listOf(
+                TourHighlightItem(
+                    icon = Icons.Outlined.ViewInAr,
+                    title = "3D Playground & Cube Solver",
+                    description = "Turn 2×2–7×7 cubes with undo/redo, algorithm playback, and presets — or scan/edit states and solve 2×2 and 3×3 cubes step by step.",
+                ),
             ),
         ),
-    ),
-    TourStepSpec(
-        indexLabel = "05 / PROGRESS",
-        title = "Statistics.",
-        body = "Competition-style calculations derived directly from stored solves—never simulated averages.",
-        previewHeader = "METRICS",
-        previewMetric = "Ao5",
-        previewNote = "Singles, Mo3, Ao5, Ao12, PBs, and penalty breakdown",
-        modules = listOf(
-            TourModuleItem(
-                icon = Icons.Outlined.BarChart,
-                title = "Statistics",
-                status = "Phase 2",
-                isActive = true,
-                description = "Tracks personal bests, session averages, progress charts, and time distributions from real solve records.",
+        TourSectionSpec(
+            id = "learn",
+            indexLabel = "04 / LEARN",
+            sectionName = "Learn",
+            title = "Learn",
+            body = "Structured interactive lessons across Beginner LBL, CFOP, Roux, ZZ, Petrus, and Ortega paired with focused drills.",
+            previewHeader = "METHOD BOOK & LAB",
+            previewMetric = "6 TRACKS",
+            previewNote = "Real scrambled starts, Ludo voice coach, and targeted drills",
+            items = listOf(
+                TourHighlightItem(
+                    icon = Icons.AutoMirrored.Outlined.MenuBook,
+                    title = "Method Book & Training Lab",
+                    description = "Learn on a large interactive 3D cube with accurate piece highlighting, sequential Ludo voice guidance, Cross/F2L/OLL/PLL trainers, and mastery tracking.",
+                ),
             ),
         ),
-    ),
-    TourStepSpec(
-        indexLabel = "06 / COMMUNITY & ACCOUNTS",
-        title = "Profiles, Social & Battles.",
-        body = "Upcoming cloud identity and competitive features once Firebase accounts are connected.",
-        previewHeader = "UPCOMING · PHASES 7–9",
-        previewMetric = "1v1",
-        previewNote = "Planned — Firebase backend not connected yet",
-        modules = listOf(
-            TourModuleItem(
-                icon = Icons.Outlined.Person,
-                title = "Profiles",
-                status = "Upcoming · Phase 7–8",
-                isActive = false,
-                description = "Cuber identity, records summary, learning progress, and privacy controls.",
-            ),
-            TourModuleItem(
-                icon = Icons.Outlined.Group,
-                title = "Friends and Social",
-                status = "Upcoming · Phase 9",
-                isActive = false,
-                description = "Friend requests, direct messaging, challenges, blocking, and reporting.",
-            ),
-            TourModuleItem(
-                icon = Icons.Outlined.SportsEsports,
-                title = "Multiplayer Battles",
-                status = "Upcoming · Phase 9",
-                isActive = false,
-                description = "Single, Bo3, Bo5, and Bo12 head-to-head rooms using shared scrambles.",
-            ),
-            TourModuleItem(
-                icon = Icons.Outlined.Forum,
-                title = "Community",
-                status = "Upcoming · Phase 9",
-                isActive = false,
-                description = "Moderated posts, discussions, algorithm sharing, clubs, and leaderboards.",
+        TourSectionSpec(
+            id = "settings",
+            indexLabel = "05 / SETTINGS",
+            sectionName = "Settings",
+            title = "Settings",
+            body = "Personalize your theme, defaults, timer controls, Firebase account sync, privacy, and backup preferences.",
+            previewHeader = "ACCOUNT & PREFERENCES",
+            previewMetric = "SYNC",
+            previewNote = "Google Sign-In, Cloud Firestore, Global Theme Editor, backups",
+            items = listOf(
+                TourHighlightItem(
+                    icon = Icons.Outlined.Settings,
+                    title = "Workspace Controls & Cloud Account",
+                    description = "Manage light/dark monochrome themes, Google Sign-In, Cloud Firestore sync, AI Assistant privacy mode, JSON export/import, and tour replay.",
+                ),
             ),
         ),
-    ),
-)
+    )
+}
 
-private const val TOTAL_STEPS = 8 // 6 guided module tour steps + 1 defaults step + 1 theme step
+private const val TOTAL_TOUR_STEPS = 5
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -278,6 +210,9 @@ fun OnboardingScreen(
             onBackFromFirstStep?.invoke()
         }
     }
+
+    val sections = SwiftTourSections.all
+    val safeStep = step.coerceIn(0, sections.lastIndex)
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -310,9 +245,10 @@ fun OnboardingScreen(
                             size = 24.dp,
                         )
                         Text(
-                            text = "${(step + 1).toString().padStart(2, '0')} / ${TOTAL_STEPS.toString().padStart(2, '0')}",
+                            text = "${(safeStep + 1).toString().padStart(2, '0')} / ${TOTAL_TOUR_STEPS.toString().padStart(2, '0')}",
                             style = MonoCodeStyle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("onboarding_step_counter"),
                         )
                     }
                     TextButton(
@@ -328,18 +264,18 @@ fun OnboardingScreen(
                     }
                 }
 
-                // Minimal progress indicator bars
+                // Minimal progress indicator bars (exactly 5 sections)
                 Spacer(modifier = Modifier.height(SwiftCubeSpacing.Sm))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xs),
                 ) {
-                    repeat(TOTAL_STEPS) { index ->
+                    repeat(TOTAL_TOUR_STEPS) { index ->
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(2.dp),
-                            color = if (index <= step) {
+                            color = if (index <= safeStep) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.outlineVariant
@@ -358,27 +294,29 @@ fun OnboardingScreen(
                         .verticalScroll(scrollState),
                 ) {
                     AnimatedContent(
-                        targetState = step,
+                        targetState = safeStep,
                         transitionSpec = {
                             fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(120))
                         },
                         label = "onboarding_step",
-                    ) { currentStep ->
-                        when {
-                            currentStep < tourSteps.size -> OnboardingTourStep(tourSteps[currentStep])
-                            currentStep == tourSteps.size -> OnboardingPreferencesStep(
-                                selectedEvent = selectedEvent,
-                                selectedMethod = selectedMethod,
-                                onSelectEvent = { selectedEvent = it },
-                                onSelectMethod = { selectedMethod = it },
-                            )
-                            else -> OnboardingAppearanceStep(
-                                selectedTheme = selectedTheme,
-                                onSelectTheme = { mode ->
-                                    selectedTheme = mode
-                                    onPreviewThemeMode(mode)
-                                },
-                            )
+                    ) { currentIndex ->
+                        val spec = sections[currentIndex]
+                        Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Base)) {
+                            OnboardingTourSectionCard(spec = spec)
+
+                            if (spec.id == "settings") {
+                                InlineDefaultsPanel(
+                                    selectedEvent = selectedEvent,
+                                    selectedMethod = selectedMethod,
+                                    selectedTheme = selectedTheme,
+                                    onSelectEvent = { selectedEvent = it },
+                                    onSelectMethod = { selectedMethod = it },
+                                    onSelectTheme = { mode ->
+                                        selectedTheme = mode
+                                        onPreviewThemeMode(mode)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -388,16 +326,16 @@ fun OnboardingScreen(
                 Spacer(modifier = Modifier.height(SwiftCubeSpacing.Base))
 
                 // Navigation controls (Previous / Next / Finish)
-                val isLastStep = step == TOTAL_STEPS - 1
+                val isLastStep = safeStep == TOTAL_TOUR_STEPS - 1
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (step > 0 || onBackFromFirstStep != null) {
+                    if (safeStep > 0 || onBackFromFirstStep != null) {
                         OutlinedButton(
                             onClick = {
-                                if (step > 0) step -= 1 else onBackFromFirstStep?.invoke()
+                                if (safeStep > 0) step -= 1 else onBackFromFirstStep?.invoke()
                             },
                             shape = MaterialTheme.shapes.small,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -442,7 +380,7 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun OnboardingTourStep(spec: TourStepSpec) {
+private fun OnboardingTourSectionCard(spec: TourSectionSpec) {
     Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Base)) {
         Text(
             text = spec.indexLabel,
@@ -453,6 +391,7 @@ private fun OnboardingTourStep(spec: TourStepSpec) {
             text = spec.title,
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.testTag("onboarding_section_title_${spec.id}"),
         )
         Text(
             text = spec.body,
@@ -502,9 +441,8 @@ private fun OnboardingTourStep(spec: TourStepSpec) {
             }
         }
 
-        // Honest module list with status tags
         HairlinePanel {
-            spec.modules.forEachIndexed { idx, item ->
+            spec.items.forEachIndexed { idx, item ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -548,7 +486,7 @@ private fun OnboardingTourStep(spec: TourStepSpec) {
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f),
                             )
-                            StatusTag(label = item.status, active = item.isActive)
+                            StatusTag(label = "Active", active = true)
                         }
                         Text(
                             text = item.description,
@@ -557,7 +495,7 @@ private fun OnboardingTourStep(spec: TourStepSpec) {
                         )
                     }
                 }
-                if (idx < spec.modules.lastIndex) {
+                if (idx < spec.items.lastIndex) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
@@ -567,128 +505,81 @@ private fun OnboardingTourStep(spec: TourStepSpec) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OnboardingPreferencesStep(
+private fun InlineDefaultsPanel(
     selectedEvent: String,
     selectedMethod: String,
+    selectedTheme: ThemeMode,
     onSelectEvent: (String) -> Unit,
     onSelectMethod: (String) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Base)) {
-        Text(
-            text = "07 / DEFAULTS",
-            style = MonoCodeStyle,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = stringResource(R.string.onboarding_step_2_title),
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Text(
-            text = stringResource(R.string.onboarding_step_2_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Spacer(modifier = Modifier.height(SwiftCubeSpacing.Sm))
-        Text(
-            text = stringResource(R.string.onboarding_preferred_event).uppercase(),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
-            verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
-        ) {
-            CubingDefaults.supportedEvents.forEach { event ->
-                SelectionChip(
-                    label = event,
-                    selected = selectedEvent == event,
-                    onClick = { onSelectEvent(event) },
-                    testTag = "onboarding_event_${event.replace(" ", "_")}",
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(SwiftCubeSpacing.Sm))
-        Text(
-            text = stringResource(R.string.onboarding_preferred_method).uppercase(),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
-            verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
-        ) {
-            CubingDefaults.supportedMethods.forEach { method ->
-                SelectionChip(
-                    label = method,
-                    selected = selectedMethod == method,
-                    onClick = { onSelectMethod(method) },
-                    testTag = "onboarding_method_$method",
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun OnboardingAppearanceStep(
-    selectedTheme: ThemeMode,
     onSelectTheme: (ThemeMode) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Base)) {
-        Text(
-            text = "08 / APPEARANCE",
-            style = MonoCodeStyle,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = stringResource(R.string.onboarding_step_3_title),
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Text(
-            text = stringResource(R.string.onboarding_step_3_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(modifier = Modifier.height(SwiftCubeSpacing.Sm))
-        Text(
-            text = stringResource(R.string.onboarding_theme_mode).uppercase(),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+    HairlinePanel {
+        Column(
+            modifier = Modifier.padding(SwiftCubeSpacing.Base),
+            verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
         ) {
-            ThemeMode.entries.forEach { mode ->
-                SelectionChip(
-                    label = mode.label,
-                    selected = selectedTheme == mode,
-                    onClick = { onSelectTheme(mode) },
-                    modifier = Modifier.weight(1f),
-                    testTag = "onboarding_theme_${mode.storageKey}",
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(SwiftCubeSpacing.Sm))
-        HairlinePanel {
-            Column(
-                modifier = Modifier.padding(SwiftCubeSpacing.Base),
-                verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xs),
+            Text(
+                text = "QUICK PREFERENCES",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Text(
+                text = stringResource(R.string.onboarding_theme_mode),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
             ) {
-                Text(
-                    text = "Next step: Account entry",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "Finishing this tour takes you to the Sign In, Create Account, or Continue as Guest screen.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                ThemeMode.entries.forEach { mode ->
+                    SelectionChip(
+                        label = mode.label,
+                        selected = selectedTheme == mode,
+                        onClick = { onSelectTheme(mode) },
+                        modifier = Modifier.weight(1f),
+                        testTag = "onboarding_theme_${mode.storageKey}",
+                    )
+                }
+            }
+
+            Text(
+                text = stringResource(R.string.onboarding_preferred_event),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+            ) {
+                CubingDefaults.supportedEvents.forEach { event ->
+                    SelectionChip(
+                        label = event,
+                        selected = selectedEvent == event,
+                        onClick = { onSelectEvent(event) },
+                        testTag = "onboarding_event_${event.replace(" ", "_")}",
+                    )
+                }
+            }
+
+            Text(
+                text = stringResource(R.string.onboarding_preferred_method),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+            ) {
+                CubingDefaults.supportedMethods.forEach { method ->
+                    SelectionChip(
+                        label = method,
+                        selected = selectedMethod == method,
+                        onClick = { onSelectMethod(method) },
+                        testTag = "onboarding_method_$method",
+                    )
+                }
             }
         }
     }

@@ -383,7 +383,7 @@ class SwiftCubePhase5Test {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("lesson_to_demo").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("lesson_proceed_stage_b").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("lesson_stage_1").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("guided_move_R2").assertIsDisplayed()
 

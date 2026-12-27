@@ -15,6 +15,17 @@ enum class TimerBackgroundType(val storageKey: String, val label: String) {
     }
 }
 
+enum class TouchActivationMode(val storageKey: String, val label: String) {
+    ONE_FINGER("one_finger", "1 Finger"),
+    TWO_FINGER("two_finger", "2 Fingers"),
+    ;
+
+    companion object {
+        fun fromStorageKey(key: String?): TouchActivationMode =
+            entries.firstOrNull { it.storageKey == key } ?: ONE_FINGER
+    }
+}
+
 enum class TimerFontId(val storageKey: String, val label: String) {
     JETBRAINS_MONO("jetbrains_mono", "JetBrains Mono"),
     ROBOTO_MONO("roboto_mono", "Roboto Mono"),
@@ -206,7 +217,7 @@ data class TimerStyleConfig(
     val showDistributionPanel: Boolean = false,
     val sessionGoalTargetCount: Int = 12,
     val sessionGoalTargetMs: Long = 20_000L,
-    val scramblePreviewMode: String = "3d", // "2d" | "3d"
+    val scramblePreviewMode: String = "2d", // "2d" | "3d"
     val compactMode: Boolean = false,
     val landscapeSideBySide: Boolean = true,
 ) {
@@ -418,7 +429,7 @@ data class TimerStyleConfig(
             showDistributionPanel = obj.optBoolean("showDistributionPanel", false),
             sessionGoalTargetCount = obj.optInt("sessionGoalTargetCount", 12).coerceIn(1, 500),
             sessionGoalTargetMs = obj.optLong("sessionGoalTargetMs", 20_000L).coerceIn(1_000L, 600_000L),
-            scramblePreviewMode = if (obj.optString("scramblePreviewMode") == "2d") "2d" else "3d",
+            scramblePreviewMode = if (obj.optString("scramblePreviewMode") == "3d") "3d" else "2d",
             compactMode = obj.optBoolean("compactMode", false),
             landscapeSideBySide = obj.optBoolean("landscapeSideBySide", true),
         )
@@ -431,6 +442,7 @@ data class TimerBehaviorSettings(
     val inspectionAudioAlerts: Boolean = true,
     val inspectionVisualAlerts: Boolean = true,
     val startMode: StartMode = StartMode.HOLD_TO_START,
+    val touchActivationMode: TouchActivationMode = TouchActivationMode.ONE_FINGER,
     val holdDelayMs: Long = 300L, // 0, 150, 300, 500
     val precision: TimePrecision = TimePrecision.CENTISECONDS,
     val keyboardShortcutsEnabled: Boolean = true,
@@ -449,6 +461,7 @@ data class TimerBehaviorSettings(
         put("inspectionAudioAlerts", inspectionAudioAlerts)
         put("inspectionVisualAlerts", inspectionVisualAlerts)
         put("startMode", startMode.storageKey)
+        put("touchActivationMode", touchActivationMode.storageKey)
         put("holdDelayMs", holdDelayMs)
         put("precision", precision.storageKey)
         put("keyboardShortcutsEnabled", keyboardShortcutsEnabled)
@@ -473,6 +486,7 @@ data class TimerBehaviorSettings(
                     inspectionAudioAlerts = obj.optBoolean("inspectionAudioAlerts", true),
                     inspectionVisualAlerts = obj.optBoolean("inspectionVisualAlerts", true),
                     startMode = StartMode.fromStorageKey(obj.optString("startMode")),
+                    touchActivationMode = TouchActivationMode.fromStorageKey(obj.optString("touchActivationMode")),
                     holdDelayMs = obj.optLong("holdDelayMs", 300L).coerceIn(0L, 1_000L),
                     precision = TimePrecision.fromStorageKey(obj.optString("precision")),
                     keyboardShortcutsEnabled = obj.optBoolean("keyboardShortcutsEnabled", true),

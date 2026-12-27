@@ -350,7 +350,7 @@ fun TimerMenuSheet(
                     MenuNavRow(
                         icon = Icons.Outlined.AutoAwesome,
                         title = "SWIFT AI Assistant",
-                        trailing = "Offline help",
+                        trailing = "Online + Offline",
                         onClick = {
                             onDismiss()
                             onOpenAssistant()

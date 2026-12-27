@@ -1,11 +1,35 @@
 # SWIFT CUBE — Project Status
 
-**Current version:** `SWIFT CUBE v1.0.0` (Phase 8: Production Release Candidate & App Completion — versions `0.9` and `0.10` intentionally skipped)  
-**Gradle values:** `versionCode = 13` · `versionName = "1.0.0"` (`displayVersion = "v1.0.0"`)  
+**Current version:** `SWIFT CUBE v1.0.1 beta` (Phase 9: Full Audit, Repair & Beta Release — versions `0.9` and `0.10` intentionally skipped)  
+**Gradle values:** `versionCode = 14` · `versionName = "1.0.1-beta"` (`displayVersion = "v1.0.1 beta"`)  
 **Publisher:** ST3RLIGHT · **Team:** STARDEVS  
 **Package ID (`applicationId`):** `com.stardevs.swiftcube` (Kotlin `namespace` remains `com.example`)  
 **Platform:** Native Android (Kotlin + Jetpack Compose + Material 3)  
-**Current phase:** Phase 8 — **Release Gate Pending** (code, tests, and debug packaging prepared; ST3RLIGHT production keystore, encrypted backup, and physical Android install/upgrade verification remain `BLOCKED` in this cloud container). Phase 9 NOT started.
+**Current phase:** Phase 9 — **Debug Build & Automated Tests Passed** (`16 suites, 111 tests, 0 fail, 0 err, 0 skip`; production signing keystore and physical-device/ADB verification remain `BLOCKED` in this cloud container).
+
+## Phase 9 — `v1.0.1 beta` (`versionCode = 14`)
+
+- **Cube Color & Piece Highlighting Fixes**:
+  - Updated `CubeColor.YELLOW` from amber-orange (`0xFFF9A825`) to true bright yellow (`0xFFFFE600`) and updated built-in colored presets (`0xFFFFEA00`, `0xFFE8D000`) and swatch list in `PlaygroundModels.kt`.
+  - Updated `CubeFocusMask` (`ORTEGA_FIRST_FACE`) to dynamically target the dominant bottom-face color instead of hardcoding `CubeColor.WHITE`.
+- **Unified 5-Section Tour (Replaced Old 8-Step & 6-Step Tours)**:
+  - Replaced `OnboardingScreen.kt` and aligned `HomeGuidedTour.kt` to cover **exact 5 sections**: `Dashboard`, `Timer`, `Play`, `Learn`, `Settings`.
+  - Removed all stale `"Upcoming · Phase"`, `"Planned — not implemented"`, and `"Firebase backend not connected yet"` strings from tour, `HubScreens.kt`, `TimerMenuSheet.kt`, and `OfflineSpeedcubingAssistantProvider.kt`.
+- **Timer Defaults & Optional Two-Finger Touch Activation**:
+  - Defaulted scramble preview mode to **`2D`** across `TimerSettings.kt` (`scramblePreviewMode = "2d"` + `fromJson` fallback) and `ScrambleVisualizer.kt` (`fromKey` fallback `TWO_D`).
+  - Added pure testable `TwoFingerTouchTracker.kt`, `TouchActivationMode` (`ONE_FINGER` default, `TWO_FINGER` optional) in `TimerSettings.kt` with JSON round-trip persistence, wired into `TimerDisplayCanvas.kt` / `TimerScreen.kt`, and exposed in `TimerSettingsScreen.kt` without duplicating existing toggles.
+- **Method Book UI Cleanup, Larger Centered 3D Cube & Ludo Sequential Voice Coach**:
+  - Enlarged centered 3D cube viewport in `MethodBookLessonScreen.kt` (`0.45f`, `250.dp..380.dp` in portrait; wider left column on landscape/tablets).
+  - Removed numbered `STAGE X OF 6` headers and removed the `"Continue to Guided Practice (Stage 4)"` button; cleaned stage tab strip labels.
+  - Hardened `LessonTeachingGuide.effectiveProgressiveHints` to avoid raw `"Reference sequence:"` spoiler dumps in Hint 3.
+  - Added `com.example.ludo.LudoGuidanceManager` (`TextToSpeech` + `UtteranceProgressListener` single-message FIFO sequential queue with dedup, mute, replay, skip, dismiss, and dispose teardown) and compact monochrome `LudoGuidanceBar.kt` wired below the cube viewport.
+- **Version Note**: Prompt header specifies `v1.0.1 beta` while body mentions `v1.0.0`; bumped monotonically to `versionCode = 14`, `versionName = "1.0.1-beta"`, `displayVersion = "v1.0.1 beta"` (`app/build.gradle.kts`, `AppVersion.kt`, `.github/workflows/android.yml`, `metadata.json`).
+- **Verification**:
+  - `JUNIT SUMMARY: 16 suites, 111 tests, 0 fail, 0 err, 0 skip` (includes `Phase9FullAuditTest.kt` auditing all lessons, demos, challenges, quizzes, 10 fresh TNoodle 3×3 scrambles, yellow color, Ortega dynamic mask, 2D default, all 6 `TwoFingerTouchTracker` cases, 5-section tour, Ludo TTS queue, and Method Book UI).
+  - Prohibited patterns & stale tour/Method Book strings: `0 matches` in `app/src/main/`.
+  - Debug APK: `app/build/outputs/apk/debug/app-debug.apk` (`34,860,640 bytes`, SHA-256 `4a48986c825ce998546b01ad26c6d09ea41b6cec00ba7833954cb35fb93b9a95`, debug-signed only).
+  - Debug AAB: `app/build/outputs/bundle/debug/app-debug.aab` (`30,310,453 bytes`, SHA-256 `ac974b675f0d0c261ee011d573c0d99d4b42e05f85bc4e055fa9382c23fa3ad1`, debug-signed only).
+  - **BLOCKED**: Production upload keystore signing, Play Store publication, and physical-device/ADB/TTS speaker verification cannot run in this cloud container.
 
 ## Phase 8 — `v1.0.0` Release Candidate (`versionCode = 13`)
 

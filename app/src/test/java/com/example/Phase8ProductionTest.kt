@@ -84,11 +84,11 @@ class Phase8ProductionTest {
         assertEquals("com.stardevs.swiftcube", AppVersion.applicationId)
         assertEquals("ST3RLIGHT", AppVersion.PUBLISHER)
         assertEquals("STARDEVS", AppVersion.TEAM)
-        assertTrue(AppVersion.versionCode >= 13)
-        assertTrue(AppVersion.versionName.startsWith("1.0.0"))
+        assertTrue(AppVersion.versionCode >= 14)
+        assertTrue(AppVersion.versionName.startsWith("1.0.1"))
         assertFalse(AppVersion.versionName.contains("0.9"))
         assertFalse(AppVersion.versionName.contains("0.10"))
-        assertTrue(AppVersion.displayVersion.startsWith("v1.0.0"))
+        assertTrue(AppVersion.displayVersion.startsWith("v1.0.1"))
     }
 
     @Test
@@ -119,7 +119,7 @@ class Phase8ProductionTest {
         composeRule.waitForIdle()
 
         val totalSteps = HomeTourCatalog.steps.size
-        assertEquals(6, totalSteps)
+        assertEquals(5, totalSteps)
 
         // Step 1 -> Step 2 -> Previous -> Step 1
         composeRule.onNodeWithText("STEP 1 OF $totalSteps").assertIsDisplayed()

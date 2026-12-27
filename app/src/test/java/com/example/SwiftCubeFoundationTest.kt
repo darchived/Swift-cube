@@ -121,19 +121,19 @@ class SwiftCubeFoundationTest {
         assertEquals("com.stardevs.swiftcube", AppVersion.applicationId)
 
         val expectedVersionCode = System.getenv("CI_VERSION_CODE")?.toIntOrNull()
-            ?.takeIf { it in 13..2_100_000_000 } ?: 13
+            ?.takeIf { it in 14..2_100_000_000 } ?: 14
         val expectedVersionName = System.getenv("CI_VERSION_NAME")?.takeIf { it.isNotBlank() }
-            ?: "1.0.0"
+            ?: "1.0.1-beta"
         val expectedDisplayVersion = System.getenv("CI_DISPLAY_VERSION")?.takeIf { it.isNotBlank() }
-            ?.replace("\"", "") ?: "v1.0.0"
+            ?.replace("\"", "") ?: "v1.0.1 beta"
 
         assertEquals(expectedVersionCode, AppVersion.versionCode)
         assertEquals(expectedVersionName, AppVersion.versionName)
         assertEquals(expectedDisplayVersion, AppVersion.displayVersion)
-        assertTrue(AppVersion.versionCode >= 13)
-        assertTrue(AppVersion.versionName.startsWith("1.0.0"))
+        assertTrue(AppVersion.versionCode >= 14)
+        assertTrue(AppVersion.versionName.startsWith("1.0.1"))
         assertFalse(AppVersion.versionName.contains("0.9") || AppVersion.versionName.contains("0.10"))
-        assertTrue(AppVersion.displayVersion.startsWith("v1.0.0"))
+        assertTrue(AppVersion.displayVersion.startsWith("v1.0.1"))
     }
 
     @Test
@@ -250,23 +250,25 @@ class SwiftCubeFoundationTest {
             }
         }
 
-        // Step 1: Home & Settings
-        composeTestRule.onNodeWithText("Home & Settings.").assertIsDisplayed()
-        repeat(6) {
-            composeTestRule.onNodeWithTag("onboarding_continue_button").performClick()
-            composeTestRule.waitForIdle()
-        }
-
-        // Step 7: Defaults
-        composeTestRule.onNodeWithText("Choose your starting focus.").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("onboarding_event_2×2×2").performScrollTo().performClick()
-        composeTestRule.onNodeWithTag("onboarding_method_CFOP").performScrollTo().performClick()
+        // Exactly 5 unified sections: Dashboard, Timer, Play, Learn, Settings
+        composeTestRule.onNodeWithTag("onboarding_section_title_dashboard").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("onboarding_continue_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("onboarding_section_title_timer").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("onboarding_continue_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("onboarding_section_title_play").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("onboarding_continue_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("onboarding_section_title_learn").assertIsDisplayed()
         composeTestRule.onNodeWithTag("onboarding_continue_button").performClick()
         composeTestRule.waitForIdle()
 
-        // Step 8: Appearance
-        composeTestRule.onNodeWithText("Default monochrome theme.").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("onboarding_theme_dark").performClick()
+        // Step 5: Settings + Quick Preferences
+        composeTestRule.onNodeWithTag("onboarding_section_title_settings").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("onboarding_theme_dark").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("onboarding_event_2×2×2").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("onboarding_method_CFOP").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("onboarding_finish_button").performClick()
         composeTestRule.waitForIdle()
 

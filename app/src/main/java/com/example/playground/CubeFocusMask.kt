@@ -238,8 +238,15 @@ object CubeFocusMask {
             }
 
             CubeFocusKind.ORTEGA_FIRST_FACE -> {
-                // Keep all white/bottom-color stickers visible on 2x2.
-                val target = CubeColor.WHITE
+                // Keep all stickers matching the dominant bottom-face color visible on 2x2 (color-neutral Ortega).
+                val dCounts = mutableMapOf<CubeColor, Int>()
+                for (r in 0 until n) {
+                    for (c in 0 until n) {
+                        val col = cubeState.getSticker(CubeFace.D, r, c)
+                        dCounts[col] = (dCounts[col] ?: 0) + 1
+                    }
+                }
+                val target = dCounts.maxByOrNull { it.value }?.key ?: CubeColor.WHITE
                 for (face in CubeFace.entries) {
                     for (r in 0 until n) {
                         for (c in 0 until n) {

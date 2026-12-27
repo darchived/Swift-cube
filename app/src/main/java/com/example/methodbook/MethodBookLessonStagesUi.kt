@@ -75,7 +75,7 @@ internal fun StageAWatchContent(
                         verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
                     ) {
                         Text(
-                            text = "STAGE 1 OF 6 · UNDERSTAND",
+                            text = "UNDERSTAND",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -147,7 +147,7 @@ internal fun StageAWatchContent(
                             .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
                             .testTag("lesson_to_observe"),
                     ) {
-                        Text("Next: Observe Cube")
+                        Text("Observe Cube")
                     }
                 }
             }
@@ -165,7 +165,7 @@ internal fun StageAWatchContent(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "STAGE 2 OF 6 · OBSERVE STARTING CUBE",
+                                text = "OBSERVE STARTING CUBE",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -259,7 +259,7 @@ internal fun StageAWatchContent(
                             .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
                             .testTag("lesson_to_demo"),
                     ) {
-                        Text("Next: Step-by-Step Demo")
+                        Text("Step-by-Step Demo")
                     }
                 }
             }
@@ -273,7 +273,7 @@ internal fun StageAWatchContent(
                 verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
             ) {
                 Text(
-                    text = "STAGE 3 OF 6 · DEMONSTRATE STEP BY STEP",
+                    text = "STEP-BY-STEP DEMO",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -478,7 +478,7 @@ internal fun StageAWatchContent(
                     UnderstandRow("Verify", step.observePrompt)
                     UnderstandRow(
                         "Next step",
-                        if (nextMove != null) "Proceed to step ${currentIdx + 2}: $nextMove" else "Demo complete — continue to Guided Practice (Stage 4).",
+                        if (nextMove != null) "Next move ${currentIdx + 2}: $nextMove" else "Demo complete. Switch to Guided above when you are ready to try.",
                     )
                 }
             }
@@ -519,16 +519,6 @@ internal fun StageAWatchContent(
                     }
                 }
             }
-        }
-
-        Button(
-            onClick = { viewModel.selectLessonStage(LessonStage.STAGE_B_GUIDED) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
-                .testTag("lesson_proceed_stage_b"),
-        ) {
-            Text("Continue to Guided Practice (Stage 4)")
         }
     }
         }
@@ -678,7 +668,7 @@ internal fun StageBGuidedContent(
                     .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
                     .testTag("lesson_proceed_stage_c"),
             ) {
-                Text("Proceed to Independent Challenge (Stage 5)")
+                Text("Open Challenge")
             }
         }
     }
@@ -916,7 +906,7 @@ internal fun StageCChallengeContent(
                             .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
                             .testTag("lesson_proceed_stage_d"),
                     ) {
-                        Text("Proceed to Understanding Check (Stage 6)")
+                        Text("Open Check")
                     }
                 }
             }

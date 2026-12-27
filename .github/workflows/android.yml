@@ -78,15 +78,15 @@ jobs:
       - name: Compute monotonic version metadata
         id: versioning
         run: |
-          BASE_VERSION_CODE=13
+          BASE_VERSION_CODE=14
           RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
           CI_VERSION_CODE=$((BASE_VERSION_CODE + RUN_NUM))
-          if [ "$CI_VERSION_CODE" -lt 13 ] || [ "$CI_VERSION_CODE" -ge 2100000000 ]; then
-            echo "Computed versionCode out of allowed monotonic range (>= 13): ($CI_VERSION_CODE)" >&2
+          if [ "$CI_VERSION_CODE" -lt 14 ] || [ "$CI_VERSION_CODE" -ge 2100000000 ]; then
+            echo "Computed versionCode out of allowed monotonic range (>= 14): ($CI_VERSION_CODE)" >&2
             exit 1
           fi
-          CI_VERSION_NAME="1.0.0"
-          CI_DISPLAY_VERSION="v1.0.0"
+          CI_VERSION_NAME="1.0.1-beta"
+          CI_DISPLAY_VERSION="v1.0.1 beta"
           BUILD_DATE_UTC="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
 
           echo "CI_VERSION_CODE=${CI_VERSION_CODE}" >> "$GITHUB_ENV"
@@ -250,14 +250,14 @@ jobs:
             SOURCE_AAB="app/build/outputs/bundle/release/app-release.aab"
             METADATA_JSON="app/build/outputs/apk/release/output-metadata.json"
             EXPECTED_VARIANT="release"
-            DEST_NAME="SWIFT-CUBE-v1.0.0-build-${RUN_NUM}-signed.apk"
-            DEST_AAB="SWIFT-CUBE-v1.0.0-build-${RUN_NUM}-signed.aab"
+            DEST_NAME="SWIFT-CUBE-v1.0.1-beta-build-${RUN_NUM}-signed.apk"
+            DEST_AAB="SWIFT-CUBE-v1.0.1-beta-build-${RUN_NUM}-signed.aab"
           else
             SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
             SOURCE_AAB=""
             METADATA_JSON="app/build/outputs/apk/debug/output-metadata.json"
             EXPECTED_VARIANT="debug"
-            DEST_NAME="SWIFT-CUBE-v1.0.0-build-${RUN_NUM}-debug-not-production.apk"
+            DEST_NAME="SWIFT-CUBE-v1.0.1-beta-build-${RUN_NUM}-debug-not-production.apk"
             DEST_AAB=""
           fi
           test -s "$SOURCE_APK"
@@ -273,7 +273,7 @@ jobs:
           actual_name = el["versionName"]
           print(f"Verified APK metadata: applicationId={data.get('applicationId')}, variant={data.get('variantName')}, versionCode={actual_code}, versionName={actual_name}")
           assert data.get("applicationId") == "com.stardevs.swiftcube", f"Unexpected applicationId: {data.get('applicationId')}"
-          assert actual_code == expected_code and actual_code >= 13, f"versionCode check failed: {actual_code} != {expected_code}"
+          assert actual_code == expected_code and actual_code >= 14, f"versionCode check failed: {actual_code} != {expected_code}"
           assert actual_name == expected_name, f"versionName mismatch: {actual_name} != {expected_name}"
           PY
           cp "$SOURCE_APK" "release-artifacts/${DEST_NAME}"
@@ -323,14 +323,14 @@ jobs:
         run: |
           set -euo pipefail
           RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
-          TAG="swift-cube-v1.0.0-build-${RUN_NUM}"
+          TAG="swift-cube-v1.0.1-beta-build-${RUN_NUM}"
           APK_PATH="release-artifacts/${APK_FILENAME}"
           test -s "$APK_PATH"
           if [ "$SIGNING_STATUS" = "release_signed" ]; then
-            TITLE="SWIFT CUBE v1.0.0 — Build ${RUN_NUM} (Signed RC)"
+            TITLE="SWIFT CUBE v1.0.1 beta — Build ${RUN_NUM} (Signed RC)"
             SIGNING_LINE='Release upload keystore signed (`keyAlias = upload`, verified with `apksigner` & `jarsigner`). Install/update device gate must still be verified before promoting off prerelease.'
           else
-            TITLE="SWIFT CUBE v1.0.0 — Build ${RUN_NUM} (Debug Only — Not Production)"
+            TITLE="SWIFT CUBE v1.0.1 beta — Build ${RUN_NUM} (Debug Only — Not Production)"
             SIGNING_LINE='Debug-signed testing APK ONLY (not production-ready). Configure `RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`, and `EXPECTED_CERT_SHA256` to produce signed release APK & AAB.'
           fi
 

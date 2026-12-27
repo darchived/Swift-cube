@@ -61,6 +61,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.timer.cube.ScramblePreviewMode
 import com.example.timer.cube.ScramblePreviewPanel
+import com.example.timer.engine.TouchActivationEvent
+import com.example.timer.engine.TwoFingerTouchTracker
 import com.example.timer.model.ChartPoint
 import com.example.timer.model.CubeEvent
 import com.example.timer.model.DistributionBucket
@@ -78,6 +80,7 @@ import com.example.timer.model.TimerStats
 import com.example.timer.model.TimerStyleConfig
 import com.example.timer.model.TimerTextAlign
 import com.example.timer.model.TimerVerticalPosition
+import com.example.timer.model.TouchActivationMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -248,6 +251,7 @@ fun TimerVisualPreviewSurface(
     activeEvent: CubeEvent = CubeEvent.THREE,
     isTimingOrHolding: Boolean = false,
     inspectionEnabled: Boolean = true,
+    touchActivationMode: TouchActivationMode = TouchActivationMode.ONE_FINGER,
     externalTimerStatusLabel: String? = null,
     onPreviewModeChanged: ((ScramblePreviewMode) -> Unit)? = null,
     onTimerPressDown: (() -> Unit)? = null,
@@ -270,6 +274,7 @@ fun TimerVisualPreviewSurface(
 
     val currentOnPressDown by rememberUpdatedState(onTimerPressDown)
     val currentOnPressUp by rememberUpdatedState(onTimerPressUp)
+    val currentSnapshot by rememberUpdatedState(snapshot)
 
     val timerFont = resolveTimerFont(style.timerFontId)
     val scrambleFont = resolveTimerFont(style.scrambleFontId)
@@ -313,11 +318,21 @@ fun TimerVisualPreviewSurface(
         else -> colors.timerText
     }
 
+    val isTwoFinger = touchActivationMode == TouchActivationMode.TWO_FINGER
     val timerHintText = when (snapshot.phase) {
-        TimerPhase.INSPECTION -> "Inspection active · Hold digits to ready"
+        TimerPhase.INSPECTION -> if (isTwoFinger) {
+            "Inspection active · Hold 2 fingers to ready"
+        } else {
+            "Inspection active · Hold digits to ready"
+        }
         TimerPhase.READY -> if (snapshot.isHoldSatisfied) "Release to start" else "Keep holding..."
         TimerPhase.RUNNING -> "Tap digits to stop"
-        else -> if (inspectionEnabled) "Tap digits to inspect · Hold to start" else "Hold digits to start"
+        else -> when {
+            isTwoFinger && inspectionEnabled -> "Hold 2 fingers to start (tap inspects)"
+            isTwoFinger -> "Hold with 2 fingers to start"
+            inspectionEnabled -> "Tap digits to inspect · Hold to start"
+            else -> "Hold digits to start"
+        }
     }
 
     TimerBackgroundLayer(
@@ -527,21 +542,44 @@ fun TimerVisualPreviewSurface(
             val timerTouchModifier = if (!isMiniPreview && currentOnPressDown != null && currentOnPressUp != null) {
                 Modifier
                     .testTag("timer_touch_surface")
-                    .pointerInput(Unit) {
+                    .pointerInput(touchActivationMode) {
                         awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = true)
-                            currentOnPressDown?.invoke()
-                            var cancelled = false
+                            val firstDown = awaitFirstDown(requireUnconsumed = true)
+                            val effectiveMode = if (currentSnapshot.phase == TimerPhase.RUNNING) {
+                                TouchActivationMode.ONE_FINGER
+                            } else {
+                                touchActivationMode
+                            }
+                            val tracker = TwoFingerTouchTracker(effectiveMode)
+                            var ev = tracker.onPointerState(
+                                pressedCount = 1,
+                                anyConsumed = firstDown.isConsumed,
+                                canEarlyCancelOnSingleLift = false,
+                            )
+                            if (ev == TouchActivationEvent.PRESS_DOWN) {
+                                currentOnPressDown?.invoke()
+                            }
                             while (true) {
                                 val event = awaitPointerEvent()
-                                if (event.changes.all { !it.pressed }) {
+                                val pressedCount = event.changes.count { it.pressed }
+                                val anyConsumed = event.changes.any { it.isConsumed }
+                                val canEarlyCancel = currentSnapshot.phase == TimerPhase.READY &&
+                                    !currentSnapshot.isHoldSatisfied
+                                ev = tracker.onPointerState(
+                                    pressedCount = pressedCount,
+                                    anyConsumed = anyConsumed,
+                                    canEarlyCancelOnSingleLift = canEarlyCancel,
+                                )
+                                when (ev) {
+                                    TouchActivationEvent.PRESS_DOWN -> currentOnPressDown?.invoke()
+                                    TouchActivationEvent.PRESS_UP -> currentOnPressUp?.invoke(false)
+                                    TouchActivationEvent.PRESS_UP_CANCELLED -> currentOnPressUp?.invoke(true)
+                                    TouchActivationEvent.NONE -> Unit
+                                }
+                                if (pressedCount == 0) {
                                     break
                                 }
-                                if (event.changes.any { it.isConsumed }) {
-                                    cancelled = true
-                                }
                             }
-                            currentOnPressUp?.invoke(cancelled)
                         }
                     }
             } else {

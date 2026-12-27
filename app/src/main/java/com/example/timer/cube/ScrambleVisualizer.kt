@@ -51,7 +51,7 @@ enum class ScramblePreviewMode(val storageKey: String, val label: String) {
 
     companion object {
         fun fromKey(key: String?): ScramblePreviewMode =
-            entries.firstOrNull { it.storageKey == key } ?: THREE_D
+            entries.firstOrNull { it.storageKey == key } ?: TWO_D
     }
 }
 
