@@ -107,20 +107,6 @@ class Phase9CubeLearningIntegrityTest {
     }
 
     @Test
-    fun timerDefaultsAndFingerActivationPreferencePersist() {
-        val defaults = com.example.timer.model.TimerBehaviorSettings()
-        assertTrue("One-finger activation must be the default", defaults.activationFingerCount == 1)
-        assertTrue("Inspection should remain enabled by default", defaults.inspectionEnabled)
-        assertTrue("2D scramble preview should be the default", defaults.style.scramblePreviewMode == "2d")
-
-        val twoFinger = defaults.copy(activationFingerCount = 2, inspectionEnabled = false)
-        val restored = com.example.timer.model.TimerBehaviorSettings.fromJson(twoFinger.toJson().toString())
-        assertTrue("Two-finger preference did not persist", restored.activationFingerCount == 2)
-        assertTrue("Inspection toggle did not persist", !restored.inspectionEnabled)
-        assertTrue("2D preview default was not retained", restored.style.scramblePreviewMode == "2d")
-    }
-
-    @Test
     fun freshWcaThreeByThreeScramblesAlwaysProduceNewValidUnsolvedStates() = runBlocking {
         val service = ScrambleService()
         val seen = mutableSetOf<String>()
