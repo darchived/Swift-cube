@@ -10,7 +10,7 @@
 
 | Check | Command / Tool | Result |
 |---|---|---|
-| Full JVM + Robolectric Unit Test Suite | `./gradlew :app:testDebugUnitTest --console=plain` | **PASS — 28 suites, 186/186 passed, 0 failed, 0 errors, 0 skipped** |
+| Full JVM + Robolectric Unit Test Suite | `./gradlew :app:testDebugUnitTest --console=plain` | **PASS — 29 suites, 197/197 passed, 0 failed, 0 errors, 0 skipped** |
 | Debug APK Assembly | `./gradlew :app:assembleDebug --console=plain` | **PASS** |
 | AI Studio Applet Build | `compile_applet` | **PASS — Build succeeded** |
 
@@ -20,7 +20,7 @@
 
 | File | SHA-256 | Size | Signing |
 |---|---|---|---|
-| `public/build-outputs/SWIFT-CUBE-v1.0.7-beta-debug.apk` | `bbcf6d7d31a0ea5e35698390f8ad111c5656eeb8c521824bce89063e80ba396c` | debug build | `debug.keystore` |
+| `public/build-outputs/SWIFT-CUBE-v1.0.7-beta-debug.apk` | `91c25bd80bba752fc864d35495aea2a27bf3014ce43cd6db5ce4391531b025c1` | 35 MB | `debug.keystore` |
 
 Checksum also recorded in `public/build-outputs/SHA256SUMS.txt`.
 
@@ -49,21 +49,38 @@ Checksum also recorded in `public/build-outputs/SHA256SUMS.txt`.
 4. `stickerColorClassifier_separatesVividRedAndWarmOrange` — **PASS**
 5. `cubePoseTracker_scalesZoomFromDetectedBoundsAndFreezesDuringManualOrbit` — **PASS**
 
-### Pre-Existing Regression Coverage Confirmed Passing (Included in 181/181)
+### New Two-Layer Physical Tracking Unit Tests Added in `PhysicalCubeTrackerTest.kt` (11/11 PASS)
+1. `detectsAndTracksPureGrayscaleCubeWithoutChromaHint` — **PASS** (pure monochrome 3×3 cube locked with `optionalChromaHint = null`, `colorsReadable = false`, 4-corner quad emitted).
+2. `rejectsUniformWallBackgroundWithoutAcquiringObject` — **PASS** (uniform wall never acquires).
+3. `maintainsLockUnderDimAndBrightLightingShifts` — **PASS** (same `objectId` retained across dim/bright exposure shifts).
+4. `followsTranslationWithSameObjectIdAndNonZeroVelocity` — **PASS** (continuous X/Y lock, positive velocity & speed, same `objectId`).
+5. `tracksInPlaneRotationAndReportsAngularVelocity` — **PASS** (folded `0°..90°` Sobel orientation & angular velocity track rotation).
+6. `holdsIdentityThroughOcclusionReacquiresSameIdAndExpiresWhenLost` — **PASS** (`PREDICTED_OCCLUDED` coasting holds `objectId`, `REACQUIRED` preserves exact `objectId`, sustained loss cleanly drops to `LOST`).
+7. `detectsCameraShakeFromBackgroundCornerDisplacement` — **PASS** (4-corner background block-matching consensus classifies `CAMERA_SHAKE`).
+8. `classifiesHandMovementAroundSteadyCubeAndEmitsNoFalseMove` — **PASS** (inset-core flow vs. border ring classifies `HAND_MOTION_NO_TURN` and emits zero false moves in Layer B).
+9. `rejectsUnrelatedDistractorObjectAndKeepsLockedIdentity` — **PASS** (smaller distractor never steals active `objectId`).
+10. `layerBStaysSeparatedWhenColorsUnreadableAndConfirmsRealTransitionAfterRecovery` — **PASS** (Layer A lock with `colorsReadable = false` keeps `TRACKING` with 0 interruptions/fake moves; confirms `R` only after readable recovery).
+11. `processingLatencyStaysLightweightAcrossRepeatedFrames` — **PASS** (average JVM frame processing time verified under `50ms`).
+
+*Architecture note:* Pure-Kotlin zero-allocation `72×48` luminance tracking (Sobel + Harris corners + cluster-level orthogonality + `12×12` zero-mean unit-variance NCC template + background consensus) was selected over OpenCV (`~50–100 MB` native ABI bloat) and MediaPipe (generic object/hand models not trained on Rubik's Cube geometry or face turns).
+
+### Pre-Existing Regression Coverage Confirmed Passing (Included in 197/197)
 - `Phase10AutoTrackTest` — verified `WALLPAPER_BACKDROP` clean arena, menu access for `Start / Inspect` & `Scan 6 Faces`, `PAUSED`/`REPORT` `OK / +2 / DNF / HIDE` pills, white balance auto-tune, and penalty persistence into Room.
-- All 25 remaining suites covering cube state engine, TNoodle scrambles, timer mechanics, Room persistence, JSON backup/restore, personalization, theme override rules, and version checks.
+- All remaining suites covering cube state engine, TNoodle scrambles, timer mechanics, Room persistence, JSON backup/restore, personalization, theme override rules, and version checks.
 
 ---
 
 ## 3. Unverified Physical Hardware Matrix (Must Be Tested on Device)
 
-Because this container has no physical Android hardware, emulator, or ADB, the following **could NOT be verified here** and remain **UNVERIFIED**:
+Because this container has no physical Android hardware, recorded physical cube footage, emulator, or ADB, the following **could NOT be verified here** and remain **UNVERIFIED**:
 
 | Capability | Status | What to Test on a Real Phone |
 |---|---|---|
 | Live front-camera initialization & mirroring | **UNVERIFIED** | Grant camera permission, verify selfie lens opens headless in `WALLPAPER_BACKDROP` and visible in `Scan 6 Faces` / PIP. |
-| Physical cube detection & pose stability | **UNVERIFIED** | Hold a real 3×3 cube across varying distances, tilts, and indoor/outdoor lighting; verify 3D cube tracks orientation smoothly. |
-| Sticker color recognition & glare handling | **UNVERIFIED** | Run 6-face scanner under warm LED, daylight, and dim room light; tap cells to adjust if glare affects red/orange/white. |
+| Physical cube detection rate on real video | **UNVERIFIED** | Hold a real 3×3 cube across varying distances, tilts, glare, monochrome shadows, and cluttered backgrounds; verify oriented quad & `objectId` lock persist even when stickers are unreadable. |
+| Real-device FPS, latency, battery & thermals | **UNVERIFIED** | Enable Diagnostics sheet on low-end & mid-range phones to inspect actual `processingMs`, FPS, and thermal drift. |
+| Live hand/face occlusion & reacquisition | **UNVERIFIED** | Cover the physical cube briefly with fingers/hand; confirm `OCCLUDED #N` holds pose with zero fake moves and returns `REACQUIRED #N` with the same `objectId`. |
+| Sticker color recognition & glare handling | **UNVERIFIED** | Run 6-face scanner (`White → Green → Red → Orange → Blue → Yellow`) under warm LED, daylight, and dim room light; tap cells to adjust if glare affects red/orange/white. |
 | Live physical face-turn move recognition | **UNVERIFIED** | Perform real turns and whole-cube rotations; verify move tokens, auto-stop on solve, and occlusion recovery. |
 | Bluetooth smart timer (`GAN` / `StackmatLink` / `QiYi`) | **UNVERIFIED** | Pair with real BLE/HID timer hardware; verify connect, start/stop, and disconnect recovery (`QiYi` protocol unverified). |
 | Production release signing & upgrade path | **BLOCKED** | Requires ST3RLIGHT's private upload keystore (`scripts/generate-release-keystore.sh`) + `apksigner verify` + real device install/upgrade check. |

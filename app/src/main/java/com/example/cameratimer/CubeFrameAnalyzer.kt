@@ -29,6 +29,7 @@ data class AnalyzedFrameBundle(
 class CubeFrameAnalyzer(
     private val handTracker: HandMotionTracker = NativeOpticalHandMotionTracker(),
     private val cubeDetector: CubeDetector = CubeDetector(gridCols = 18, gridRows = 12),
+    private val physicalTracker: PhysicalCubeTracker = PhysicalCubeTracker(cols = 72, rows = 48, blockCols = 18, blockRows = 12),
     private val gridCols: Int = 18,
     private val gridRows: Int = 12,
 ) {
@@ -37,6 +38,8 @@ class CubeFrameAnalyzer(
     private val rGrid = IntArray(gridCols * gridRows)
     private val gGrid = IntArray(gridCols * gridRows)
     private val bGrid = IntArray(gridCols * gridRows)
+    private val chromaHint = FloatArray(gridCols * gridRows)
+    private val layerALuma = FloatArray(physicalTracker.cols * physicalTracker.rows)
     private val cellSampleR = IntArray(9)
     private val cellSampleG = IntArray(9)
     private val cellSampleB = IntArray(9)
@@ -144,7 +147,32 @@ class CubeFrameAnalyzer(
             return (r shl 16) or (g shl 8) or b
         }
 
-        // 1) Populate downsampled RGB, luma & skin-ratio grid across the ENTIRE frame.
+        // 1) Populate downsampled RGB, luma, weak chroma hint & skin-ratio grid across the ENTIRE frame.
+        fun sampleY(normX: Float, normY: Float): Float {
+            val effectiveX = if (mirrorHorizontal) 1f - normX else normX
+            val (sx, sy) = when (rotation) {
+                90 -> normY to (1f - effectiveX)
+                180 -> (1f - effectiveX) to (1f - normY)
+                270 -> (1f - normY) to effectiveX
+                else -> effectiveX to normY
+            }
+            val px = (sx * (width - 1)).toInt().coerceIn(0, width - 1)
+            val py = (sy * (height - 1)).toInt().coerceIn(0, height - 1)
+            val yIdx = py * yRowStride + px * yPixelStride
+            return (yBuf.get(yIdx).toInt() and 0xFF) / 255f
+        }
+
+        val pCols = physicalTracker.cols
+        val pRows = physicalTracker.rows
+        for (py in 0 until pRows) {
+            val ny = (py + 0.5f) / pRows
+            val off = py * pCols
+            for (px in 0 until pCols) {
+                val nx = (px + 0.5f) / pCols
+                layerALuma[off + px] = sampleY(nx, ny)
+            }
+        }
+
         for (gy in 0 until gridRows) {
             val ny = (gy + 0.5f) / gridRows
             for (gx in 0 until gridCols) {
@@ -157,12 +185,18 @@ class CubeFrameAnalyzer(
                 val wbG = (g * gainG).toInt().coerceIn(0, 255)
                 val wbB = (b * gainB).toInt().coerceIn(0, 255)
                 val luma = (0.299f * wbR + 0.587f * wbG + 0.114f * wbB) / 255f
+                val maxC = max(wbR, max(wbG, wbB))
+                val minC = min(wbR, min(wbG, wbB))
+                val sat = if (maxC <= 0) 0f else (maxC - minC).toFloat() / maxC.toFloat()
                 val idx = gy * gridCols + gx
                 rGrid[idx] = wbR
                 gGrid[idx] = wbG
                 bGrid[idx] = wbB
                 lumaGrid[idx] = luma
-                skinGrid[idx] = if (isLikelySkinPixel(wbR, wbG, wbB)) 1f else 0f
+                val isSkin = isLikelySkinPixel(wbR, wbG, wbB)
+                skinGrid[idx] = if (isSkin) 1f else 0f
+                // Optional weak chroma tiebreaker for Layer A (suppressed on skin; Layer A works identically if zero!).
+                chromaHint[idx] = if (!isSkin && sat >= 0.34f && maxC >= 60) sat else 0f
             }
         }
 
@@ -185,17 +219,45 @@ class CubeFrameAnalyzer(
             gridHeight = gridRows,
             timestampMs = timestampMs,
         )
+
+        // Layer A: Color-independent continuous physical cube tracker (Sobel + corners + NCC template + motion).
+        val rawPhysicalTrack = if (!useFixedCenterRoi) {
+            physicalTracker.update(
+                luma = layerALuma,
+                logicalAspect = logicalAspect,
+                timestampMs = timestampMs,
+                optionalChromaHint = chromaHint,
+                optionalOcclusionHint = if (detectedBounds.isDetected && detectedBounds.detectionScore >= 0.36f) {
+                    rawHandMotion.cubeRegionOcclusion.coerceAtMost(0.24f)
+                } else {
+                    rawHandMotion.cubeRegionOcclusion
+                },
+            )
+        } else {
+            null
+        }
+
+        // Fuse bounding region: prefer Layer A continuous track when locked, else chromatic detector fallback.
+        val activeBounds = when {
+            rawPhysicalTrack != null && rawPhysicalTrack.isActiveLock -> rawPhysicalTrack.bounds
+            detectedBounds.isDetected -> detectedBounds
+            else -> detectedBounds
+        }
+
         // On a front selfie camera, the user's face sits behind the cube — never falsely lock out
-        // occlusion when CubeDetector has a real, confident chromatic cube cluster!
-        val handMotion = if (detectedBounds.isDetected && detectedBounds.detectionScore >= 0.36f) {
+        // occlusion when Layer A or CubeDetector holds a real physical cube lock!
+        val handMotion = if (
+            (rawPhysicalTrack != null && rawPhysicalTrack.isVisibleNow && rawPhysicalTrack.trackingConfidence >= 0.38f) ||
+            (detectedBounds.isDetected && detectedBounds.detectionScore >= 0.36f)
+        ) {
             rawHandMotion.copy(cubeRegionOcclusion = rawHandMotion.cubeRegionOcclusion.coerceAtMost(0.24f))
         } else {
             rawHandMotion
         }
 
-        // 2) Sample 3x3 facelet grid:
+        // 2) Sample 3x3 facelet grid (Layer B):
         //    - During manual 6-face scanner (useFixedCenterRoi = true): match the visible square reticle 1:1.
-        //    - During live AR tracking: dynamically follow detectedBounds anywhere inside the frame!
+        //    - During live AR tracking: dynamically follow Layer A's tracked physical cube anywhere inside frame!
         val shortSide = min(logicalW, logicalH)
         val fixedHalfX = (shortSide * ROI_HALF_OF_SHORT_SIDE) / logicalW
         val fixedHalfY = (shortSide * ROI_HALF_OF_SHORT_SIDE) / logicalH
@@ -204,14 +266,14 @@ class CubeFrameAnalyzer(
         val roiTop: Float
         val roiWidth: Float
         val roiHeight: Float
-        if (!useFixedCenterRoi && detectedBounds.isDetected) {
+        if (!useFixedCenterRoi && activeBounds.isDetected) {
             // Slight 8% inset so we sample cleanly inside stickers rather than black edge bevels.
-            val insetX = detectedBounds.width * 0.08f
-            val insetY = detectedBounds.height * 0.08f
-            roiLeft = (detectedBounds.left + insetX).coerceIn(0.01f, 0.90f)
-            roiTop = (detectedBounds.top + insetY).coerceIn(0.01f, 0.90f)
-            roiWidth = (detectedBounds.width - insetX * 2f).coerceIn(0.08f, 0.96f)
-            roiHeight = (detectedBounds.height - insetY * 2f).coerceIn(0.08f, 0.96f)
+            val insetX = activeBounds.width * 0.08f
+            val insetY = activeBounds.height * 0.08f
+            roiLeft = (activeBounds.left + insetX).coerceIn(0.01f, 0.90f)
+            roiTop = (activeBounds.top + insetY).coerceIn(0.01f, 0.90f)
+            roiWidth = (activeBounds.width - insetX * 2f).coerceIn(0.08f, 0.96f)
+            roiHeight = (activeBounds.height - insetY * 2f).coerceIn(0.08f, 0.96f)
         } else {
             roiLeft = 0.5f - fixedHalfX
             roiTop = 0.5f - fixedHalfY
@@ -335,24 +397,39 @@ class CubeFrameAnalyzer(
             lumaSpread >= 0.11f ||
             avgIntraCellVar >= 0.0045f
 
+        val uncertainStickers = stickers.count { it.isUncertain }
+        val colorsReadable = nonDarkCells >= 6 &&
+            meanBrightness > 0.16f &&
+            meanConfidence >= 0.52f &&
+            uncertainStickers <= 3
+
+        val finalPhysicalTrack = rawPhysicalTrack?.copy(colorsReadable = colorsReadable)
+        val layerALocked = finalPhysicalTrack?.isActiveLock == true
+
         val cubePresent = if (useFixedCenterRoi) {
             nonDarkCells >= 6 &&
                 meanBrightness > 0.15f &&
                 meanConfidence >= 0.36f &&
                 (hasGridContrast || distinctColors >= 2)
         } else {
-            (detectedBounds.isDetected && nonDarkCells >= 5 && meanBrightness > 0.14f) ||
+            // Layer A keeps cubePresent = true even when sticker colors are unreadable!
+            layerALocked ||
+                (detectedBounds.isDetected && nonDarkCells >= 5 && meanBrightness > 0.14f) ||
                 (nonDarkCells >= 6 && meanBrightness > 0.18f && meanConfidence >= 0.52f && distinctColors >= 2 && !handMotion.isOccluded)
         }
 
-        val centroidX = if (!useFixedCenterRoi && detectedBounds.isDetected) {
+        val centroidX = if (!useFixedCenterRoi && layerALocked && finalPhysicalTrack != null) {
+            finalPhysicalTrack.centerX
+        } else if (!useFixedCenterRoi && detectedBounds.isDetected) {
             detectedBounds.centerX
         } else if (weightTotal > 0f) {
             weightedX / weightTotal
         } else {
             0.5f
         }
-        val centroidY = if (!useFixedCenterRoi && detectedBounds.isDetected) {
+        val centroidY = if (!useFixedCenterRoi && layerALocked && finalPhysicalTrack != null) {
+            finalPhysicalTrack.centerY
+        } else if (!useFixedCenterRoi && detectedBounds.isDetected) {
             detectedBounds.centerY
         } else if (weightTotal > 0f) {
             weightedY / weightTotal
@@ -372,9 +449,10 @@ class CubeFrameAnalyzer(
                 cubePresent = cubePresent,
                 faceSharpness = sharpness,
                 timestampMs = timestampMs,
-                detectedBounds = if (useFixedCenterRoi) null else detectedBounds,
+                detectedBounds = if (useFixedCenterRoi) null else activeBounds,
                 frameAspect = logicalAspect,
                 hasGridContrast = hasGridContrast,
+                physicalTrack = finalPhysicalTrack,
             ),
             handMotion = handMotion,
             processingTimeMs = processingMs,
@@ -400,6 +478,7 @@ class CubeFrameAnalyzer(
     fun reset() {
         handTracker.reset()
         cubeDetector.reset()
+        physicalTracker.reset()
     }
 
     companion object {

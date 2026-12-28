@@ -145,10 +145,11 @@ class PhysicalCubeMoveRecognizer(
     ): RecognitionOutput? {
         if (!trackingActive || awaitingCorrection) return null
 
+        val track = rawObs.physicalTrack
         val smoothed = smoother.pushAndSmooth(rawObs)
 
         // 1) Camera shake guard — suppress false turn triggers during sudden phone movement.
-        if (handMotion.globalCameraShake >= 0.42f) {
+        if (handMotion.globalCameraShake >= 0.42f || track?.motionKind == PhysicalMotionKind.CAMERA_SHAKE) {
             markInterrupted(RecognitionState.TEMPORARILY_OCCLUDED)
             return RecognitionOutput.StateChanged(
                 state = RecognitionState.TEMPORARILY_OCCLUDED,
@@ -157,23 +158,58 @@ class PhysicalCubeMoveRecognizer(
             )
         }
 
-        // 2) Temporary hand occlusion guard.
-        if (handMotion.isOccluded) {
+        // 2) Temporary hand occlusion guard (Layer A OR hand-motion heuristic).
+        if (handMotion.isOccluded || track?.trackingState == PhysicalTrackingState.PREDICTED_OCCLUDED) {
             markInterrupted(RecognitionState.TEMPORARILY_OCCLUDED)
             return RecognitionOutput.StateChanged(
                 state = RecognitionState.TEMPORARILY_OCCLUDED,
                 eventType = TrackingEventType.OCCLUSION,
-                note = "Hand covering cube — paused state updates.",
+                note = "Hand covering cube — holding object #${track?.objectId ?: 0} & last verified state.",
             )
         }
 
-        // 3) Cube out-of-frame guard.
-        if (!smoothed.cubePresent || smoothed.stickers.size != 9) {
+        // 3) Cube out-of-frame / lost guard.
+        if ((!smoothed.cubePresent && track?.isActiveLock != true) || smoothed.stickers.size != 9) {
             markInterrupted(RecognitionState.TEMPORARILY_OCCLUDED)
             return RecognitionOutput.StateChanged(
                 state = RecognitionState.TEMPORARILY_OCCLUDED,
                 eventType = TrackingEventType.CUBE_OUT_OF_FRAME,
                 note = "Cube left camera view.",
+            )
+        }
+
+        // 3b) Independent Layer A / Layer B separation:
+        // When Layer A holds the physical cube lock cleanly but Layer B cannot read sticker colors,
+        // keep tracking geometry without guessing or inventing any cube moves!
+        if (track != null && track.isVisibleNow && !track.colorsReadable) {
+            pendingCandidateColors = null
+            pendingStableCount = 0
+            if (wasOccludedOrLost) {
+                wasOccludedOrLost = false
+            }
+            recognitionState = RecognitionState.TRACKING
+            val event = when (track.motionKind) {
+                PhysicalMotionKind.HAND_MOTION_NO_TURN -> TrackingEventType.HAND_MOTION_ONLY
+                PhysicalMotionKind.TRANSLATION -> TrackingEventType.REPOSITIONING
+                PhysicalMotionKind.WHOLE_CUBE_ROTATION -> TrackingEventType.WHOLE_CUBE_ROTATION
+                else -> TrackingEventType.LIGHTING_CHANGE
+            }
+            return RecognitionOutput.StateChanged(
+                state = RecognitionState.TRACKING,
+                eventType = event,
+                note = "Tracking cube geometry — colors unreadable, no moves guessed.",
+            )
+        }
+
+        // 3c) Pure hand movement around a steady cube -> never interpret as a move.
+        if (track?.motionKind == PhysicalMotionKind.HAND_MOTION_NO_TURN) {
+            pendingCandidateColors = null
+            pendingStableCount = 0
+            recognitionState = RecognitionState.TRACKING
+            return RecognitionOutput.StateChanged(
+                state = RecognitionState.TRACKING,
+                eventType = TrackingEventType.HAND_MOTION_ONLY,
+                note = "Hand motion detected — cube steady.",
             )
         }
 
@@ -191,7 +227,7 @@ class PhysicalCubeMoveRecognizer(
         }
 
         // Recovery notification when emerging from occlusion / out-of-frame.
-        if (wasOccludedOrLost) {
+        if (wasOccludedOrLost || track?.trackingState == PhysicalTrackingState.REACQUIRED) {
             wasOccludedOrLost = false
             recognitionState = RecognitionState.TRACKING_RECOVERED
         }

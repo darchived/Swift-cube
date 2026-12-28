@@ -567,6 +567,16 @@ internal fun CameraTimerDialogsAndSheets(
                 DiagRow("Cube occlusion estimate", String.format(Locale.US, "%.2f", uiState.lastHandSnapshot.cubeRegionOcclusion))
                 DiagRow("Recognition state", uiState.recognitionState.label)
                 DiagRow("Tracking interruptions", "${uiState.trackingInterruptions}")
+                uiState.physicalTrack?.let { pt ->
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    DiagRow("Layer A Object ID", if (pt.objectId > 0) "#${pt.objectId}" else "None")
+                    DiagRow("Layer A State", pt.trackingState.label)
+                    DiagRow("Layer A Motion", pt.motionKind.label)
+                    DiagRow("Layer A Confidence / NCC", String.format(Locale.US, "%d%% / %.2f", (pt.trackingConfidence * 100).toInt(), pt.templateNccScore))
+                    DiagRow("Layer A Orientation", String.format(Locale.US, "%.1f° (%.1f°/s)", pt.orientationDeg, pt.angularVelocityDegPerSec))
+                    DiagRow("Layer A Latency", String.format(Locale.US, "%.1f ms", pt.processingMs))
+                    DiagRow("Layer B Colors Readable", if (pt.colorsReadable) "Yes" else "No (geometry-only)")
+                }
                 OutlinedButton(
                     onClick = onResetCalibration,
                     modifier = Modifier.fillMaxWidth().heightIn(min = SwiftCubeSpacing.MinTouchTarget),
@@ -671,81 +681,162 @@ internal fun ARCubeTrackingOverlay(
     detectedColors: List<CubeColor>,
     cubeLocked: Boolean,
     frameAspect: Float = 16f / 9f,
+    physicalTrack: PhysicalTrackSnapshot? = null,
     modifier: Modifier = Modifier,
 ) {
-    if (bounds == null || !bounds.isDetected) return
-    val accent = if (cubeLocked) Color(0xFF22C55E) else Color(0xFFFACC15)
+    val activeBounds = physicalTrack?.takeIf { it.isActiveLock }?.bounds ?: bounds
+    if (activeBounds == null || !activeBounds.isDetected) return
 
-    Canvas(modifier = modifier.fillMaxSize().testTag("camera_ar_tracking_overlay")) {
-        val topLeft = mapFillCenterCoord(
-            bounds.left.coerceIn(0f, 1f),
-            bounds.top.coerceIn(0f, 1f),
-            frameAspect,
-            size.width,
-            size.height,
-        )
-        val bottomRight = mapFillCenterCoord(
-            bounds.right.coerceIn(0f, 1f),
-            bounds.bottom.coerceIn(0f, 1f),
-            frameAspect,
-            size.width,
-            size.height,
-        )
-        val left = topLeft.x
-        val top = topLeft.y
-        val right = bottomRight.x
-        val bottom = bottomRight.y
-        val boxW = (right - left).coerceAtLeast(16f)
-        val boxH = (bottom - top).coerceAtLeast(16f)
-        val cornerLen = (minOf(boxW, boxH) * 0.22f).coerceIn(14f, 44f)
-        val strokeW = 3.5.dp.toPx()
+    val trackState = physicalTrack?.trackingState
+    val accent = when (trackState) {
+        PhysicalTrackingState.TRACKING -> Color(0xFF22C55E)
+        PhysicalTrackingState.REACQUIRED -> Color(0xFF38BDF8)
+        PhysicalTrackingState.PREDICTED_OCCLUDED -> Color(0xFFFACC15)
+        PhysicalTrackingState.UNCERTAIN -> Color(0xFFFB923C)
+        else -> if (cubeLocked) Color(0xFF22C55E) else Color(0xFFFACC15)
+    }
+    val statusText = if (physicalTrack != null && physicalTrack.isActiveLock) {
+        val confPct = (physicalTrack.trackingConfidence * 100).toInt()
+        val colorSuffix = if (!physicalTrack.colorsReadable && physicalTrack.isVisibleNow) " · GEO ONLY" else ""
+        "#${physicalTrack.objectId} ${physicalTrack.trackingState.label.uppercase()} $confPct%$colorSuffix · ${physicalTrack.motionKind.label}"
+    } else if (cubeLocked) {
+        "CUBE LOCKED"
+    } else {
+        "ACQUIRING"
+    }
 
-        // Crisp subtle frame outline
-        drawRoundRect(
-            color = accent.copy(alpha = 0.28f),
-            topLeft = Offset(left, top),
-            size = androidx.compose.ui.geometry.Size(boxW, boxH),
-            cornerRadius = CornerRadius(10.dp.toPx()),
-            style = Stroke(width = 1.5.dp.toPx()),
-        )
+    Box(modifier = modifier.fillMaxSize().testTag("camera_ar_tracking_overlay")) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val topLeft = mapFillCenterCoord(
+                activeBounds.left.coerceIn(0f, 1f),
+                activeBounds.top.coerceIn(0f, 1f),
+                frameAspect,
+                size.width,
+                size.height,
+            )
+            val bottomRight = mapFillCenterCoord(
+                activeBounds.right.coerceIn(0f, 1f),
+                activeBounds.bottom.coerceIn(0f, 1f),
+                frameAspect,
+                size.width,
+                size.height,
+            )
+            val left = topLeft.x
+            val top = topLeft.y
+            val right = bottomRight.x
+            val bottom = bottomRight.y
+            val boxW = (right - left).coerceAtLeast(16f)
+            val boxH = (bottom - top).coerceAtLeast(16f)
+            val cornerLen = (minOf(boxW, boxH) * 0.22f).coerceIn(14f, 44f)
+            val strokeW = 3.5.dp.toPx()
 
-        // Four bold corner lock brackets
-        drawLine(accent, Offset(left, top), Offset(left + cornerLen, top), strokeW, StrokeCap.Round)
-        drawLine(accent, Offset(left, top), Offset(left, top + cornerLen), strokeW, StrokeCap.Round)
-        drawLine(accent, Offset(right - cornerLen, top), Offset(right, top), strokeW, StrokeCap.Round)
-        drawLine(accent, Offset(right, top), Offset(right, top + cornerLen), strokeW, StrokeCap.Round)
-        drawLine(accent, Offset(left, bottom - cornerLen), Offset(left, bottom), strokeW, StrokeCap.Round)
-        drawLine(accent, Offset(left, bottom), Offset(left + cornerLen, bottom), strokeW, StrokeCap.Round)
-        drawLine(accent, Offset(right - cornerLen, bottom), Offset(right, bottom), strokeW, StrokeCap.Round)
-        drawLine(accent, Offset(right, bottom - cornerLen), Offset(right, bottom), strokeW, StrokeCap.Round)
+            // True oriented 4-corner geometric quad from Layer A (follows cube angle & position!)
+            val quad = physicalTrack?.quadCorners
+            if (quad != null && quad.size == 4) {
+                val mapped = quad.map { (qx, qy) ->
+                    mapFillCenterCoord(qx, qy, frameAspect, size.width, size.height)
+                }
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(mapped[0].x, mapped[0].y)
+                    lineTo(mapped[1].x, mapped[1].y)
+                    lineTo(mapped[2].x, mapped[2].y)
+                    lineTo(mapped[3].x, mapped[3].y)
+                    close()
+                }
+                drawPath(
+                    path = path,
+                    color = accent.copy(alpha = if (trackState == PhysicalTrackingState.PREDICTED_OCCLUDED) 0.55f else 0.78f),
+                    style = Stroke(width = 2.dp.toPx()),
+                )
+            } else {
+                drawRoundRect(
+                    color = accent.copy(alpha = 0.28f),
+                    topLeft = Offset(left, top),
+                    size = androidx.compose.ui.geometry.Size(boxW, boxH),
+                    cornerRadius = CornerRadius(10.dp.toPx()),
+                    style = Stroke(width = 1.5.dp.toPx()),
+                )
+            }
 
-        // Subtle 3x3 sticker grid & live recognized color dots aligned inside the detected physical cube
-        if (detectedColors.size == 9) {
-            val insetX = boxW * 0.08f
-            val insetY = boxH * 0.08f
-            val innerLeft = left + insetX
-            val innerTop = top + insetY
-            val cellW = (boxW - insetX * 2f) / 3f
-            val cellH = (boxH - insetY * 2f) / 3f
-            val dotR = (minOf(cellW, cellH) * 0.17f).coerceIn(3.dp.toPx(), 10.dp.toPx())
+            // Four bold corner lock brackets on the axis-aligned tracking region
+            drawLine(accent, Offset(left, top), Offset(left + cornerLen, top), strokeW, StrokeCap.Round)
+            drawLine(accent, Offset(left, top), Offset(left, top + cornerLen), strokeW, StrokeCap.Round)
+            drawLine(accent, Offset(right - cornerLen, top), Offset(right, top), strokeW, StrokeCap.Round)
+            drawLine(accent, Offset(right, top), Offset(right, top + cornerLen), strokeW, StrokeCap.Round)
+            drawLine(accent, Offset(left, bottom - cornerLen), Offset(left, bottom), strokeW, StrokeCap.Round)
+            drawLine(accent, Offset(left, bottom), Offset(left + cornerLen, bottom), strokeW, StrokeCap.Round)
+            drawLine(accent, Offset(right - cornerLen, bottom), Offset(right, bottom), strokeW, StrokeCap.Round)
+            drawLine(accent, Offset(right, bottom - cornerLen), Offset(right, bottom), strokeW, StrokeCap.Round)
 
-            for (r in 0 until 3) {
-                for (c in 0 until 3) {
-                    val color = detectedColors[r * 3 + c]
-                    val swatch = when (color) {
-                        CubeColor.WHITE -> Color(0xFFF8FAFC)
-                        CubeColor.YELLOW -> Color(0xFFFFF000)
-                        CubeColor.GREEN -> Color(0xFF22C55E)
-                        CubeColor.BLUE -> Color(0xFF3B82F6)
-                        CubeColor.RED -> Color(0xFFEF4444)
-                        CubeColor.ORANGE -> Color(0xFFF97316)
+            // Tracking crosshair center + real motion velocity vector arrow
+            val centerPx = if (physicalTrack != null && physicalTrack.isActiveLock) {
+                mapFillCenterCoord(physicalTrack.centerX, physicalTrack.centerY, frameAspect, size.width, size.height)
+            } else {
+                Offset((left + right) * 0.5f, (top + bottom) * 0.5f)
+            }
+            val crossHalf = 8.dp.toPx()
+            drawLine(accent, Offset(centerPx.x - crossHalf, centerPx.y), Offset(centerPx.x + crossHalf, centerPx.y), 1.8.dp.toPx())
+            drawLine(accent, Offset(centerPx.x, centerPx.y - crossHalf), Offset(centerPx.x, centerPx.y + crossHalf), 1.8.dp.toPx())
+            drawCircle(color = accent, radius = 3.dp.toPx(), center = centerPx)
+
+            if (physicalTrack != null && physicalTrack.speed >= 0.08f) {
+                val vxPx = (physicalTrack.velocityX * size.width * 0.14f).coerceIn(-64f, 64f)
+                val vyPx = (physicalTrack.velocityY * size.height * 0.14f).coerceIn(-64f, 64f)
+                drawLine(
+                    color = accent.copy(alpha = 0.9f),
+                    start = centerPx,
+                    end = Offset(centerPx.x + vxPx, centerPx.y + vyPx),
+                    strokeWidth = 2.5.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
+
+            // Live 3x3 sticker dots ONLY when Layer B colors are genuinely readable
+            val showColorDots = detectedColors.size == 9 && (physicalTrack?.colorsReadable != false)
+            if (showColorDots) {
+                val insetX = boxW * 0.08f
+                val insetY = boxH * 0.08f
+                val innerLeft = left + insetX
+                val innerTop = top + insetY
+                val cellW = (boxW - insetX * 2f) / 3f
+                val cellH = (boxH - insetY * 2f) / 3f
+                val dotR = (minOf(cellW, cellH) * 0.17f).coerceIn(3.dp.toPx(), 10.dp.toPx())
+
+                for (r in 0 until 3) {
+                    for (c in 0 until 3) {
+                        val color = detectedColors[r * 3 + c]
+                        val swatch = when (color) {
+                            CubeColor.WHITE -> Color(0xFFF8FAFC)
+                            CubeColor.YELLOW -> Color(0xFFFFF000)
+                            CubeColor.GREEN -> Color(0xFF22C55E)
+                            CubeColor.BLUE -> Color(0xFF3B82F6)
+                            CubeColor.RED -> Color(0xFFEF4444)
+                            CubeColor.ORANGE -> Color(0xFFF97316)
+                        }
+                        val cx = innerLeft + (c + 0.5f) * cellW
+                        val cy = innerTop + (r + 0.5f) * cellH
+                        drawCircle(color = Color.Black.copy(alpha = 0.65f), radius = dotR + 1.5.dp.toPx(), center = Offset(cx, cy))
+                        drawCircle(color = swatch, radius = dotR, center = Offset(cx, cy))
                     }
-                    val cx = innerLeft + (c + 0.5f) * cellW
-                    val cy = innerTop + (r + 0.5f) * cellH
-                    drawCircle(color = Color.Black.copy(alpha = 0.65f), radius = dotR + 1.5.dp.toPx(), center = Offset(cx, cy))
-                    drawCircle(color = swatch, radius = dotR, center = Offset(cx, cy))
                 }
             }
+        }
+
+        // Compact Layer A + Layer B status readout pill tucked cleanly at bottom-center of camera surface
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = Color.Black.copy(alpha = 0.68f),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.72f)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 12.dp),
+        ) {
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
         }
     }
 }

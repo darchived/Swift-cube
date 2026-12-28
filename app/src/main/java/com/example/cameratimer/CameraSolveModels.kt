@@ -79,9 +79,83 @@ data class ObservedFaceSnapshot(
     val detectedBounds: DetectedCubeRegion? = null,
     val frameAspect: Float = 16f / 9f,
     val hasGridContrast: Boolean = true,
+    val physicalTrack: PhysicalTrackSnapshot? = null,
 ) {
     val colors: List<CubeColor> get() = stickers.map { it.color }
     val uncertainCount: Int get() = stickers.count { it.isUncertain }
+}
+
+/**
+ * Layer A (color-independent physical object tracking) lifecycle states.
+ */
+enum class PhysicalTrackingState(val label: String) {
+    SEARCHING("Searching"),
+    ACQUIRING("Acquiring"),
+    TRACKING("Tracking"),
+    PREDICTED_OCCLUDED("Occluded (holding)"),
+    REACQUIRED("Reacquired"),
+    UNCERTAIN("Uncertain"),
+    LOST("Lost"),
+}
+
+/**
+ * Physical movement classification produced by Layer A independently of sticker colors.
+ */
+enum class PhysicalMotionKind(val label: String) {
+    STATIONARY("Steady"),
+    TRANSLATION("Moving"),
+    FACE_TURN_CLOCKWISE("CW Turn Impulse"),
+    FACE_TURN_CCW("CCW Turn Impulse"),
+    FACE_TURN_HALF("Half-Turn Impulse"),
+    WHOLE_CUBE_ROTATION("Whole-Cube Rotation"),
+    TILTING("Tilting"),
+    HAND_MOTION_NO_TURN("Hand Motion Only"),
+    CAMERA_SHAKE("Camera Shake"),
+    TEMPORARILY_OCCLUDED("Occluded"),
+}
+
+/**
+ * Output of Layer A — continuous geometric & appearance-based Rubik's Cube tracking.
+ * Operates purely on luminance gradients, corners, orthogonal 3x3 grid structure,
+ * NCC template matching, and background camera-motion consensus — independent of sticker color.
+ */
+data class PhysicalTrackSnapshot(
+    val objectId: Int = 0,
+    val trackingState: PhysicalTrackingState = PhysicalTrackingState.SEARCHING,
+    val motionKind: PhysicalMotionKind = PhysicalMotionKind.STATIONARY,
+    val bounds: DetectedCubeRegion = DetectedCubeRegion(0.25f, 0.22f, 0.75f, 0.78f, 0f, false, 0),
+    val quadCorners: List<Pair<Float, Float>> = emptyList(),
+    val centerX: Float = 0.5f,
+    val centerY: Float = 0.5f,
+    val spanFraction: Float = 0f,
+    val velocityX: Float = 0f,
+    val velocityY: Float = 0f,
+    val speed: Float = 0f,
+    val orientationDeg: Float = 0f,
+    val angularVelocityDegPerSec: Float = 0f,
+    val trackingConfidence: Float = 0f,
+    val geometryScore: Float = 0f,
+    val templateNccScore: Float = 0f,
+    val internalFlowEnergy: Float = 0f,
+    val borderHandEnergy: Float = 0f,
+    val globalCameraShiftX: Float = 0f,
+    val globalCameraShiftY: Float = 0f,
+    val cameraShakeScore: Float = 0f,
+    val occlusionRatio: Float = 0f,
+    val colorsReadable: Boolean = false,
+    val candidateCount: Int = 0,
+    val framesTracked: Int = 0,
+    val processingMs: Float = 0f,
+    val frameAspect: Float = 16f / 9f,
+    val timestampMs: Long = 0L,
+) {
+    val isActiveLock: Boolean
+        get() = trackingState == PhysicalTrackingState.TRACKING ||
+            trackingState == PhysicalTrackingState.REACQUIRED ||
+            trackingState == PhysicalTrackingState.PREDICTED_OCCLUDED
+    val isVisibleNow: Boolean
+        get() = trackingState == PhysicalTrackingState.TRACKING ||
+            trackingState == PhysicalTrackingState.REACQUIRED
 }
 
 data class RecognizedMoveEvent(

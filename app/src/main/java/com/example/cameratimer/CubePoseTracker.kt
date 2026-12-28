@@ -97,19 +97,25 @@ class CubePoseTracker(
         }
         lastFrameTimestampMs = nowMs
 
+        val track = observation.physicalTrack
         val inManualCooldown = (nowMs - lastManualOrbitMs) < manualOrbitCooldownMs
-        val rawUsable = observation.cubePresent &&
+        val layerALocked = track != null && track.isVisibleNow && track.trackingConfidence >= 0.35f
+        val layerAOccluded = track?.trackingState == PhysicalTrackingState.PREDICTED_OCCLUDED
+        val colorUsable = observation.cubePresent &&
             !handMotion.isOccluded &&
             handMotion.globalCameraShake < 0.45f &&
             observation.meanConfidence >= minConfidenceToTrack
 
+        val rawUsable = !layerAOccluded && (layerALocked || colorUsable)
+
         if (!rawUsable) {
             consecutiveLostFrames++
             smoothedConfidence *= 0.72f
-            if (consecutiveLostFrames >= 4) {
+            if (consecutiveLostFrames >= 4 && !layerAOccluded) {
                 cubeLocked = false
             }
             val hint = when {
+                layerAOccluded -> "Occluded #${track.objectId} — holding pose"
                 handMotion.isOccluded -> "Occluded — holding last pose"
                 handMotion.globalCameraShake >= 0.45f -> "Camera shake — stabilizing"
                 !observation.cubePresent -> "Searching for cube"
@@ -117,8 +123,8 @@ class CubePoseTracker(
             }
             return CubePoseUpdate(
                 cameraState = CameraState(yawDeg = currentYaw, pitchDeg = currentPitch, zoom = currentZoom),
-                poseConfidence = smoothedConfidence.coerceIn(0f, 1f),
-                cubeLocked = cubeLocked,
+                poseConfidence = (track?.trackingConfidence ?: smoothedConfidence).coerceIn(0f, 1f),
+                cubeLocked = cubeLocked || layerAOccluded,
                 dominantCenterColor = confirmedCenterColor,
                 trackingStatusHint = hint,
             )
@@ -126,11 +132,18 @@ class CubePoseTracker(
 
         consecutiveLostFrames = 0
         cubeLocked = true
-        smoothedConfidence = smoothedConfidence * 0.55f + observation.meanConfidence * 0.45f
+        val frameConf = if (layerALocked && track != null) {
+            track.trackingConfidence
+        } else {
+            observation.meanConfidence
+        }
+        smoothedConfidence = smoothedConfidence * 0.55f + frameConf * 0.45f
 
-        // Hysteresis filter on center sticker (index 4) to prevent frame-to-frame color flicker.
+        // Hysteresis filter on center sticker (index 4) ONLY when Layer B sticker colors are genuinely readable.
         val centerSticker = observation.stickers.getOrNull(4)
-        if (snapToVisibleFace &&
+        val allowColorSnap = (track?.colorsReadable != false) && colorUsable
+        if (allowColorSnap &&
+            snapToVisibleFace &&
             !inManualCooldown &&
             centerSticker != null &&
             !centerSticker.isUncertain &&
@@ -159,15 +172,21 @@ class CubePoseTracker(
             targetPitch = currentPitch
             targetZoom = currentZoom
         } else {
-            // Centroid offset inside [0..1] drives gentle parallax tilt so cube tracks hand movement live.
-            val offsetX = (observation.centroidX - 0.5f).coerceIn(-0.45f, 0.45f)
-            val offsetY = (observation.centroidY - 0.5f).coerceIn(-0.45f, 0.45f)
-            targetYaw = normalizeYaw(baseYaw + offsetX * yawParallaxRangeDeg * 2f)
+            val cx = if (layerALocked && track != null) track.centerX else observation.centroidX
+            val cy = if (layerALocked && track != null) track.centerY else observation.centroidY
+            val offsetX = (cx - 0.5f).coerceIn(-0.45f, 0.45f)
+            val offsetY = (cy - 0.5f).coerceIn(-0.45f, 0.45f)
+            val angleBias = if (layerALocked && track != null) (track.orientationDeg * 0.35f).coerceIn(-16f, 16f) else 0f
+            targetYaw = normalizeYaw(baseYaw + offsetX * yawParallaxRangeDeg * 2f + angleBias)
             targetPitch = (basePitch - offsetY * pitchParallaxRangeDeg * 2f).coerceIn(MIN_PITCH_DEG, MAX_PITCH_DEG)
-            val bounds = observation.detectedBounds
-            targetZoom = if (bounds != null && bounds.isDetected) {
+            val span = if (layerALocked && track != null && track.spanFraction > 0.05f) {
+                track.spanFraction
+            } else {
+                observation.detectedBounds?.takeIf { it.isDetected }?.spanFraction
+            }
+            targetZoom = if (span != null) {
                 // Map typical handheld span [0.24..0.72] -> gentle AR scale [0.80..1.25]
-                (0.80f + ((bounds.spanFraction - 0.24f) / 0.48f) * 0.45f).coerceIn(0.80f, 1.25f)
+                (0.80f + ((span - 0.24f) / 0.48f) * 0.45f).coerceIn(0.80f, 1.25f)
             } else {
                 defaultCamera.zoom
             }
@@ -178,7 +197,12 @@ class CubePoseTracker(
         currentPitch = (currentPitch + (targetPitch - currentPitch) * alpha).coerceIn(MIN_PITCH_DEG, MAX_PITCH_DEG)
         currentZoom = (currentZoom + (targetZoom - currentZoom) * (alpha * 0.65f)).coerceIn(0.75f, 1.30f)
 
-        val faceLabel = confirmedCenterColor?.label?.let { "Locked ($it front)" } ?: "Cube locked"
+        val faceLabel = when {
+            layerALocked && track != null && !track.colorsReadable -> "Geometry locked #${track.objectId}"
+            confirmedCenterColor != null -> "Locked (${confirmedCenterColor!!.label} front)"
+            layerALocked && track != null -> "Cube locked #${track.objectId}"
+            else -> "Cube locked"
+        }
         return CubePoseUpdate(
             cameraState = CameraState(yawDeg = currentYaw, pitchDeg = currentPitch, zoom = currentZoom),
             poseConfidence = smoothedConfidence.coerceIn(0f, 1f),

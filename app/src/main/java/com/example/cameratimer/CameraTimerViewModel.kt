@@ -90,6 +90,7 @@ data class CameraTimerUiState(
     val detectedBounds: DetectedCubeRegion? = null,
     val liveDetectedColors: List<CubeColor> = emptyList(),
     val liveFrameAspect: Float = 16f / 9f,
+    val physicalTrack: PhysicalTrackSnapshot? = null,
 ) {
     val faceTurnCount: Int get() = recognizedMoves.count { !it.isRotation }
     val rotationCount: Int get() = recognizedMoves.count { it.isRotation }
@@ -858,6 +859,7 @@ class CameraTimerViewModel(
             poseTrackingHint = "Searching for cube",
             detectedBounds = null,
             liveDetectedColors = emptyList(),
+            physicalTrack = null,
             statusNote = "Ready for next AR camera solve.",
         )
         if (generateNextScramble) {
@@ -944,14 +946,24 @@ class CameraTimerViewModel(
                 nowMs = if (observation.timestampMs > 0L) observation.timestampMs else monotonicClockMs(),
                 snapToVisibleFace = before.phase == CameraSolveModePhase.SETUP || before.phase == CameraSolveModePhase.INSPECTION,
             )
+            val readableColors = if (
+                observation.cubePresent &&
+                observation.colors.size == 9 &&
+                (observation.physicalTrack?.colorsReadable ?: (observation.meanConfidence >= 0.52f))
+            ) {
+                observation.colors
+            } else {
+                emptyList()
+            }
             before.copy(
                 cameraState = poseUpdate.cameraState,
                 poseConfidence = poseUpdate.poseConfidence,
                 cubeLocked = poseUpdate.cubeLocked,
                 poseTrackingHint = poseUpdate.trackingStatusHint,
                 detectedBounds = observation.detectedBounds,
-                liveDetectedColors = if (observation.cubePresent && observation.colors.size == 9) observation.colors else emptyList(),
+                liveDetectedColors = readableColors,
                 liveFrameAspect = observation.frameAspect,
+                physicalTrack = observation.physicalTrack,
             ).also { _uiState.value = it }
         } else {
             if (before.liveFrameAspect != observation.frameAspect) {

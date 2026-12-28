@@ -360,6 +360,7 @@ fun CameraTimerScreen(
                     detectedColors = uiState.liveDetectedColors,
                     cubeLocked = uiState.cubeLocked,
                     frameAspect = uiState.liveFrameAspect,
+                    physicalTrack = uiState.physicalTrack,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -402,6 +403,7 @@ fun CameraTimerScreen(
                         detectedColors = uiState.liveDetectedColors,
                         cubeLocked = uiState.cubeLocked,
                         frameAspect = uiState.liveFrameAspect,
+                        physicalTrack = uiState.physicalTrack,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -450,9 +452,18 @@ fun CameraTimerScreen(
                 .then(runningTapModifier),
         ) {
             val activeScramble = uiState.scrambleText.ifBlank { initialScramble }
+            val pTrack = uiState.physicalTrack
             val statusBadge = when (uiState.phase) {
                 CameraSolveModePhase.SETUP -> when {
                     !hasCameraPermission -> null
+                    pTrack?.trackingState == PhysicalTrackingState.PREDICTED_OCCLUDED ->
+                        "OCCLUDED #${pTrack.objectId}"
+                    pTrack?.trackingState == PhysicalTrackingState.REACQUIRED ->
+                        "REACQUIRED #${pTrack.objectId}"
+                    pTrack?.isVisibleNow == true && !pTrack.colorsReadable ->
+                        "GEO #${pTrack.objectId} ${(pTrack.trackingConfidence * 100).toInt()}%"
+                    pTrack?.isVisibleNow == true ->
+                        "LOCKED #${pTrack.objectId} ${(pTrack.trackingConfidence * 100).toInt()}%"
                     uiState.cubeLocked -> "LOCKED ${(uiState.poseConfidence * 100).toInt()}%"
                     uiState.frameProfile.framesAnalyzed > 0L -> "SEARCHING"
                     else -> null
