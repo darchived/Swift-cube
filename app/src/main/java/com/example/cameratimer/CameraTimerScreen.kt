@@ -330,7 +330,8 @@ fun CameraTimerScreen(
     }
 
     val isRunningCleanMode = uiState.phase == CameraSolveModePhase.RUNNING && !runningControlsVisible
-    val useFullCameraBg = personalization.arEnvironmentMode != AutoTrackEnvironmentMode.WALLPAPER_BACKDROP
+    val hasWallpaperOverride = personalization.isUsingCustomWallpaper || personalization.isUsingLiveWallpaper || personalization.hasBuiltInWallpaperOverride
+    val useFullCameraBg = (personalization.arEnvironmentMode != AutoTrackEnvironmentMode.WALLPAPER_BACKDROP) && !hasWallpaperOverride
     val mirrorFront = activeLens == AutoTrackCameraLens.FRONT
 
     val hudBody: @Composable BoxScope.() -> Unit = {
