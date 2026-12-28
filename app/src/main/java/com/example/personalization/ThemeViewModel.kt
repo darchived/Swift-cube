@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -143,7 +144,7 @@ class ThemeViewModel(
         }
     }
 
-    fun resetToDefault() {
+    fun resetToDefault(): Job {
         val prevPath = _uiState.value.config.backgroundImagePath
         val defaultPreset = BuiltInAppThemes.swiftMono
         hasUserEdited.set(true)
@@ -154,7 +155,7 @@ class ThemeViewModel(
             activePresetId = defaultPreset.id,
             statusBanner = "Restored SWIFT CUBE v1.0.1 defaults.",
         )
-        viewModelScope.launch {
+        return viewModelScope.launch {
             try {
                 repository.saveActiveTheme(defaultPreset.config, defaultPreset.id)
                 if (prevPath != null) {
