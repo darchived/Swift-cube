@@ -174,10 +174,19 @@ class Phase10AutoTrackTest {
         composeRule.onNodeWithTag("camera_landscape_scramble").assertIsDisplayed()
         composeRule.onNodeWithTag("camera_ar_cube_container").assertIsDisplayed()
         composeRule.onNodeWithTag("camera_elapsed_time").assertIsDisplayed()
-        composeRule.onNodeWithTag("camera_preview_2d_container").assertIsDisplayed()
         composeRule.onNodeWithTag("camera_hud_menu_btn").assertIsDisplayed()
-        composeRule.onNodeWithTag("camera_scan_6_faces_btn").assertIsDisplayed()
-        composeRule.onNodeWithTag("camera_ar_start_btn").assertIsDisplayed()
+        // Clean CubePulse-style AR SETUP screen has NO bottom button dock and NO corner 2D net
+        composeRule.onNodeWithTag("camera_preview_2d_container").assertDoesNotExist()
+        composeRule.onNodeWithTag("camera_scan_6_faces_btn").assertDoesNotExist()
+        composeRule.onNodeWithTag("camera_ar_start_btn").assertDoesNotExist()
+        // Both actions remain accessible cleanly inside the overflow menu
+        composeRule.onNodeWithTag("camera_hud_menu_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("camera_menu_start_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("camera_menu_scan_6").assertIsDisplayed()
+        // Dismiss menu before continuing
+        composeRule.onNodeWithTag("camera_hud_menu_btn").performClick()
+        composeRule.waitForIdle()
 
         // Penalty & HIDE pills appear once in PAUSED/REPORT (keeping SETUP/RUNNING clean)
         vm.confirmScrambleAndStartInspection(inspectionEnabled = false)

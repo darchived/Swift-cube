@@ -200,10 +200,14 @@ class MainActivity : ComponentActivity() {
                 appThemeConfig = themeState.effectiveConfig,
             ) {
                 val darkTheme = resolveDarkTheme(uiState.themeMode, themeState.effectiveConfig)
+                val isImmersiveArActive = androidx.compose.runtime.remember {
+                    androidx.compose.runtime.mutableStateOf(false)
+                }
                 SyncSystemBars(activity = this, darkTheme = darkTheme)
 
                 AppBackgroundHost(
                     config = themeState.effectiveConfig,
+                    showOverlay = !isImmersiveArActive.value,
                     onMissingWallpaper = themeViewModel::recoverMissingWallpaper,
                     modifier = Modifier.fillMaxSize(),
                 ) {
@@ -220,6 +224,7 @@ class MainActivity : ComponentActivity() {
                         cameraTimerViewModel = cameraTimerViewModel,
                         externalTimerViewModel = externalTimerViewModel,
                         communityViewModel = communityViewModel,
+                        onImmersiveArChanged = { isImmersiveArActive.value = it },
                     )
                 }
             }

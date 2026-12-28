@@ -1,2 +1,2 @@
-246a8c560ee63600240fe9c060ea5aa1bcdf51ca42a265396600ddb9a9c17ed1  SWIFT-CUBE-v1.0.6-beta-debug.apk
-c93de0dfd06eab3c4785104bdf9ba7a8d545c6a43f764acea48f998e1fae5e00  SWIFT-CUBE-v1.0.6-beta-diagnostic.apk
+9bffbf0c7c8ae8738ba297330109066402d968a56ecd05ebbd818a10efb914e8  SWIFT-CUBE-v1.0.7-beta-debug.apk
+1bf70d65f591bb8bf8b8fd12157b63a9b12e5b578c19070b8ab3788866bce3ec  SWIFT-CUBE-v1.0.7-beta-diagnostic.apk

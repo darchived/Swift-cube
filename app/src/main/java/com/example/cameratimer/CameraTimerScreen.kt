@@ -8,7 +8,9 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
+import android.view.WindowManager
 import android.speech.tts.TextToSpeech
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -21,9 +23,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -89,6 +93,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.personalization.AppBackgroundHost
 import com.example.personalization.AppThemeConfig
@@ -162,6 +169,7 @@ fun CameraTimerScreen(
     modifier: Modifier = Modifier,
     personalization: AppThemeConfig = AppThemeConfig(),
     timerSettings: TimerBehaviorSettings = TimerBehaviorSettings(),
+    drawOwnBackground: Boolean = true,
     onSelectCameraLens: ((AutoTrackCameraLens) -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
 ) {
@@ -180,16 +188,46 @@ fun CameraTimerScreen(
         )
     }
 
-    // Lock screen to sensor landscape while Auto Track HUD is active, restoring prior orientation on exit
+    // Lock screen to sensor landscape + full-bleed edge-to-edge under display cutout + transient system bars
     DisposableEffect(context) {
         val activity = context.findActivity()
+        val window = activity?.window
         val previousOrientation = activity?.requestedOrientation
+        val previousCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window?.attributes?.layoutInDisplayCutoutMode
+        } else {
+            null
+        }
         runCatching {
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            if (window != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    val attrs = window.attributes
+                    attrs.layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    window.attributes = attrs
+                }
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    hide(WindowInsetsCompat.Type.systemBars())
+                }
+            }
         }
         onDispose {
-            if (activity != null && previousOrientation != null) {
-                runCatching { activity.requestedOrientation = previousOrientation }
+            runCatching {
+                if (window != null) {
+                    WindowCompat.getInsetsController(window, window.decorView)
+                        .show(WindowInsetsCompat.Type.systemBars())
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && previousCutoutMode != null) {
+                        val attrs = window.attributes
+                        attrs.layoutInDisplayCutoutMode = previousCutoutMode
+                        window.attributes = attrs
+                    }
+                }
+                if (activity != null && previousOrientation != null) {
+                    activity.requestedOrientation = previousOrientation
+                }
             }
         }
     }
@@ -295,122 +333,130 @@ fun CameraTimerScreen(
     val useFullCameraBg = personalization.arEnvironmentMode != AutoTrackEnvironmentMode.WALLPAPER_BACKDROP
     val mirrorFront = activeLens == AutoTrackCameraLens.FRONT
 
-    Box(modifier = modifier.fillMaxSize()) {
-        // Layer 1: Full-screen personalized wallpaper / backdrop OR full-bleed camera feed
-        AppBackgroundHost(
-            config = personalization,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            if (useFullCameraBg) {
-                CleanCameraPreviewBox(
-                    hasPermission = hasCameraPermission,
-                    cameraError = cameraError,
-                    retryNonce = cameraRetryNonce,
-                    onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                    onOpenAppSettings = openAppSettingsAction,
-                    onRetryCamera = {
-                        cameraError = null
-                        cameraRetryNonce++
-                    },
-                    onCameraError = { cameraError = it },
-                    onFrame = { image -> viewModel.onCameraFrame(image, mirrorHorizontal = mirrorFront) },
-                    lifecycleOwner = lifecycleOwner,
-                    environmentMode = personalization.arEnvironmentMode,
-                    cameraLens = activeLens,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else if (hasCameraPermission) {
-                // Keep CameraX ImageAnalysis running smoothly over Wallpaper Frame (1dp hidden unless PIP toggled)
-                CleanCameraPreviewBox(
-                    hasPermission = hasCameraPermission,
-                    cameraError = cameraError,
-                    retryNonce = cameraRetryNonce,
-                    onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                    onOpenAppSettings = openAppSettingsAction,
-                    onRetryCamera = {
-                        cameraError = null
-                        cameraRetryNonce++
-                    },
-                    onCameraError = { cameraError = it },
-                    onFrame = { image -> viewModel.onCameraFrame(image, mirrorHorizontal = mirrorFront) },
-                    lifecycleOwner = lifecycleOwner,
-                    environmentMode = personalization.arEnvironmentMode,
-                    cameraLens = activeLens,
-                    hiddenMinimized = !showLandscapeCameraDrawer || isRunningCleanMode,
-                    modifier = if (showLandscapeCameraDrawer && !isRunningCleanMode) {
-                        Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(SwiftCubeSpacing.Md)
-                            .size(width = 188.dp, height = 118.dp)
-                            .clip(personalization.resolveHudShape())
-                            .border(1.dp, personalization.resolveHudBorderColor(), personalization.resolveHudShape())
-                    } else {
-                        Modifier.align(Alignment.TopStart)
-                    },
-                )
-            }
+    val hudBody: @Composable BoxScope.() -> Unit = {
+        if (useFullCameraBg) {
+            CleanCameraPreviewBox(
+                hasPermission = hasCameraPermission,
+                cameraError = cameraError,
+                retryNonce = cameraRetryNonce,
+                onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                onOpenAppSettings = openAppSettingsAction,
+                onRetryCamera = {
+                    cameraError = null
+                    cameraRetryNonce++
+                },
+                onCameraError = { cameraError = it },
+                onFrame = { image -> viewModel.onCameraFrame(image, mirrorHorizontal = mirrorFront) },
+                lifecycleOwner = lifecycleOwner,
+                environmentMode = personalization.arEnvironmentMode,
+                cameraLens = activeLens,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (hasCameraPermission) {
+            // Keep CameraX ImageAnalysis running smoothly over full-bleed wallpaper (1dp hidden unless PIP toggled)
+            CleanCameraPreviewBox(
+                hasPermission = hasCameraPermission,
+                cameraError = cameraError,
+                retryNonce = cameraRetryNonce,
+                onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                onOpenAppSettings = openAppSettingsAction,
+                onRetryCamera = {
+                    cameraError = null
+                    cameraRetryNonce++
+                },
+                onCameraError = { cameraError = it },
+                onFrame = { image -> viewModel.onCameraFrame(image, mirrorHorizontal = mirrorFront) },
+                lifecycleOwner = lifecycleOwner,
+                environmentMode = personalization.arEnvironmentMode,
+                cameraLens = activeLens,
+                hiddenMinimized = !showLandscapeCameraDrawer || isRunningCleanMode,
+                modifier = if (showLandscapeCameraDrawer && !isRunningCleanMode) {
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .displayCutoutPadding()
+                        .padding(SwiftCubeSpacing.Md)
+                        .size(width = 188.dp, height = 118.dp)
+                        .clip(personalization.resolveHudShape())
+                        .border(1.dp, personalization.resolveHudBorderColor(), personalization.resolveHudShape())
+                } else {
+                    Modifier.align(Alignment.TopStart)
+                },
+            )
+        }
 
-            // Subtle atmospheric vignette keeping white digits ultra-crisp
+        // Only add a whisper-light readability tint in live camera mode; keep wallpaper mode 100% pure & bright
+        if (useFullCameraBg) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = if (useFullCameraBg) 0.18f else 0.12f)),
+                    .background(Color.Black.copy(alpha = 0.08f)),
             )
+        }
 
-            val runningTapModifier = if (uiState.phase == CameraSolveModePhase.RUNNING) {
-                Modifier.clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) {
-                    runningControlsVisible = !runningControlsVisible
-                }
-            } else {
-                Modifier
+        val runningTapModifier = if (uiState.phase == CameraSolveModePhase.RUNNING) {
+            Modifier.clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) {
+                runningControlsVisible = !runningControlsVisible
+            }
+        } else {
+            Modifier
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(runningTapModifier),
+        ) {
+            val activeScramble = uiState.scrambleText.ifBlank { initialScramble }
+            val statusBadge = when (uiState.phase) {
+                CameraSolveModePhase.SETUP -> null
+                CameraSolveModePhase.SCRAMBLE_CHECK -> "VERIFY ${uiState.scrambleMatchCount}/9"
+                CameraSolveModePhase.INSPECTION -> "INSPECTION"
+                CameraSolveModePhase.RUNNING -> uiState.recognitionState.label.uppercase()
+                CameraSolveModePhase.PAUSED -> "PAUSED"
+                CameraSolveModePhase.REPORT -> if (uiState.report?.isVerifiedSolved == true) "SOLVED" else "STOPPED"
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(runningTapModifier),
-            ) {
-                val activeScramble = uiState.scrambleText.ifBlank { initialScramble }
-                val statusBadge = when (uiState.phase) {
-                    CameraSolveModePhase.SETUP -> if (uiState.opticalCalibrationActive) "AR READY · CAL" else "AR TIMER"
-                    CameraSolveModePhase.SCRAMBLE_CHECK -> "VERIFY ${uiState.scrambleMatchCount}/9"
-                    CameraSolveModePhase.INSPECTION -> "INSPECTION"
-                    CameraSolveModePhase.RUNNING -> uiState.recognitionState.label.uppercase()
-                    CameraSolveModePhase.PAUSED -> "PAUSED"
-                    CameraSolveModePhase.REPORT -> if (uiState.report?.isVerifiedSolved == true) "SOLVED" else "STOPPED"
-                }
-
-                // Minimal top bar: ONLY Back + status pill + scramble + ONE overflow menu icon (hidden in RUNNING)
-                if (!isRunningCleanMode) {
-                    AutoTrackTopActionBar(
-                        statusLabel = statusBadge,
-                        scrambleText = if (!hudDimmed) activeScramble else "",
-                        activeLens = activeLens,
-                        onCycleLens = {
-                            val next = when (activeLens) {
-                                AutoTrackCameraLens.FRONT -> AutoTrackCameraLens.BACK
-                                AutoTrackCameraLens.BACK -> AutoTrackCameraLens.EXTERNAL
-                                AutoTrackCameraLens.EXTERNAL -> AutoTrackCameraLens.FRONT
-                            }
-                            activeLens = next
-                            onSelectCameraLens?.invoke(next)
-                        },
-                        showCameraToggle = personalization.arEnvironmentMode == AutoTrackEnvironmentMode.WALLPAPER_BACKDROP,
-                        cameraDrawerOpen = showLandscapeCameraDrawer,
-                        onToggleCameraDrawer = { showLandscapeCameraDrawer = !showLandscapeCameraDrawer },
-                        onScanSixFaces = viewModel::startSixFaceScan,
-                        onResetSolved = viewModel::resetToSolvedStart,
-                        onNewScramble = viewModel::generateFreshScramble,
-                        onOpenSettings = onOpenSettings,
-                        onOpenPrivacy = { viewModel.setPrivacyNoticeVisible(true) },
-                        onOpenDiagnostics = { viewModel.setDiagnosticsSheetVisible(true) },
-                        onBack = onBack,
-                        themeConfig = personalization,
-                    )
-                }
+            // Minimal transparent top row: ONLY Back + floating scramble + ONE overflow menu icon (zero dark bar!)
+            if (!isRunningCleanMode) {
+                AutoTrackTopActionBar(
+                    statusLabel = statusBadge,
+                    scrambleText = if (!hudDimmed) activeScramble else "",
+                    activeLens = activeLens,
+                    hasCameraPermission = hasCameraPermission,
+                    onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                    onStartSession = {
+                        viewModel.beginArSession(
+                            scrambleVerificationRequired = false,
+                            inspectionEnabled = timerSettings.inspectionEnabled,
+                            voiceAlertEnabled = timerSettings.arInspectionVoiceAlert,
+                            inspectionDurationSec = timerSettings.inspectionDurationSec,
+                        )
+                    },
+                    onCycleLens = {
+                        val next = when (activeLens) {
+                            AutoTrackCameraLens.FRONT -> AutoTrackCameraLens.BACK
+                            AutoTrackCameraLens.BACK -> AutoTrackCameraLens.EXTERNAL
+                            AutoTrackCameraLens.EXTERNAL -> AutoTrackCameraLens.FRONT
+                        }
+                        activeLens = next
+                        onSelectCameraLens?.invoke(next)
+                    },
+                    showCameraToggle = personalization.arEnvironmentMode == AutoTrackEnvironmentMode.WALLPAPER_BACKDROP,
+                    cameraDrawerOpen = showLandscapeCameraDrawer,
+                    onToggleCameraDrawer = { showLandscapeCameraDrawer = !showLandscapeCameraDrawer },
+                    onScanSixFaces = viewModel::startSixFaceScan,
+                    onResetSolved = viewModel::resetToSolvedStart,
+                    onNewScramble = viewModel::generateFreshScramble,
+                    onOpenSettings = onOpenSettings,
+                    onOpenPrivacy = { viewModel.setPrivacyNoticeVisible(true) },
+                    onOpenDiagnostics = { viewModel.setDiagnosticsSheetVisible(true) },
+                    onBack = onBack,
+                    themeConfig = personalization,
+                )
+            }
 
                 if (!isRunningCleanMode) {
                     uiState.statusBanner?.let { banner ->
@@ -460,6 +506,18 @@ fun CameraTimerScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             }
+        }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        if (drawOwnBackground) {
+            AppBackgroundHost(
+                config = personalization,
+                showOverlay = false,
+                modifier = Modifier.fillMaxSize(),
+                content = hudBody,
+            )
+        } else {
+            Box(modifier = Modifier.fillMaxSize(), content = hudBody)
         }
     }
 
@@ -529,9 +587,12 @@ fun CameraTimerScreen(
 
 @Composable
 private fun AutoTrackTopActionBar(
-    statusLabel: String,
+    statusLabel: String?,
     scrambleText: String,
     activeLens: AutoTrackCameraLens,
+    hasCameraPermission: Boolean,
+    onRequestPermission: () -> Unit,
+    onStartSession: () -> Unit,
     onCycleLens: () -> Unit,
     showCameraToggle: Boolean,
     cameraDrawerOpen: Boolean,
@@ -547,11 +608,6 @@ private fun AutoTrackTopActionBar(
 ) {
     val primaryColor = if (themeConfig.useDefaultPalette) Color(0xFFB91C1C) else Color(themeConfig.primaryColorHex or 0xFF000000L)
     val onPrimaryColor = if (themeConfig.useDefaultPalette) Color.White else Color(PersonalizationColorMath.computeOnAccentArgb(themeConfig.primaryColorHex))
-    val barBg = when (themeConfig.hudBarFillStyle) {
-        HudBarFillStyle.TRANSPARENT -> Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.25f), Color.Transparent))
-        HudBarFillStyle.GLASS -> Brush.verticalGradient(listOf(themeConfig.resolveHudDockColor(), Color.Transparent))
-        HudBarFillStyle.FILLED -> Brush.verticalGradient(listOf(themeConfig.resolveHudDockColor(), themeConfig.resolveHudDockColor().copy(alpha = 0.72f)))
-    }
     val pillShape = themeConfig.resolveHudShape()
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -564,8 +620,8 @@ private fun AutoTrackTopActionBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .displayCutoutPadding()
             .heightIn(min = 48.dp)
-            .background(barBg)
             .padding(horizontal = SwiftCubeSpacing.Sm, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -581,19 +637,21 @@ private fun AutoTrackTopActionBar(
             )
         }
 
-        Surface(
-            color = primaryColor.copy(alpha = 0.85f),
-            shape = pillShape,
-            modifier = Modifier.testTag("camera_hud_status_pill"),
-        ) {
-            Text(
-                text = statusLabel,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = onPrimaryColor,
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            )
+        if (!statusLabel.isNullOrBlank()) {
+            Surface(
+                color = primaryColor.copy(alpha = 0.85f),
+                shape = pillShape,
+                modifier = Modifier.testTag("camera_hud_status_pill"),
+            ) {
+                Text(
+                    text = statusLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = onPrimaryColor,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
         }
 
         if (scrambleText.isNotBlank()) {
@@ -601,7 +659,7 @@ private fun AutoTrackTopActionBar(
                 text = scrambleText,
                 style = MonoMetricStyle.copy(
                     color = Color.White,
-                    shadow = Shadow(color = Color.Black.copy(alpha = 0.72f), offset = Offset(0f, 1f), blurRadius = 6f),
+                    shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), offset = Offset(0f, 1f), blurRadius = 8f),
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -614,7 +672,7 @@ private fun AutoTrackTopActionBar(
             Spacer(modifier = Modifier.weight(1f))
         }
 
-        // Single clean overflow menu holding all secondary controls (no cluttered button row!)
+        // Single clean overflow menu holding all controls (zero permanent buttons blocking the wallpaper!)
         Box {
             IconButton(
                 onClick = { menuExpanded = true },
@@ -630,6 +688,26 @@ private fun AutoTrackTopActionBar(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
             ) {
+                if (!hasCameraPermission) {
+                    DropdownMenuItem(
+                        text = { Text("Allow Camera") },
+                        leadingIcon = { Icon(Icons.Outlined.CameraAlt, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onRequestPermission()
+                        },
+                        modifier = Modifier.testTag("camera_permission_grant_btn"),
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("Start / Inspect") },
+                    leadingIcon = { Icon(Icons.Outlined.PlayArrow, contentDescription = null) },
+                    onClick = {
+                        menuExpanded = false
+                        onStartSession()
+                    },
+                    modifier = Modifier.testTag("camera_menu_start_btn"),
+                )
                 DropdownMenuItem(
                     text = { Text("Scan 6 Faces") },
                     leadingIcon = { Icon(Icons.Outlined.CenterFocusStrong, contentDescription = null) },
@@ -726,13 +804,18 @@ private fun LandscapeAutoTrackHud(
     onOpenFullReport: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.padding(horizontal = SwiftCubeSpacing.Md, vertical = SwiftCubeSpacing.Xs)) {
+    val isCleanArena = isRunningCleanMode || (uiState.phase == CameraSolveModePhase.SETUP && !uiState.sixFaceScan.active)
+    Box(
+        modifier = modifier
+            .displayCutoutPadding()
+            .padding(horizontal = SwiftCubeSpacing.Md, vertical = SwiftCubeSpacing.Xs),
+    ) {
         // Center Arena matching MP4 frames:
-        // Left-middle tilted floating 3D Cube + Center/Right huge white tnum digits (plus pills when not RUNNING)
+        // Left-middle tilted floating 3D Cube + Center/Right huge white tnum digits (ZERO buttons in SETUP/RUNNING)
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = if (isRunningCleanMode) 8.dp else 52.dp),
+                .padding(bottom = if (isCleanArena) 8.dp else 52.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
         ) {
@@ -797,6 +880,27 @@ private fun LandscapeAutoTrackHud(
                     TimeFormatter.format(uiState.elapsedMs, personalization.timerDisplayPrecision)
                 }
 
+                val timerTapModifier = when (uiState.phase) {
+                    CameraSolveModePhase.SETUP -> Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        viewModel.beginArSession(
+                            scrambleVerificationRequired = false,
+                            inspectionEnabled = timerSettings.inspectionEnabled,
+                            voiceAlertEnabled = timerSettings.arInspectionVoiceAlert,
+                            inspectionDurationSec = timerSettings.inspectionDurationSec,
+                        )
+                    }
+                    CameraSolveModePhase.INSPECTION -> Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        viewModel.startCameraSolve()
+                    }
+                    else -> Modifier
+                }
+
                 Text(
                     text = displayDigits,
                     style = MaterialTheme.typography.displayLarge.copy(
@@ -816,7 +920,9 @@ private fun LandscapeAutoTrackHud(
                         Color.White
                     },
                     maxLines = 1,
-                    modifier = Modifier.testTag("camera_elapsed_time"),
+                    modifier = Modifier
+                        .then(timerTapModifier)
+                        .testTag("camera_elapsed_time"),
                 )
 
                 if (!isRunningCleanMode &&
@@ -914,7 +1020,6 @@ private fun LandscapeAutoTrackHud(
                         onCancel = viewModel::cancelSixFaceScan,
                     )
                 } else if (
-                    uiState.phase == CameraSolveModePhase.SETUP ||
                     uiState.phase == CameraSolveModePhase.SCRAMBLE_CHECK ||
                     uiState.phase == CameraSolveModePhase.INSPECTION ||
                     uiState.phase == CameraSolveModePhase.REPORT ||
@@ -932,37 +1037,6 @@ private fun LandscapeAutoTrackHud(
                         onOpenFullReport = onOpenFullReport,
                     )
                 }
-            }
-        }
-
-        // Optional corner 2D unfolded net shows ONLY the target scramble (never mutating the live 3D AR cube)
-        val previewNetState = uiState.targetScrambleState
-        if (!isRunningCleanMode &&
-            !uiState.sixFaceScan.active &&
-            personalization.scramblePreviewEnabled &&
-            !hudDimmed &&
-            previewNetState != null &&
-            uiState.phase == CameraSolveModePhase.SETUP
-        ) {
-            val netAlign = if (personalization.scramblePreviewPosition == PreviewPositionPreset.BOTTOM) {
-                Alignment.BottomEnd
-            } else {
-                Alignment.TopEnd
-            }
-            Box(
-                modifier = Modifier
-                    .align(netAlign)
-                    .padding(bottom = if (netAlign == Alignment.BottomEnd) 58.dp else 0.dp)
-                    .size(
-                        width = (personalization.scramblePreviewSize.heightDp * 1.38f).dp,
-                        height = (personalization.scramblePreviewSize.heightDp * 0.94f).dp,
-                    )
-                    .background(personalization.resolveHudDockColor(), personalization.resolveHudShape())
-                    .border(1.dp, personalization.resolveHudBorderColor(), personalization.resolveHudShape())
-                    .padding(4.dp)
-                    .testTag("camera_preview_2d_container"),
-            ) {
-                ScrambleDiagram2D(cubeState = previewNetState)
             }
         }
     }

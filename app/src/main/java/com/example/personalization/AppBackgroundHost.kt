@@ -182,6 +182,7 @@ fun BuiltInWallpaperLayer(
 fun AppBackgroundHost(
     config: AppThemeConfig,
     modifier: Modifier = Modifier,
+    showOverlay: Boolean = true,
     onMissingWallpaper: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -270,7 +271,7 @@ fun AppBackgroundHost(
                             translationY = config.imageOffsetY.coerceIn(-1f, 1f) * 220f
                         },
                 )
-                if (config.overlayOpacity > 0.01f) {
+                if (showOverlay && config.overlayOpacity > 0.01f) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -288,7 +289,7 @@ fun AppBackgroundHost(
                     onMissingVideo = onMissingWallpaper,
                     modifier = Modifier.fillMaxSize(),
                 )
-                if (config.overlayOpacity > 0.01f) {
+                if (showOverlay && config.overlayOpacity > 0.01f) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()

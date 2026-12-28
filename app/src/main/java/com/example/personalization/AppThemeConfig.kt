@@ -69,7 +69,7 @@ data class AppThemeConfig(
     val wallpaperOpacity: Float = 1f, // 0f..1f
     val wallpaperBlurDp: Float = 0f, // 0f..20f
     val overlayColorHex: Long = 0xFF000000L,
-    val overlayOpacity: Float = 0.35f,
+    val overlayOpacity: Float = 0f,
 
     // Bars, surfaces, borders & spacing (rounder modern defaults in v1.0.6)
     val surfaceColorHex: Long = 0xFF141414L,
@@ -287,7 +287,7 @@ data class AppThemeConfig(
             wallpaperOpacity = optFiniteFloat(obj, "wallpaperOpacity", 1.0).coerceIn(0f, 1f),
             wallpaperBlurDp = optFiniteFloat(obj, "wallpaperBlurDp", 0.0).coerceIn(0f, 20f),
             overlayColorHex = obj.optLong("overlayColorHex", 0xFF000000L),
-            overlayOpacity = optFiniteFloat(obj, "overlayOpacity", 0.35).coerceIn(0f, 0.92f),
+            overlayOpacity = optFiniteFloat(obj, "overlayOpacity", 0.0).coerceIn(0f, 0.92f),
             surfaceColorHex = obj.optLong("surfaceColorHex", 0xFF141414L),
             navBarColorHex = obj.optLong("navBarColorHex", 0xFF0F0F0FL),
             borderColorHex = obj.optLong("borderColorHex", 0xFF2B2B2BL),

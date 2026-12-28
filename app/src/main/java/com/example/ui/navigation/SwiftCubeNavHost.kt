@@ -211,6 +211,7 @@ fun SwiftCubeAppShell(
     cameraTimerViewModel: CameraTimerViewModel? = null,
     externalTimerViewModel: ExternalTimerViewModel? = null,
     communityViewModel: CommunityProfileViewModel? = null,
+    onImmersiveArChanged: (Boolean) -> Unit = {},
     navController: NavHostController = rememberNavController(),
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -252,10 +253,24 @@ fun SwiftCubeAppShell(
         }
     }
 
+    val isCameraTimerRoute = currentRoute == PlatformModules.ROUTE_TIMER_CAMERA
+    androidx.compose.runtime.LaunchedEffect(isCameraTimerRoute) {
+        onImmersiveArChanged(isCameraTimerRoute)
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { onImmersiveArChanged(false) }
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .then(
+                if (isCameraTimerRoute) {
+                    Modifier.background(Color.Transparent)
+                } else {
+                    Modifier.background(MaterialTheme.colorScheme.background)
+                },
+            ),
     ) {
         val useRail = maxWidth >= 600.dp
 
@@ -263,7 +278,13 @@ fun SwiftCubeAppShell(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing),
+                    .then(
+                        if (isCameraTimerRoute) {
+                            Modifier
+                        } else {
+                            Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+                        },
+                    ),
             ) {
                 if (!hideChrome) {
                     val activeCfg = themeUiState?.effectiveConfig
@@ -373,8 +394,8 @@ fun SwiftCubeAppShell(
             }
         } else {
             Scaffold(
-                containerColor = MaterialTheme.colorScheme.background,
-                contentWindowInsets = WindowInsets.statusBars,
+                containerColor = if (isCameraTimerRoute) Color.Transparent else MaterialTheme.colorScheme.background,
+                contentWindowInsets = if (isCameraTimerRoute) WindowInsets(0, 0, 0, 0) else WindowInsets.statusBars,
                 bottomBar = {
                     if (!hideChrome) {
                         val activeCfg = themeUiState?.effectiveConfig ?: com.example.personalization.AppThemeConfig()
@@ -732,6 +753,7 @@ private fun SwiftCubeNavHost(
                     appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
                     personalization = themeUiState?.effectiveConfig ?: com.example.personalization.AppThemeConfig(),
                     timerSettings = timerUiState?.settings ?: com.example.timer.model.TimerBehaviorSettings(),
+                    drawOwnBackground = false,
                     onSelectCameraLens = { lens ->
                         timerViewModel?.updateSettings { it.copy(arCameraLens = lens) }
                     },

@@ -51,6 +51,7 @@ fun SwiftCubeRootRouter(
     cameraTimerViewModel: CameraTimerViewModel? = null,
     externalTimerViewModel: ExternalTimerViewModel? = null,
     communityViewModel: CommunityProfileViewModel? = null,
+    onImmersiveArChanged: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val activity = context.findActivity()
@@ -219,6 +220,7 @@ fun SwiftCubeRootRouter(
                     onRemoveAvatar = viewModel::removeProfileAvatar,
                     onToggleCloudSync = viewModel::setCloudSyncEnabled,
                     onToggleOfflineOnlyAi = viewModel::setOfflineOnlyAssistant,
+                    onImmersiveArChanged = onImmersiveArChanged,
                 )
             }
         }
