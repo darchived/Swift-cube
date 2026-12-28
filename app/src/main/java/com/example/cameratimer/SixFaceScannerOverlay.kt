@@ -6,15 +6,21 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CameraAlt
@@ -41,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.timer.cube.CubeColor
 import com.example.ui.theme.SwiftCubeSpacing
+import kotlin.math.min
 
 private fun cubeColorToCompose(color: CubeColor): Color = when (color) {
     CubeColor.WHITE -> Color(0xFFF8FAFC)
@@ -52,9 +59,355 @@ private fun cubeColorToCompose(color: CubeColor): Color = when (color) {
 }
 
 /**
- * Compact landscape overlay for the real 6-face cube scanner (F -> R -> B -> L -> U -> D).
- * Auto-locks each face as soon as it stabilizes, updates the live 3D AR cube immediately,
- * and allows one-tap manual capture or redo for any face if lighting causes a misread.
+ * Full-screen live camera 6-face cube scanner (F -> R -> B -> L -> U -> D).
+ * Renders a centered SQUARE 3x3 alignment grid sized to [CubeFrameAnalyzer.ROI_FRACTION_OF_SHORT_SIDE]
+ * so the visual reticle aligns 1-to-1 with the analyzed sensor pixels, with live color dots in each
+ * cell, tap-to-fix sticker colors, lighting hint, stability bar, and one-tap Capture/Redo/Cancel.
+ */
+@Composable
+internal fun FullScreenSixFaceScannerHud(
+    scan: SixFaceScanState,
+    hasCameraPermission: Boolean,
+    onRequestPermission: () -> Unit,
+    onCycleCellColor: (Int) -> Unit,
+    onCaptureNow: () -> Unit,
+    onRedoFace: (Int) -> Unit,
+    onStartSolvedInstead: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val activeAccent = when {
+        scan.stabilityProgress >= 0.66f -> Color(0xFF22C55E)
+        scan.liveMeanConfidence >= 0.54f -> MaterialTheme.colorScheme.secondary
+        else -> Color.White.copy(alpha = 0.85f)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("six_face_scanner_overlay"),
+    ) {
+        // Centered square 3x3 alignment reticle matched to CubeFrameAnalyzer.ROI_FRACTION_OF_SHORT_SIDE
+        if (hasCameraPermission) {
+            BoxWithConstraints(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                val shortSide = min(maxWidth.value, maxHeight.value)
+                val gridDp = (shortSide * CubeFrameAnalyzer.ROI_FRACTION_OF_SHORT_SIDE).dp
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.Black.copy(alpha = 0.68f),
+                        border = BorderStroke(1.dp, activeAccent.copy(alpha = 0.75f)),
+                    ) {
+                        Text(
+                            text = "${scan.currentStepIndex + 1}/6 · ${scan.currentStep?.title ?: "FACE"}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
+
+                    // Exact square 3x3 capture grid
+                    Column(
+                        modifier = Modifier
+                            .size(gridDp)
+                            .border(2.5.dp, activeAccent, RoundedCornerShape(10.dp))
+                            .padding(3.dp)
+                            .testTag("six_face_scan_reticle_grid"),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        for (r in 0..2) {
+                            Row(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                for (c in 0..2) {
+                                    val idx = r * 3 + c
+                                    val detected = scan.liveFaceColors.getOrNull(idx)
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .border(1.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(6.dp)),
+                                    ) {
+                                        if (detected != null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(4.dp)
+                                                    .size(12.dp)
+                                                    .clip(CircleShape)
+                                                    .background(cubeColorToCompose(detected))
+                                                    .border(1.dp, Color.Black.copy(alpha = 0.75f), CircleShape),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.Black.copy(alpha = 0.68f),
+                    ) {
+                        Text(
+                            text = scan.liveLightingHint,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.92f),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Right-side compact interactive readout + editable 3x3 sticker grid (stays off the camera center!)
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = Color.Black.copy(alpha = 0.76f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .displayCutoutPadding()
+                .padding(end = 12.dp, top = 56.dp, bottom = 78.dp)
+                .width(168.dp),
+        ) {
+            Column(
+                modifier = Modifier.padding(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "Detected (tap to fix)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.85f),
+                )
+                EditableStickerGrid(
+                    colors = scan.liveFaceColors,
+                    onTapCell = onCycleCellColor,
+                    modifier = Modifier.size(114.dp),
+                )
+                Text(
+                    text = if (scan.liveFaceColors.size == 9) {
+                        "Confidence ${(scan.liveMeanConfidence * 100).toInt()}%"
+                    } else {
+                        "Point cube at grid"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = activeAccent,
+                )
+                LinearProgressIndicator(
+                    progress = { scan.stabilityProgress.coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp)),
+                    color = activeAccent,
+                    trackColor = Color.White.copy(alpha = 0.16f),
+                )
+            }
+        }
+
+        // Bottom dock: face progress chips + validation warning + Cancel / Use Solved / Capture
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = Color.Black.copy(alpha = 0.82f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .displayCutoutPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = scan.statusMessage,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!hasCameraPermission) {
+                        Button(
+                            onClick = onRequestPermission,
+                            modifier = Modifier
+                                .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                                .testTag("camera_permission_grant_btn"),
+                        ) {
+                            Text("Allow Camera")
+                        }
+                    }
+                }
+
+                if (scan.validationIssues.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.WarningAmber,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = scan.validationIssues.first(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ScanFaceStep.entries.forEachIndexed { idx, step ->
+                        val captured = scan.capturedFaces[step.face]
+                        val isCurrent = scan.currentStepIndex == idx
+                        val borderColor = when {
+                            isCurrent -> MaterialTheme.colorScheme.secondary
+                            captured != null -> Color(0xFF22C55E)
+                            else -> Color.White.copy(alpha = 0.25f)
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = when {
+                                isCurrent -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.24f)
+                                captured != null -> Color(0xFF22C55E).copy(alpha = 0.18f)
+                                else -> Color.White.copy(alpha = 0.08f)
+                            },
+                            border = BorderStroke(1.dp, borderColor),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .clickable { onRedoFace(idx) }
+                                .testTag("scan_face_chip_${step.face.notationChar}"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    text = step.face.notationChar.toString(),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
+                                )
+                                if (captured != null && captured.size == 9) {
+                                    Spacer(Modifier.width(3.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(cubeColorToCompose(captured[4]))
+                                            .border(0.5.dp, Color.Black.copy(alpha = 0.6f), RoundedCornerShape(2.dp)),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onCancel,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                            .testTag("six_face_scan_cancel_btn"),
+                    ) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Cancel scan", tint = Color.White, modifier = Modifier.size(16.dp))
+                    }
+                    OutlinedButton(
+                        onClick = onStartSolvedInstead,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                            .testTag("six_face_scan_solved_btn"),
+                    ) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Solved", color = Color.White, maxLines = 1)
+                    }
+                    Button(
+                        onClick = onCaptureNow,
+                        enabled = scan.liveFaceColors.size == 9,
+                        modifier = Modifier
+                            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                            .testTag("six_face_scan_capture_btn"),
+                    ) {
+                        Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Capture", maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditableStickerGrid(
+    colors: List<CubeColor>,
+    onTapCell: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.Black)
+            .padding(3.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        for (r in 0..2) {
+            Row(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                for (c in 0..2) {
+                    val idx = r * 3 + c
+                    val col = colors.getOrNull(idx)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(if (col != null) cubeColorToCompose(col) else Color.White.copy(alpha = 0.14f))
+                            .border(0.75.dp, Color.Black.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                            .clickable { onTapCell(idx) }
+                            .testTag("scan_preview_cell_$idx"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Legacy-compatible compact wrapper used by tests or compact layouts.
  */
 @Composable
 internal fun SixFaceScannerOverlay(
@@ -65,225 +418,15 @@ internal fun SixFaceScannerOverlay(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = Color.Black.copy(alpha = 0.80f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("six_face_scanner_overlay"),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "6-Face Cube Scan (${scan.capturedCount}/6)",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
-                    )
-                    Text(
-                        text = scan.statusMessage,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.85f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                // Live 3x3 preview of what the camera sees right now
-                if (scan.liveFaceColors.size == 9) {
-                    Spacer(Modifier.width(10.dp))
-                    MiniStickerGrid(colors = scan.liveFaceColors, sizeDp = 42)
-                }
-            }
-
-            // Progress bar for auto-capture stability lock
-            LinearProgressIndicator(
-                progress = { scan.stabilityProgress.coerceIn(0f, 1f) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
-                color = MaterialTheme.colorScheme.secondary,
-                trackColor = Color.White.copy(alpha = 0.16f),
-            )
-
-            // 6 face chips (F, R, B, L, U, D) — tap any chip to re-scan that face
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                ScanFaceStep.entries.forEachIndexed { idx, step ->
-                    val captured = scan.capturedFaces[step.face]
-                    val isCurrent = scan.currentStepIndex == idx
-                    val borderColor = when {
-                        isCurrent -> MaterialTheme.colorScheme.secondary
-                        captured != null -> Color(0xFF22C55E)
-                        else -> Color.White.copy(alpha = 0.25f)
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = when {
-                            isCurrent -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f)
-                            captured != null -> Color(0xFF22C55E).copy(alpha = 0.18f)
-                            else -> Color.White.copy(alpha = 0.08f)
-                        },
-                        border = BorderStroke(1.dp, borderColor),
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .heightIn(min = 48.dp)
-                            .clickable { onRedoFace(idx) }
-                            .testTag("scan_face_chip_${step.face.notationChar}"),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = step.face.notationChar.toString(),
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White,
-                                )
-                                if (captured != null) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.CheckCircle,
-                                        contentDescription = "Captured",
-                                        tint = Color(0xFF22C55E),
-                                        modifier = Modifier.size(12.dp),
-                                    )
-                                }
-                            }
-                            if (captured != null && captured.size == 9) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(cubeColorToCompose(captured[4]))
-                                        .border(0.5.dp, Color.Black.copy(alpha = 0.5f), RoundedCornerShape(2.dp)),
-                                )
-                            } else {
-                                Text(
-                                    text = if (isCurrent) "NOW" else "TAP",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.65f),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (scan.validationIssues.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.90f))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.WarningAmber,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = scan.validationIssues.first(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedButton(
-                    onClick = onCancel,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
-                    modifier = Modifier
-                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
-                        .testTag("six_face_scan_cancel_btn"),
-                ) {
-                    Icon(Icons.Outlined.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Cancel", color = Color.White)
-                }
-                OutlinedButton(
-                    onClick = onStartSolvedInstead,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
-                    modifier = Modifier
-                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
-                        .testTag("six_face_scan_solved_btn"),
-                ) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Use Solved", color = Color.White)
-                }
-                Spacer(Modifier.weight(1f))
-                Button(
-                    onClick = onCaptureNow,
-                    enabled = scan.liveFaceColors.size == 9,
-                    modifier = Modifier
-                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
-                        .testTag("six_face_scan_capture_btn"),
-                ) {
-                    Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Capture")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MiniStickerGrid(colors: List<CubeColor>, sizeDp: Int) {
-    Column(
-        modifier = Modifier
-            .size(sizeDp.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(Color.Black)
-            .padding(2.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        for (r in 0..2) {
-            Row(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                for (c in 0..2) {
-                    val col = colors.getOrNull(r * 3 + c) ?: CubeColor.WHITE
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(cubeColorToCompose(col))
-                            .border(0.5.dp, Color.Black.copy(alpha = 0.45f), RoundedCornerShape(2.dp))
-                            .height(12.dp),
-                    )
-                }
-            }
-        }
-    }
+    FullScreenSixFaceScannerHud(
+        scan = scan,
+        hasCameraPermission = true,
+        onRequestPermission = {},
+        onCycleCellColor = {},
+        onCaptureNow = onCaptureNow,
+        onRedoFace = onRedoFace,
+        onStartSolvedInstead = onStartSolvedInstead,
+        onCancel = onCancel,
+        modifier = modifier,
+    )
 }

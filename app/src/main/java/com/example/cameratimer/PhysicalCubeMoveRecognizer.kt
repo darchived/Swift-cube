@@ -53,11 +53,11 @@ data class ScoredMoveCandidate(
  *   while preserving the last verified [CubeState].
  */
 class PhysicalCubeMoveRecognizer(
-    private val confidenceThreshold: Float = 0.68f,
-    private val minObservationConfidence: Float = 0.55f,
-    private val ambiguityMargin: Float = 0.08f,
+    private val confidenceThreshold: Float = 0.62f,
+    private val minObservationConfidence: Float = 0.48f,
+    private val ambiguityMargin: Float = 0.07f,
     private val stableFramesRequired: Int = 2,
-    private val minMoveIntervalMs: Long = 140L,
+    private val minMoveIntervalMs: Long = 120L,
 ) {
     private val smoother = TemporalStickerSmoother(windowSize = 4)
 

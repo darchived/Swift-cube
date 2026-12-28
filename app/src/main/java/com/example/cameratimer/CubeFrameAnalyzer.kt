@@ -163,12 +163,20 @@ class CubeFrameAnalyzer(
             timestampMs = timestampMs,
         )
 
-        // 2) Sample centered square ROI as a 3x3 facelet grid with glare outlier filtering.
-        val roiHalf = 0.27f
-        val roiLeft = 0.5f - roiHalf
-        val roiTop = 0.5f - roiHalf
-        val roiSize = roiHalf * 2f
-        val cellSize = roiSize / 3f
+        // 2) Sample centered aspect-correct SQUARE ROI as a 3x3 facelet grid with glare outlier filtering.
+        // In upright preview coordinates, width and height differ on landscape phones (e.g. 16:9 / 4:3).
+        // Sizing the ROI from the logical short side guarantees the 3x3 sample cells are true squares
+        // matching the visual alignment grid drawn by SixFaceScannerOverlay.
+        val isRotated = rotation == 90 || rotation == 270
+        val logicalW = (if (isRotated) height else width).toFloat().coerceAtLeast(1f)
+        val logicalH = (if (isRotated) width else height).toFloat().coerceAtLeast(1f)
+        val shortSide = min(logicalW, logicalH)
+        val roiHalfX = (shortSide * ROI_HALF_OF_SHORT_SIDE) / logicalW
+        val roiHalfY = (shortSide * ROI_HALF_OF_SHORT_SIDE) / logicalH
+        val roiLeft = 0.5f - roiHalfX
+        val roiTop = 0.5f - roiHalfY
+        val cellSizeX = (roiHalfX * 2f) / 3f
+        val cellSizeY = (roiHalfY * 2f) / 3f
 
         var weightedX = 0f
         var weightedY = 0f
@@ -177,15 +185,15 @@ class CubeFrameAnalyzer(
         for (sr in 0 until 3) {
             for (sc in 0 until 3) {
                 val cellIdx = sr * 3 + sc
-                val cellStartX = roiLeft + sc * cellSize
-                val cellStartY = roiTop + sr * cellSize
+                val cellStartX = roiLeft + sc * cellSizeX
+                val cellStartY = roiTop + sr * cellSizeY
                 var subIdx = 0
                 var chromaticCount = 0
 
                 for (sy in 0 until 3) {
                     for (sx in 0 until 3) {
-                        val nx = cellStartX + cellSize * (0.25f + sx * 0.25f)
-                        val ny = cellStartY + cellSize * (0.25f + sy * 0.25f)
+                        val nx = cellStartX + cellSizeX * (0.25f + sx * 0.25f)
+                        val ny = cellStartY + cellSizeY * (0.25f + sy * 0.25f)
                         val rgb = sampleRgb(nx, ny)
                         val r = (((rgb ushr 16) and 0xFF) * gainR).toInt().coerceIn(0, 255)
                         val g = (((rgb ushr 8) and 0xFF) * gainG).toInt().coerceIn(0, 255)
@@ -201,7 +209,7 @@ class CubeFrameAnalyzer(
                         if (sat >= 0.24f) chromaticCount++
                         subIdx++
 
-                        val w = if (sat > 0.22f || lum > 0.62f) 1f else 0.15f
+                        val w = if (sat > 0.20f || lum > 0.52f) 1f else 0.15f
                         weightedX += nx * w
                         weightedY += ny * w
                         weightTotal += w
@@ -216,7 +224,7 @@ class CubeFrameAnalyzer(
                 var sumL2 = 0f
                 var kept = 0
                 for (k in 0 until 9) {
-                    val isGlare = chromaticCount >= 3 && cellSampleLum[k] >= 0.90f && cellSampleSat[k] <= 0.16f
+                    val isGlare = chromaticCount >= 3 && cellSampleLum[k] >= 0.88f && cellSampleSat[k] <= 0.18f
                     if (!isGlare) {
                         sumR += cellSampleR[k]
                         sumG += cellSampleG[k]
@@ -257,15 +265,15 @@ class CubeFrameAnalyzer(
             brightnessTotal += stickerMeanLuma[i]
             confidenceTotal += classified.confidence
             varianceAccum += stickerVarLuma[i]
-            if (stickerMeanLuma[i] > 0.16f) nonDarkCells++
+            if (stickerMeanLuma[i] > 0.14f) nonDarkCells++
         }
 
         val meanBrightness = brightnessTotal / 9f
         val meanConfidence = confidenceTotal / 9f
         val distinctColors = stickers.map { it.color }.toSet().size
-        val cubePresent = nonDarkCells >= 7 &&
-            meanBrightness > 0.18f &&
-            meanConfidence >= 0.45f &&
+        val cubePresent = nonDarkCells >= 6 &&
+            meanBrightness > 0.15f &&
+            meanConfidence >= 0.38f &&
             !handMotion.isOccluded &&
             (distinctColors >= 1)
 
@@ -297,7 +305,7 @@ class CubeFrameAnalyzer(
     fun autoTuneWhiteBalance(snapshot: ObservedFaceSnapshot) {
         if (snapshot.stickers.size != 9 || !snapshot.cubePresent) return
         val whiteSticker = snapshot.stickers.firstOrNull {
-            it.color == CubeColor.WHITE && it.confidence >= 0.85f && !it.isUncertain
+            it.color == CubeColor.WHITE && it.confidence >= 0.68f && !it.isUncertain
         } ?: return
         val rgb = whiteSticker.sampledRgb
         val r = (rgb ushr 16) and 0xFF
@@ -308,6 +316,12 @@ class CubeFrameAnalyzer(
 
     fun reset() {
         handTracker.reset()
+    }
+
+    companion object {
+        /** Half-width of the centered square 3x3 scan grid relative to the frame's short side. */
+        const val ROI_HALF_OF_SHORT_SIDE = 0.28f
+        const val ROI_FRACTION_OF_SHORT_SIDE = ROI_HALF_OF_SHORT_SIDE * 2f
     }
 
     private fun computeSaturation(r: Int, g: Int, b: Int): Float {

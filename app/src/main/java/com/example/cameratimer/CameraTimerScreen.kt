@@ -330,8 +330,8 @@ fun CameraTimerScreen(
     }
 
     val isRunningCleanMode = uiState.phase == CameraSolveModePhase.RUNNING && !runningControlsVisible
-    val hasWallpaperOverride = personalization.isUsingCustomWallpaper || personalization.isUsingLiveWallpaper || personalization.hasBuiltInWallpaperOverride
-    val useFullCameraBg = (personalization.arEnvironmentMode != AutoTrackEnvironmentMode.WALLPAPER_BACKDROP) && !hasWallpaperOverride
+    val isScanningSixFaces = uiState.sixFaceScan.active
+    val useFullCameraBg = isScanningSixFaces || (personalization.arEnvironmentMode != AutoTrackEnvironmentMode.WALLPAPER_BACKDROP)
     val mirrorFront = activeLens == AutoTrackCameraLens.FRONT
 
     val hudBody: @Composable BoxScope.() -> Unit = {
@@ -349,12 +349,13 @@ fun CameraTimerScreen(
                 onCameraError = { cameraError = it },
                 onFrame = { image -> viewModel.onCameraFrame(image, mirrorHorizontal = mirrorFront) },
                 lifecycleOwner = lifecycleOwner,
-                environmentMode = personalization.arEnvironmentMode,
+                environmentMode = if (isScanningSixFaces) AutoTrackEnvironmentMode.CAMERA_LIVE else personalization.arEnvironmentMode,
                 cameraLens = activeLens,
+                useFitCenterScale = isScanningSixFaces,
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (hasCameraPermission) {
-            // Keep CameraX ImageAnalysis running smoothly over full-bleed wallpaper (1dp hidden unless PIP toggled)
+            // Headless ImageAnalysis over pure full-bleed wallpaper (binds Preview only if user opens PIP from menu)
             CleanCameraPreviewBox(
                 hasPermission = hasCameraPermission,
                 cameraError = cameraError,
@@ -385,8 +386,8 @@ fun CameraTimerScreen(
             )
         }
 
-        // Only add a whisper-light readability tint in live camera mode; keep wallpaper mode 100% pure & bright
-        if (useFullCameraBg) {
+        // Only add a whisper-light readability tint in non-scanner live camera mode; wallpaper mode stays 100% pure & bright
+        if (useFullCameraBg && !isScanningSixFaces) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -394,6 +395,21 @@ fun CameraTimerScreen(
             )
         }
 
+        if (isScanningSixFaces) {
+            FullScreenSixFaceScannerHud(
+                scan = uiState.sixFaceScan,
+                hasCameraPermission = hasCameraPermission,
+                onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                onCycleCellColor = viewModel::cycleLiveScanCellColor,
+                onCaptureNow = viewModel::captureCurrentScanFaceManual,
+                onRedoFace = viewModel::redoScanFace,
+                onStartSolvedInstead = {
+                    viewModel.cancelSixFaceScan()
+                    viewModel.resetToSolvedStart()
+                },
+                onCancel = viewModel::cancelSixFaceScan,
+            )
+        } else {
         val runningTapModifier = if (uiState.phase == CameraSolveModePhase.RUNNING) {
             Modifier.clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -507,6 +523,7 @@ fun CameraTimerScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             }
+        }
         }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -1009,18 +1026,7 @@ private fun LandscapeAutoTrackHud(
                     )
                 }
 
-                if (uiState.sixFaceScan.active) {
-                    SixFaceScannerOverlay(
-                        scan = uiState.sixFaceScan,
-                        onCaptureNow = viewModel::captureCurrentScanFaceManual,
-                        onRedoFace = viewModel::redoScanFace,
-                        onStartSolvedInstead = {
-                            viewModel.cancelSixFaceScan()
-                            viewModel.resetToSolvedStart()
-                        },
-                        onCancel = viewModel::cancelSixFaceScan,
-                    )
-                } else if (
+                if (
                     uiState.phase == CameraSolveModePhase.SCRAMBLE_CHECK ||
                     uiState.phase == CameraSolveModePhase.INSPECTION ||
                     uiState.phase == CameraSolveModePhase.REPORT ||

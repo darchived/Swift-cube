@@ -1,6 +1,6 @@
 {
   "name": "Swift Cube",
-  "description": "Precision Android speedcubing platform by ST3RLIGHT / STARDEVS (v1.0.6-beta): Custom UI Design & Glass Style Blender (merge Glass + Gradient, Outline, Pill, 3D, Neumorphic, Brutalist), floating rounded navigation bar, lossless live video wallpapers, landscape Front-Cam Auto Track with 6-face cube scan, Community & World Chat with @Swift AI, and auto Firebase sync.",
+  "description": "Precision Android speedcubing platform by ST3RLIGHT / STARDEVS (v1.0.7-beta): Full-screen live 6-face cube scanner with 3×3 alignment grid, improved Auto Track frame analysis, edge-to-edge live wallpaper AR Timer, unlimited custom UI personalization & live previews, floating rounded navigation bar, Community & World Chat with @Swift AI, and Firebase sync.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

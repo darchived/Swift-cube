@@ -44,10 +44,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -71,9 +72,8 @@ import java.util.concurrent.Executors
 /**
  * Pure, unobstructed CameraX preview + ImageAnalysis host supporting Front Camera (wide desk mode),
  * Back Camera, and External USB Webcam (with automatic fallback if unplugged).
- * ZERO skeletons, dots, numbers, lines, rectangles, or confidence overlays are drawn on top.
  * When [hiddenMinimized] is true (e.g., Wallpaper Frame mode with preview drawer collapsed),
- * the PreviewView stays attached at 1.dp so CameraX ImageAnalysis continues running smoothly.
+ * ONLY ImageAnalysis is bound headlessly (zero tiny 1.dp PreviewView that stalls real hardware!).
  */
 @OptIn(ExperimentalCamera2Interop::class)
 @Composable
@@ -91,9 +91,13 @@ internal fun CleanCameraPreviewBox(
     modifier: Modifier = Modifier,
     cameraLens: AutoTrackCameraLens = AutoTrackCameraLens.FRONT,
     hiddenMinimized: Boolean = false,
+    useFitCenterScale: Boolean = false,
 ) {
+    val latestOnFrame by rememberUpdatedState(onFrame)
+    val latestOnCameraError by rememberUpdatedState(onCameraError)
+
     val frameModifier = if (hiddenMinimized) {
-        modifier.size(1.dp).alpha(0.01f)
+        modifier.size(0.dp)
     } else {
         modifier
     }
@@ -174,60 +178,80 @@ internal fun CleanCameraPreviewBox(
             }
             hasPermission -> {
                 val context = LocalContext.current
-                val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
-                val previewView = remember {
+                val targetScaleType = if (useFitCenterScale) {
+                    PreviewView.ScaleType.FIT_CENTER
+                } else {
+                    PreviewView.ScaleType.FILL_CENTER
+                }
+                val previewView = remember(context) {
                     PreviewView(context).apply {
-                        scaleType = PreviewView.ScaleType.FILL_CENTER
+                        scaleType = targetScaleType
+                        implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                     }
                 }
 
-                DisposableEffect(lifecycleOwner, retryNonce, cameraLens) {
+                DisposableEffect(lifecycleOwner, retryNonce, cameraLens, hiddenMinimized) {
+                    val analyzerExecutor = Executors.newSingleThreadExecutor()
                     val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
                     var provider: ProcessCameraProvider? = null
+                    var disposed = false
                     val listener = Runnable {
+                        if (disposed) return@Runnable
                         runCatching {
                             val cp = cameraProviderFuture.get()
+                            if (disposed) return@Runnable
                             provider = cp
-                            val preview = Preview.Builder().build().also {
-                                it.surfaceProvider = previewView.surfaceProvider
-                            }
                             val analysis = ImageAnalysis.Builder()
                                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                                 .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
                                 .build()
                                 .also {
-                                    it.setAnalyzer(analyzerExecutor) { image -> onFrame(image) }
+                                    it.setAnalyzer(analyzerExecutor) { image ->
+                                        if (!disposed) {
+                                            latestOnFrame(image)
+                                        } else {
+                                            image.close()
+                                        }
+                                    }
                                 }
                             val selector = resolveCameraSelector(cp, cameraLens)
                             cp.unbindAll()
-                            cp.bindToLifecycle(
-                                lifecycleOwner,
-                                selector,
-                                preview,
-                                analysis,
-                            )
+                            if (hiddenMinimized) {
+                                // Headless analysis in wallpaper mode: never stall on a 1.dp PreviewView surface.
+                                cp.bindToLifecycle(lifecycleOwner, selector, analysis)
+                            } else {
+                                val preview = Preview.Builder().build().also {
+                                    it.surfaceProvider = previewView.surfaceProvider
+                                }
+                                cp.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
+                            }
                         }.onFailure { err ->
-                            onCameraError(err.localizedMessage ?: "Camera could not start on this device.")
+                            if (!disposed) {
+                                latestOnCameraError(err.localizedMessage ?: "Camera could not start on this device.")
+                            }
                         }
                     }
                     cameraProviderFuture.addListener(listener, ContextCompat.getMainExecutor(context))
                     onDispose {
+                        disposed = true
                         runCatching { provider?.unbindAll() }
                         analyzerExecutor.shutdown()
                     }
                 }
 
-                // 100% clean preview surface — ZERO skeletons, dots, numbers, or tracking lines drawn above AndroidView!
-                AndroidView(
-                    factory = { previewView },
-                    modifier = Modifier.fillMaxSize().testTag("camera_clean_preview"),
-                )
-                if (!hiddenMinimized && environmentMode == AutoTrackEnvironmentMode.CAMERA_DARKENED) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.56f)),
+                if (!hiddenMinimized) {
+                    AndroidView(
+                        factory = { previewView },
+                        update = { view -> view.scaleType = targetScaleType },
+                        modifier = Modifier.fillMaxSize().testTag("camera_clean_preview"),
                     )
+                    if (environmentMode == AutoTrackEnvironmentMode.CAMERA_DARKENED) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.56f)),
+                        )
+                    }
                 }
             }
         }

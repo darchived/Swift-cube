@@ -89,9 +89,8 @@ private fun buildCustomColorScheme(cfg: AppThemeConfig): ColorScheme {
     val surface = Color(cfg.surfaceColorHex.toInt()).copy(alpha = cfg.panelAlpha)
     val nav = Color(cfg.navBarColorHex.toInt()).copy(alpha = cfg.panelAlpha)
     val isDarkBg = bg.luminance() < 0.5f
-    val (accentArgb, onAccentArgb) = cfg.resolveAccentPair(isDarkBg)
-    val primary = if (cfg.accentPreset != AccentColorPreset.SWIFT_WHITE) Color(accentArgb.toInt()) else Color(cfg.primaryColorHex.toInt())
-    val onPrimary = if (cfg.accentPreset != AccentColorPreset.SWIFT_WHITE) Color(onAccentArgb.toInt()) else Color(cfg.onPrimaryColorHex.toInt())
+    val primary = Color(cfg.primaryColorHex.toInt())
+    val onPrimary = Color(PersonalizationColorMath.computeOnAccentArgb(cfg.primaryColorHex).toInt())
     val text = Color(cfg.textColorHex.toInt())
     val secondaryText = Color(cfg.secondaryTextColorHex.toInt())
     val secondaryAccent = Color(cfg.secondaryColorHex.toInt())
@@ -236,7 +235,7 @@ fun SwiftCubeTheme(
 
     val secondaryAccent = Color(appThemeConfig.secondaryColorHex.toInt())
     val onSecondaryAccent = Color(PersonalizationColorMath.computeOnAccentArgb(appThemeConfig.secondaryColorHex).toInt())
-    val colorScheme = if (appThemeConfig.accentPreset != AccentColorPreset.SWIFT_WHITE) {
+    val colorScheme = if (appThemeConfig.useDefaultPalette && appThemeConfig.accentPreset != AccentColorPreset.SWIFT_WHITE) {
         val (accentArgb, onAccentArgb) = appThemeConfig.resolveAccentPair(darkTheme)
         val accent = Color(accentArgb.toInt())
         val onAccent = Color(onAccentArgb.toInt())
@@ -250,8 +249,12 @@ fun SwiftCubeTheme(
         )
     } else if (!appThemeConfig.useDefaultPalette) {
         baseScheme.copy(
+            primary = Color(appThemeConfig.primaryColorHex.toInt()),
+            onPrimary = Color(PersonalizationColorMath.computeOnAccentArgb(appThemeConfig.primaryColorHex).toInt()),
             secondary = secondaryAccent,
             onSecondary = onSecondaryAccent,
+            tertiary = secondaryAccent,
+            onTertiary = onSecondaryAccent,
         )
     } else {
         baseScheme

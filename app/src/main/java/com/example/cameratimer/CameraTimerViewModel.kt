@@ -334,6 +334,36 @@ class CameraTimerViewModel(
         }
     }
 
+    fun cycleLiveScanCellColor(cellIndex: Int) {
+        val current = _uiState.value
+        val scan = current.sixFaceScan
+        if (!scan.active || cellIndex !in 0..8) return
+        val palette = listOf(
+            CubeColor.WHITE,
+            CubeColor.YELLOW,
+            CubeColor.GREEN,
+            CubeColor.BLUE,
+            CubeColor.RED,
+            CubeColor.ORANGE,
+        )
+        val existing = if (scan.liveFaceColors.size == 9) {
+            scan.liveFaceColors.toMutableList()
+        } else {
+            MutableList(9) { CubeColor.WHITE }
+        }
+        val nextIdx = (palette.indexOf(existing[cellIndex]) + 1) % palette.size
+        existing[cellIndex] = palette[nextIdx]
+        scanStableColors = existing.toList()
+        scanStableFrames = 0
+        _uiState.value = current.copy(
+            sixFaceScan = scan.copy(
+                liveFaceColors = existing,
+                stabilityProgress = 0f,
+                statusMessage = "Sticker ${cellIndex + 1} updated — tap Capture when all 9 match.",
+            ),
+        )
+    }
+
     private fun commitScannedFace(colors: List<CubeColor>) {
         val current = _uiState.value
         val scan = current.sixFaceScan
@@ -414,29 +444,49 @@ class CameraTimerViewModel(
         val step = scan.currentStep ?: return
         if (monotonicClockMs() < scanCooldownUntilMs) return
 
-        if (!observation.cubePresent || handMotion.isOccluded || handMotion.globalCameraShake >= 0.35f) {
+        val observedColors = observation.colors
+        val rawRgb = observation.stickers.map { it.sampledRgb }
+        val lightingHint = com.example.solver.StickerColorClassifier.lightingHint(observation.stickers)
+
+        if (!observation.cubePresent || handMotion.isOccluded || handMotion.globalCameraShake >= 0.40f) {
             scanStableColors = null
             scanStableFrames = 0
+            // Still surface live sampled colors if we have 9 cells so Capture stays usable in tricky lighting
+            val fallbackMsg = when {
+                handMotion.globalCameraShake >= 0.40f -> "${scan.currentStepIndex + 1}/6 ${step.title} — Hold phone steady."
+                handMotion.isOccluded -> "${scan.currentStepIndex + 1}/6 ${step.title} — Move hand clear of center grid."
+                else -> "${scan.currentStepIndex + 1}/6 ${step.title} — Center face inside the 3×3 grid."
+            }
             _uiState.value = current.copy(
                 sixFaceScan = scan.copy(
-                    liveFaceColors = emptyList(),
+                    liveFaceColors = if (observedColors.size == 9) observedColors else scan.liveFaceColors,
+                    liveRawRgb = if (rawRgb.size == 9) rawRgb else scan.liveRawRgb,
+                    liveMeanConfidence = observation.meanConfidence,
+                    liveLightingHint = lightingHint,
                     stabilityProgress = 0f,
+                    statusMessage = fallbackMsg,
                 ),
             )
             return
         }
 
-        val observedColors = observation.colors
         if (observedColors.size != 9) return
 
-        val matchesPrev = scanStableColors == observedColors
-        if (observation.meanConfidence >= 0.68f && matchesPrev) {
+        // Tolerate 1-cell lighting flicker between frames while auto-locking at moderate confidence
+        val prev = scanStableColors
+        val matchingCells = if (prev != null && prev.size == 9) {
+            prev.indices.count { i -> prev[i] == observedColors[i] }
+        } else {
+            0
+        }
+        val confidentEnough = observation.meanConfidence >= 0.54f
+        if (confidentEnough && matchingCells >= 8) {
             scanStableFrames++
-        } else if (observation.meanConfidence >= 0.68f) {
+        } else if (confidentEnough) {
             scanStableColors = observedColors
             scanStableFrames = 1
         } else {
-            scanStableColors = null
+            scanStableColors = observedColors
             scanStableFrames = 0
         }
 
@@ -445,11 +495,19 @@ class CameraTimerViewModel(
         if (scanStableFrames >= requiredFrames) {
             commitScannedFace(observedColors)
         } else {
+            val statusMsg = if (confidentEnough) {
+                "${scan.currentStepIndex + 1}/6 ${step.title} — Hold steady (${(progress * 100).toInt()}%)"
+            } else {
+                "${scan.currentStepIndex + 1}/6 ${step.title} — $lightingHint"
+            }
             _uiState.value = current.copy(
                 sixFaceScan = scan.copy(
                     liveFaceColors = observedColors,
+                    liveRawRgb = rawRgb,
+                    liveMeanConfidence = observation.meanConfidence,
+                    liveLightingHint = lightingHint,
                     stabilityProgress = progress,
-                    statusMessage = "${scan.currentStepIndex + 1}/6 ${step.title} — Hold steady (${(progress * 100).toInt()}%)",
+                    statusMessage = statusMsg,
                 ),
             )
         }

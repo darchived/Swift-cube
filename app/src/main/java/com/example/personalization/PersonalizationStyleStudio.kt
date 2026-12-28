@@ -34,6 +34,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -327,6 +329,155 @@ fun PersonalizationUiStyleStudioSection(
                     },
                 )
             }
+        }
+
+        UnlimitedCustomColorDesignerSection(
+            cfg = cfg,
+            onUpdatePreview = onUpdatePreview,
+        )
+    }
+}
+
+private enum class CustomColorRole(val label: String) {
+    PRIMARY("Primary"),
+    SECONDARY("Secondary"),
+    SURFACE("Cards"),
+    NAV_BAR("Nav Bar"),
+    BACKGROUND("Background"),
+    BORDER("Borders"),
+    TEXT("Text"),
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UnlimitedCustomColorDesignerSection(
+    cfg: AppThemeConfig,
+    onUpdatePreview: ((AppThemeConfig) -> AppThemeConfig) -> Unit,
+) {
+    var selectedRole by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(CustomColorRole.PRIMARY) }
+
+    val activeHex = when (selectedRole) {
+        CustomColorRole.PRIMARY -> cfg.primaryColorHex
+        CustomColorRole.SECONDARY -> cfg.secondaryColorHex
+        CustomColorRole.SURFACE -> cfg.surfaceColorHex
+        CustomColorRole.NAV_BAR -> cfg.navBarColorHex
+        CustomColorRole.BACKGROUND -> cfg.backgroundColorHex
+        CustomColorRole.BORDER -> cfg.borderColorHex
+        CustomColorRole.TEXT -> cfg.textColorHex
+    }
+    var hexText by androidx.compose.runtime.remember(selectedRole, activeHex) {
+        androidx.compose.runtime.mutableStateOf(PersonalizationColorMath.formatHexRgb(activeHex))
+    }
+
+    val r = ((activeHex ushr 16) and 0xFF).toInt()
+    val g = ((activeHex ushr 8) and 0xFF).toInt()
+    val b = (activeHex and 0xFF).toInt()
+
+    fun applyHex(newHex: Long) {
+        val opaque = newHex or 0xFF000000L
+        onUpdatePreview { cur ->
+            val base = cur.copy(useDefaultPalette = false)
+            when (selectedRole) {
+                CustomColorRole.PRIMARY -> base.copy(
+                    primaryColorHex = opaque,
+                    onPrimaryColorHex = PersonalizationColorMath.computeOnAccentArgb(opaque),
+                    customAccentHex = opaque,
+                )
+                CustomColorRole.SECONDARY -> base.copy(secondaryColorHex = opaque)
+                CustomColorRole.SURFACE -> base.copy(surfaceColorHex = opaque)
+                CustomColorRole.NAV_BAR -> base.copy(navBarColorHex = opaque)
+                CustomColorRole.BACKGROUND -> base.copy(backgroundColorHex = opaque)
+                CustomColorRole.BORDER -> base.copy(borderColorHex = opaque)
+                CustomColorRole.TEXT -> base.copy(textColorHex = opaque)
+            }
+        }
+    }
+
+    fun applyRgb(nr: Int, ng: Int, nb: Int) {
+        val packed = 0xFF000000L or ((nr.coerceIn(0, 255).toLong()) shl 16) or ((ng.coerceIn(0, 255).toLong()) shl 8) or nb.coerceIn(0, 255).toLong()
+        applyHex(packed)
+    }
+
+    SectionHeader(title = "Unlimited Custom Colors", trailing = "16.7M RGB")
+    HairlinePanel {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(SwiftCubeSpacing.Base)
+                .testTag("unlimited_color_designer"),
+            verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+        ) {
+            Text(
+                text = "Design any color combination with full RGB sliders or Hex codes. Changes apply live to every button, card, and navigation surface.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xs),
+                verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xs),
+            ) {
+                CustomColorRole.entries.forEach { role ->
+                    ThemeOptionChip(
+                        label = role.label,
+                        selected = selectedRole == role,
+                        onClick = { selectedRole = role },
+                        testTag = "color_role_${role.name.lowercase()}",
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(activeHex.toInt()))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)),
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = hexText,
+                    onValueChange = { raw ->
+                        val cleaned = raw.take(7)
+                        hexText = cleaned
+                        PersonalizationColorMath.parseHexColorOrNull(cleaned)?.let { applyHex(it) }
+                    },
+                    label = { Text("${selectedRole.label} Hex (#RRGGBB)") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("custom_color_hex_input"),
+                )
+            }
+
+            ThemeSliderRow(
+                label = "Red (R)",
+                value = r.toFloat(),
+                valueRange = 0f..255f,
+                formattedValue = "$r",
+                testTag = "custom_color_r_slider",
+                onValueChange = { applyRgb(it.roundToInt(), g, b) },
+            )
+            ThemeSliderRow(
+                label = "Green (G)",
+                value = g.toFloat(),
+                valueRange = 0f..255f,
+                formattedValue = "$g",
+                testTag = "custom_color_g_slider",
+                onValueChange = { applyRgb(r, it.roundToInt(), b) },
+            )
+            ThemeSliderRow(
+                label = "Blue (B)",
+                value = b.toFloat(),
+                valueRange = 0f..255f,
+                formattedValue = "$b",
+                testTag = "custom_color_b_slider",
+                onValueChange = { applyRgb(r, g, it.roundToInt()) },
+            )
         }
     }
 }
