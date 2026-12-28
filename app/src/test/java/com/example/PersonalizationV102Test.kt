@@ -267,7 +267,7 @@ class PersonalizationV102Test {
             )
         }
         awaitConfig(repo) { it.accentPreset == AccentColorPreset.RED }
-        vm.resetToDefault()
+        vm.resetToDefault().join()
         val saved = awaitConfig(repo) { it == AppThemeConfig() }
         assertEquals(AppThemeConfig(), saved)
     }
