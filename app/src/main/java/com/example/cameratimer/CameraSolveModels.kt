@@ -200,6 +200,27 @@ data class PauseEvent(
     }
 }
 
+enum class SolvingStyle(val label: String, val shortBadge: String) {
+    BALANCED("Balanced", "BALANCED"),
+    CHILL_RELAXED("Chill / Relaxed", "CHILL"),
+    LOOKAHEAD_SMOOTH("Lookahead / Smooth", "LOOKAHEAD"),
+    HIGH_TPS_BURST("High-TPS Burst", "HIGH TPS"),
+    AGGRESSIVE("Aggressive TPS", "AGGRESSIVE");
+
+    companion object {
+        fun fromName(name: String?): SolvingStyle =
+            entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: BALANCED
+    }
+}
+
+enum class CubeScanStatus(val label: String) {
+    IDLE("Ready to scan"),
+    WAITING_FOR_CUBE("Show Yellow Top · White Bottom"),
+    SOLVED_DETECTED("Solved cube detected"),
+    SCRAMBLE_MATCHED("Scramble verified (9/9)"),
+    MISMATCH_DETECTED("Cube mismatch detected"),
+}
+
 data class CameraSolveReport(
     val isVerifiedSolved: Boolean,
     val startingStateValid: Boolean,
@@ -222,6 +243,7 @@ data class CameraSolveReport(
     val trainingSuggestions: List<String>,
     val scramble: String,
     val optimalReferenceMoves: Int? = null,
+    val turningStyle: SolvingStyle = SolvingStyle.BALANCED,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("isVerifiedSolved", isVerifiedSolved)
@@ -241,6 +263,7 @@ data class CameraSolveReport(
         put("efficiencyNote", efficiencyNote)
         put("scramble", scramble)
         if (optimalReferenceMoves != null) put("optimalReferenceMoves", optimalReferenceMoves)
+        put("turningStyle", turningStyle.name)
         put("stageSplits", JSONArray().apply { stageSplits.forEach { put(it.toJson()) } })
         put("pauses", JSONArray().apply { pauses.forEach { put(it.toJson()) } })
         put("moveTimeline", JSONArray().apply { moveTimeline.forEach { put(it.toJson()) } })
@@ -295,6 +318,7 @@ data class CameraSolveReport(
                 trainingSuggestions = suggestions,
                 scramble = obj.optString("scramble"),
                 optimalReferenceMoves = if (obj.has("optimalReferenceMoves")) obj.optInt("optimalReferenceMoves") else null,
+                turningStyle = SolvingStyle.fromName(obj.optString("turningStyle", SolvingStyle.BALANCED.name)),
             )
         }
     }

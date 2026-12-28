@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.playground.ActiveTurnAnimation
 import com.example.playground.CameraState
+import com.example.timer.cube.CubeColor
 import com.example.timer.cube.CubeFace
 import com.example.timer.cube.CubeState
 import com.example.timer.data.SolveRepository
@@ -74,6 +75,12 @@ data class CameraTimerUiState(
     val mediaPipeAssetPresent: Boolean = false,
     val opticalCalibrationActive: Boolean = false,
     val activeSolvePenalty: SolvePenalty = SolvePenalty.NONE,
+    val cubeScanStatus: CubeScanStatus = CubeScanStatus.WAITING_FOR_CUBE,
+    val observedFrontColors: List<CubeColor> = emptyList(),
+    val showMismatchWarning: Boolean = false,
+    val mismatchWarningReason: String? = null,
+    val turningStyle: SolvingStyle = SolvingStyle.BALANCED,
+    val autoConnectEnabled: Boolean = true,
 ) {
     val faceTurnCount: Int get() = recognizedMoves.count { !it.isRotation }
     val rotationCount: Int get() = recognizedMoves.count { it.isRotation }
@@ -115,6 +122,7 @@ class CameraTimerViewModel(
     private var pauseStartedMs: Long = 0L
     private var lastFrameAnalyzedMs: Long = 0L
     private var scrambleStableMatchFrames: Int = 0
+    private var mismatchStableFrames: Int = 0
     private var pendingInspectionEnabled: Boolean = true
     private var pendingVoiceAlertEnabled: Boolean = true
     private var nextEventId: Long = 1L
@@ -123,6 +131,7 @@ class CameraTimerViewModel(
     private var framesSkipped: Long = 0L
     private var avgFrameMs: Float = 0f
     private var saveInFlight: Boolean = false
+    private var lastAdaptiveStyle: SolvingStyle = SolvingStyle.BALANCED
 
     init {
         viewModelScope.launch {
@@ -263,9 +272,13 @@ class CameraTimerViewModel(
                 inspectionEightSecondAlertFired = false,
                 inspectionPenalty = SolvePenalty.NONE,
                 scrambleMatchCount = 0,
-                scrambleCheckStatus = "Hold the scrambled cube's front face centered in camera view, or tap Confirm Scrambled.",
+                scrambleCheckStatus = "Show Yellow on Top & White on Bottom — hold Front face in view.",
+                cubeScanStatus = CubeScanStatus.WAITING_FOR_CUBE,
+                observedFrontColors = emptyList(),
+                showMismatchWarning = false,
+                mismatchWarningReason = null,
                 recognitionState = RecognitionState.CALIBRATING,
-                statusNote = "Step 1 of 2: Verify your physical cube matches the scramble diagram.",
+                statusNote = "Hold cube with Yellow on Top, White on Bottom. Auto-reads colors as soon as steady.",
             )
             return
         }
@@ -491,10 +504,12 @@ class CameraTimerViewModel(
     fun returnToSetup(generateNextScramble: Boolean = false) {
         tickerJob?.cancel()
         saveInFlight = false
+        lastAdaptiveStyle = SolvingStyle.BALANCED
         recognizer.reset()
         frameAnalyzer.reset()
         stateHistory.clear()
         scrambleStableMatchFrames = 0
+        mismatchStableFrames = 0
         val nextScramble = _uiState.value.scrambleText
         val startState = if (nextScramble.isNotBlank()) CubeState.solved(3).applyScramble(nextScramble) else CubeState.solved(3)
         _uiState.value = _uiState.value.copy(
@@ -504,6 +519,11 @@ class CameraTimerViewModel(
             activeAnimation = null,
             scrambleVerified = false,
             scrambleMatchCount = 0,
+            cubeScanStatus = CubeScanStatus.WAITING_FOR_CUBE,
+            observedFrontColors = emptyList(),
+            showMismatchWarning = false,
+            mismatchWarningReason = null,
+            turningStyle = SolvingStyle.BALANCED,
             inspectionPenalty = SolvePenalty.NONE,
             recognitionState = RecognitionState.IDLE,
             lastTrackingEvent = null,
@@ -528,7 +548,7 @@ class CameraTimerViewModel(
 
     /**
      * Entry point for CameraX [ImageAnalysis] frames on a background executor.
-     * Throttled to ~12-15 Hz to protect 3D rendering smoothness, memory, and battery.
+     * Runs at up to ~30 Hz (33ms floor) for zero-delay tracking & automatic SETUP cube detection.
      */
     fun onCameraFrame(
         image: ImageProxy,
@@ -536,10 +556,16 @@ class CameraTimerViewModel(
     ) {
         val nowMs = monotonicClockMs()
         val phase = _uiState.value.phase
-        val activeAnalysis = phase == CameraSolveModePhase.RUNNING ||
+        val activeAnalysis = phase == CameraSolveModePhase.SETUP ||
+            phase == CameraSolveModePhase.RUNNING ||
             phase == CameraSolveModePhase.INSPECTION ||
             phase == CameraSolveModePhase.SCRAMBLE_CHECK
-        if (!activeAnalysis || nowMs - lastFrameAnalyzedMs < 66L) {
+        val frameIntervalMs = if (phase == CameraSolveModePhase.RUNNING || phase == CameraSolveModePhase.INSPECTION) {
+            33L // ~30 Hz zero-delay live tracking
+        } else {
+            66L // ~15 Hz automatic presence/color scan in SETUP & SCRAMBLE_CHECK
+        }
+        if (!activeAnalysis || nowMs - lastFrameAnalyzedMs < frameIntervalMs) {
             framesSkipped++
             image.close()
             return
@@ -555,7 +581,9 @@ class CameraTimerViewModel(
         framesAnalyzed++
         avgFrameMs = if (framesAnalyzed == 1L) bundle.processingTimeMs else avgFrameMs * 0.85f + bundle.processingTimeMs * 0.15f
 
-        if (bundle.faceSnapshot.cubePresent && (phase == CameraSolveModePhase.SCRAMBLE_CHECK || phase == CameraSolveModePhase.INSPECTION)) {
+        if (bundle.faceSnapshot.cubePresent &&
+            (phase == CameraSolveModePhase.SETUP || phase == CameraSolveModePhase.SCRAMBLE_CHECK || phase == CameraSolveModePhase.INSPECTION)
+        ) {
             frameAnalyzer.autoTuneWhiteBalance(bundle.faceSnapshot)
         }
         val profile = _uiState.value.frameProfile.copy(
@@ -582,6 +610,11 @@ class CameraTimerViewModel(
     ) {
         val current = _uiState.value
         when (current.phase) {
+            CameraSolveModePhase.SETUP -> {
+                if (current.autoConnectEnabled) {
+                    handleSetupAutoScanObservation(current, observation, handMotion)
+                }
+            }
             CameraSolveModePhase.SCRAMBLE_CHECK -> {
                 handleScrambleCheckObservation(current, observation, handMotion)
             }
@@ -625,6 +658,93 @@ class CameraTimerViewModel(
         }
     }
 
+    private fun handleSetupAutoScanObservation(
+        current: CameraTimerUiState,
+        observation: ObservedFaceSnapshot,
+        handMotion: HandMotionSnapshot,
+    ) {
+        if (!observation.cubePresent || handMotion.isOccluded || handMotion.globalCameraShake >= 0.35f) {
+            scrambleStableMatchFrames = 0
+            mismatchStableFrames = 0
+            _uiState.value = current.copy(
+                cubeScanStatus = CubeScanStatus.WAITING_FOR_CUBE,
+                observedFrontColors = emptyList(),
+                scrambleMatchCount = 0,
+            )
+            return
+        }
+        val observedColors = observation.colors
+        val allSameFace = observedColors.size == 9 && observedColors.all { it == observedColors[0] }
+        val expectedFront = current.cubeState.getFaceStickers(CubeFace.F)
+        val matches = expectedFront.indices.count { i ->
+            i < observedColors.size && observedColors[i] == expectedFront[i]
+        }
+
+        if (current.scrambleText.isNotBlank() && matches == 9 && observation.meanConfidence >= 0.72f) {
+            mismatchStableFrames = 0
+            scrambleStableMatchFrames++
+            if (scrambleStableMatchFrames >= 3) {
+                scrambleStableMatchFrames = 0
+                _uiState.value = current.copy(
+                    scrambleVerified = true,
+                    scrambleMatchCount = 9,
+                    cubeScanStatus = CubeScanStatus.SCRAMBLE_MATCHED,
+                    observedFrontColors = observedColors,
+                    showMismatchWarning = false,
+                    mismatchWarningReason = null,
+                    scrambleCheckStatus = "Auto-connected (9/9) — starting inspection!",
+                )
+                confirmScrambleAndStartInspection(
+                    inspectionEnabled = pendingInspectionEnabled,
+                    voiceAlertEnabled = pendingVoiceAlertEnabled,
+                )
+            } else {
+                _uiState.value = current.copy(
+                    scrambleMatchCount = 9,
+                    cubeScanStatus = CubeScanStatus.SCRAMBLE_MATCHED,
+                    observedFrontColors = observedColors,
+                    showMismatchWarning = false,
+                    mismatchWarningReason = null,
+                )
+            }
+        } else if (allSameFace && current.scrambleText.isNotBlank() && observation.meanConfidence >= 0.72f) {
+            scrambleStableMatchFrames = 0
+            mismatchStableFrames++
+            _uiState.value = current.copy(
+                cubeScanStatus = CubeScanStatus.SOLVED_DETECTED,
+                observedFrontColors = observedColors,
+                scrambleMatchCount = matches,
+                showMismatchWarning = mismatchStableFrames >= 4,
+                mismatchWarningReason = if (mismatchStableFrames >= 4) {
+                    "Solved cube detected while a scramble is loaded. Apply the scramble (Yellow Top · White Bottom) or start from solved."
+                } else {
+                    null
+                },
+            )
+        } else if (current.scrambleText.isNotBlank() && observation.meanConfidence >= 0.72f && matches < 6) {
+            scrambleStableMatchFrames = 0
+            mismatchStableFrames++
+            _uiState.value = current.copy(
+                cubeScanStatus = CubeScanStatus.MISMATCH_DETECTED,
+                observedFrontColors = observedColors,
+                scrambleMatchCount = matches,
+                showMismatchWarning = mismatchStableFrames >= 6,
+                mismatchWarningReason = if (mismatchStableFrames >= 6) {
+                    "Front face matches only $matches/9 stickers. Hold Yellow on Top & White on Bottom, verify scramble, or re-scan."
+                } else {
+                    null
+                },
+            )
+        } else {
+            scrambleStableMatchFrames = 0
+            _uiState.value = current.copy(
+                observedFrontColors = observedColors,
+                scrambleMatchCount = matches,
+                cubeScanStatus = if (allSameFace) CubeScanStatus.SOLVED_DETECTED else CubeScanStatus.WAITING_FOR_CUBE,
+            )
+        }
+    }
+
     private fun handleScrambleCheckObservation(
         current: CameraTimerUiState,
         observation: ObservedFaceSnapshot,
@@ -632,24 +752,33 @@ class CameraTimerViewModel(
     ) {
         if (!observation.cubePresent || handMotion.isOccluded || handMotion.globalCameraShake >= 0.35f) {
             scrambleStableMatchFrames = 0
+            mismatchStableFrames = 0
             _uiState.value = current.copy(
                 scrambleVerified = false,
                 scrambleMatchCount = 0,
-                scrambleCheckStatus = "Hold the scrambled cube's front face clearly in frame.",
+                cubeScanStatus = CubeScanStatus.WAITING_FOR_CUBE,
+                observedFrontColors = emptyList(),
+                scrambleCheckStatus = "Show Yellow Top · White Bottom with Front face centered.",
             )
             return
         }
         val expectedFront = current.cubeState.getFaceStickers(CubeFace.F)
         val observedColors = observation.colors
+        val allSameFace = observedColors.size == 9 && observedColors.all { it == observedColors[0] }
         val matches = expectedFront.indices.count { i ->
             i < observedColors.size && observedColors[i] == expectedFront[i]
         }
         if (matches == 9 && observation.meanConfidence >= 0.72f && !handMotion.isHoldingOnly) {
+            mismatchStableFrames = 0
             scrambleStableMatchFrames++
             if (scrambleStableMatchFrames >= 2) {
                 _uiState.value = current.copy(
                     scrambleVerified = true,
                     scrambleMatchCount = 9,
+                    cubeScanStatus = CubeScanStatus.SCRAMBLE_MATCHED,
+                    observedFrontColors = observedColors,
+                    showMismatchWarning = false,
+                    mismatchWarningReason = null,
                     recognitionState = RecognitionState.TRACKING,
                     scrambleCheckStatus = "Front face matched (9/9) — starting automatically!",
                 )
@@ -660,17 +789,54 @@ class CameraTimerViewModel(
             } else {
                 _uiState.value = current.copy(
                     scrambleMatchCount = 9,
-                    scrambleCheckStatus = "Front face matched (9/9) — verifying stability…",
+                    cubeScanStatus = CubeScanStatus.SCRAMBLE_MATCHED,
+                    observedFrontColors = observedColors,
+                    scrambleCheckStatus = "Front face matched (9/9) — locking on…",
                 )
             }
         } else {
             scrambleStableMatchFrames = 0
+            mismatchStableFrames++
+            val solvedMismatch = allSameFace && current.scrambleText.isNotBlank() && observation.meanConfidence >= 0.72f
+            val generalMismatch = !solvedMismatch && matches < 6 && observation.meanConfidence >= 0.72f && mismatchStableFrames >= 5
             _uiState.value = current.copy(
                 scrambleVerified = false,
                 scrambleMatchCount = matches,
-                scrambleCheckStatus = "Front face matches $matches/9 stickers against scramble diagram.",
+                observedFrontColors = observedColors,
+                cubeScanStatus = when {
+                    solvedMismatch -> CubeScanStatus.SOLVED_DETECTED
+                    generalMismatch -> CubeScanStatus.MISMATCH_DETECTED
+                    else -> CubeScanStatus.WAITING_FOR_CUBE
+                },
+                showMismatchWarning = solvedMismatch || generalMismatch,
+                mismatchWarningReason = when {
+                    solvedMismatch -> "Cube appears solved! Apply the scramble first (Yellow Top · White Bottom), or switch to Solved Start."
+                    generalMismatch -> "Front face matches $matches/9. Check Yellow Top / White Bottom orientation or re-apply scramble."
+                    else -> null
+                },
+                scrambleCheckStatus = when {
+                    solvedMismatch -> "Solved cube detected — apply scramble or start solved."
+                    else -> "Front face matches $matches/9 stickers against scramble diagram."
+                },
             )
         }
+    }
+
+    fun dismissMismatchWarning() {
+        mismatchStableFrames = 0
+        _uiState.value = _uiState.value.copy(
+            showMismatchWarning = false,
+            mismatchWarningReason = null,
+        )
+    }
+
+    fun resolveMismatchStartSolved() {
+        mismatchStableFrames = 0
+        resetToSolvedStart()
+    }
+
+    fun setAutoConnectEnabled(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(autoConnectEnabled = enabled)
     }
 
     private fun handleInspectionObservation(
@@ -856,6 +1022,25 @@ class CameraTimerViewModel(
         val liveTps = analyzer.rollingTps(updatedMoves, timestampMs)
         val faceTurns = updatedMoves.count { !it.isRotation }
         val avgTps = if (timestampMs > 0L) faceTurns / (timestampMs / 1_000f) else 0f
+        val totalPauses = updatedMoves.sumOf { if (it.pauseBeforeMs >= 750L) it.pauseBeforeMs else 0L }
+        val detectedStyle = analyzer.classifySolvingStyle(
+            faceTurnCount = faceTurns,
+            avgTps = avgTps,
+            peakRollingTps = maxOf(liveTps, avgTps),
+            totalPauseMs = totalPauses,
+            elapsedMs = timestampMs,
+        )
+        if (detectedStyle != lastAdaptiveStyle) {
+            lastAdaptiveStyle = detectedStyle
+            when (detectedStyle) {
+                SolvingStyle.AGGRESSIVE, SolvingStyle.HIGH_TPS_BURST ->
+                    recognizer.applyAdaptiveProfile(minIntervalMs = 65L, requiredStableFrames = 1)
+                SolvingStyle.LOOKAHEAD_SMOOTH ->
+                    recognizer.applyAdaptiveProfile(minIntervalMs = 95L, requiredStableFrames = 2)
+                SolvingStyle.CHILL_RELAXED, SolvingStyle.BALANCED ->
+                    recognizer.applyAdaptiveProfile(minIntervalMs = 120L, requiredStableFrames = 2)
+            }
+        }
 
         _uiState.value = current.copy(
             cubeState = newState,
@@ -864,11 +1049,12 @@ class CameraTimerViewModel(
             currentStage = stageAfter,
             liveTps = liveTps,
             avgTps = avgTps,
+            turningStyle = detectedStyle,
             recognitionState = if (newState.isSolved()) RecognitionState.SOLVED_VERIFIED else stateLabel,
             statusNote = if (newState.isSolved()) {
                 "Solved detected & verified — preparing report."
             } else {
-                "Applied $moveToken · Stage: ${stageAfter.label}"
+                "Applied $moveToken · ${detectedStyle.shortBadge} (${String.format("%.1f", liveTps)} TPS)"
             },
         )
 

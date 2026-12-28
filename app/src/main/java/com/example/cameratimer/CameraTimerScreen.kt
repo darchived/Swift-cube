@@ -96,6 +96,9 @@ import com.example.personalization.PreviewPositionPreset
 import com.example.playground.CubeAppearanceConfig
 import com.example.playground.CubeInteractionMode
 import com.example.playground.InteractiveCube3D
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.TextButton
+import com.example.timer.cube.CubeColor
 import com.example.timer.cube.ScrambleDiagram2D
 import com.example.timer.model.AutoTrackCameraLens
 import com.example.timer.model.SolvePenalty
@@ -791,17 +794,18 @@ private fun LandscapeAutoTrackHud(
                     (uiState.phase == CameraSolveModePhase.PAUSED || uiState.phase == CameraSolveModePhase.REPORT)
                 ) {
                     Text(
-                        text = "${uiState.faceTurnCount} moves · ${String.format(Locale.US, "%.2f", uiState.avgTps)} TPS · ${uiState.currentStage.label}",
+                        text = "${uiState.faceTurnCount} moves · ${String.format(Locale.US, "%.2f", uiState.avgTps)} TPS · ${uiState.turningStyle.shortBadge}",
                         style = MaterialTheme.typography.labelSmall.copy(
                             shadow = Shadow(color = Color.Black.copy(alpha = 0.80f), offset = Offset(0f, 1f), blurRadius = 8f),
                         ),
                         color = Color.White.copy(alpha = 0.90f),
+                        modifier = Modifier.testTag("camera_turning_style_badge"),
                     )
                 }
             }
         }
 
-        // Bottom dock & uncertain move recovery
+        // Bottom dock, mismatch warning & uncertain move recovery
         if (!isRunningCleanMode || uiState.uncertainPrompt != null) {
             Column(
                 modifier = Modifier
@@ -811,6 +815,52 @@ private fun LandscapeAutoTrackHud(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xs),
             ) {
+                if (!isRunningCleanMode && uiState.showMismatchWarning && uiState.mismatchWarningReason != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.94f),
+                        shape = personalization.resolveHudShape(),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("camera_mismatch_warning_banner"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.WarningAmber,
+                                contentDescription = "Cube mismatch warning",
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = uiState.mismatchWarningReason,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (uiState.cubeScanStatus == CubeScanStatus.SOLVED_DETECTED) {
+                                TextButton(
+                                    onClick = viewModel::resolveMismatchStartSolved,
+                                    modifier = Modifier.heightIn(min = SwiftCubeSpacing.MinTouchTarget).testTag("camera_mismatch_start_solved_btn"),
+                                ) {
+                                    Text("Start Solved", color = MaterialTheme.colorScheme.onErrorContainer)
+                                }
+                            }
+                            TextButton(
+                                onClick = viewModel::dismissMismatchWarning,
+                                modifier = Modifier.heightIn(min = SwiftCubeSpacing.MinTouchTarget).testTag("camera_mismatch_dismiss_btn"),
+                            ) {
+                                Text("Dismiss", color = MaterialTheme.colorScheme.onErrorContainer)
+                            }
+                        }
+                    }
+                }
+
                 uiState.uncertainPrompt?.let { prompt ->
                     UncertainRecoveryCard(
                         prompt = prompt,
@@ -972,7 +1022,7 @@ private fun LandscapeHudBottomDock(
                     }
                 }
                 Text(
-                    text = "35–45 cm · Front Cam",
+                    text = "Y-Top / W-Bot · 35–45 cm · Auto",
                     style = MaterialTheme.typography.labelSmall,
                     color = secondaryColor.copy(alpha = 0.90f),
                     maxLines = 1,
@@ -983,8 +1033,11 @@ private fun LandscapeHudBottomDock(
             }
 
             CameraSolveModePhase.SCRAMBLE_CHECK -> {
+                if (uiState.observedFrontColors.size == 9) {
+                    LiveScannedFaceChip(colors = uiState.observedFrontColors)
+                }
                 Text(
-                    text = "CHECK ${uiState.scrambleMatchCount}/9 · 35–45 cm",
+                    text = "CHECK ${uiState.scrambleMatchCount}/9 · Yellow Top · White Bot",
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White,
                     modifier = Modifier
@@ -1157,6 +1210,40 @@ private fun LandscapeHudBottomDock(
                     Icon(Icons.Outlined.Replay, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("Next Solve")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveScannedFaceChip(colors: List<CubeColor>) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier
+            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+            .padding(3.dp)
+            .testTag("camera_live_scanned_face_chip"),
+    ) {
+        for (r in 0 until 3) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                for (c in 0 until 3) {
+                    val idx = r * 3 + c
+                    val swatch = when (colors.getOrNull(idx)) {
+                        CubeColor.WHITE -> Color(0xFFF8FAFC)
+                        CubeColor.YELLOW -> Color(0xFFFFF000)
+                        CubeColor.GREEN -> Color(0xFF22C55E)
+                        CubeColor.BLUE -> Color(0xFF3B82F6)
+                        CubeColor.RED -> Color(0xFFEF4444)
+                        CubeColor.ORANGE -> Color(0xFFF97316)
+                        else -> Color(0xFF475569)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .background(swatch, RoundedCornerShape(2.dp)),
+                    )
                 }
             }
         }

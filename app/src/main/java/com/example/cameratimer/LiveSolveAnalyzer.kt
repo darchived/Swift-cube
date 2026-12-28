@@ -49,6 +49,28 @@ class LiveSolveAnalyzer(
     }
 
     /**
+     * Classifies real turning pace strictly from observed face turns, peak rolling TPS, and pause ratio.
+     * Supports High-TPS burst solvers, Aggressive sprinters, smooth Lookahead solvers, and Chill solvers.
+     */
+    fun classifySolvingStyle(
+        faceTurnCount: Int,
+        avgTps: Float,
+        peakRollingTps: Float,
+        totalPauseMs: Long,
+        elapsedMs: Long,
+    ): SolvingStyle {
+        if (faceTurnCount < 3 || elapsedMs <= 0L) return SolvingStyle.BALANCED
+        val pauseRatio = (totalPauseMs.toFloat() / elapsedMs.toFloat()).coerceIn(0f, 1f)
+        return when {
+            peakRollingTps >= 7.5f || (avgTps >= 5.5f && pauseRatio >= 0.25f) -> SolvingStyle.AGGRESSIVE
+            avgTps >= 4.8f || peakRollingTps >= 6.0f -> SolvingStyle.HIGH_TPS_BURST
+            faceTurnCount >= 6 && avgTps >= 2.8f && pauseRatio <= 0.22f -> SolvingStyle.LOOKAHEAD_SMOOTH
+            faceTurnCount >= 4 && avgTps < 2.8f -> SolvingStyle.CHILL_RELAXED
+            else -> SolvingStyle.BALANCED
+        }
+    }
+
+    /**
      * Builds an honest post-solve report strictly from verified move timeline & final CubeState.
      */
     fun buildReport(
@@ -143,6 +165,14 @@ class LiveSolveAnalyzer(
             correctionCount = correctionCount,
         )
 
+        val turningStyle = classifySolvingStyle(
+            faceTurnCount = faceTurns.size,
+            avgTps = avgTps,
+            peakRollingTps = peakTps,
+            totalPauseMs = totalPauseMs,
+            elapsedMs = safeTimeMs,
+        )
+
         return CameraSolveReport(
             isVerifiedSolved = isVerifiedSolved,
             startingStateValid = startingStateValid,
@@ -165,6 +195,7 @@ class LiveSolveAnalyzer(
             trainingSuggestions = suggestions,
             scramble = scramble,
             optimalReferenceMoves = optimalCrossLen,
+            turningStyle = turningStyle,
         )
     }
 

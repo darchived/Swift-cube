@@ -136,6 +136,7 @@ class MainActivity : ComponentActivity() {
                     communityRepository = container.communityPreferencesRepository,
                     solveRepository = container.solveRepository,
                     cloudRepository = container.cloudRepository,
+                    assistantProvider = container.assistantProvider,
                 ),
             )
             LaunchedEffect(externalTimerViewModel, timerViewModel) {
@@ -146,12 +147,20 @@ class MainActivity : ComponentActivity() {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val themeState by themeViewModel.uiState.collectAsStateWithLifecycle()
 
-            LaunchedEffect(uiState.accountProfile?.uid, uiState.accountProfile?.username, uiState.profileDisplayName) {
+            LaunchedEffect(
+                uiState.accountProfile?.uid,
+                uiState.accountProfile?.username,
+                uiState.profileDisplayName,
+                uiState.accountProfile?.email,
+                uiState.accountProfile?.emailVerified,
+            ) {
                 assistantViewModel.bindAuthenticatedUser(uiState.accountProfile?.uid)
                 communityViewModel.bindAccount(
                     uid = uiState.accountProfile?.uid,
                     username = uiState.accountProfile?.username,
                     displayName = uiState.profileDisplayName,
+                    email = uiState.accountProfile?.email,
+                    emailVerified = uiState.accountProfile?.emailVerified == true,
                 )
             }
             LaunchedEffect(uiState.offlineOnlyAssistant) {

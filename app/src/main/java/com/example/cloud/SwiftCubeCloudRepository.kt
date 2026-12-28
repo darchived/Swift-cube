@@ -621,6 +621,67 @@ class SwiftCubeCloudRepository(
         }
     }
 
+    // ---- Real-Time World Chat (with live @Swift AI replies) ----
+
+    fun observeWorldChatMessages(limitCount: Long = 80L): Flow<List<CloudWorldChatMessage>> = flow {
+        requireUserId()
+        val path = "world_chat"
+        emitAll(
+            db.collection("world_chat")
+                .orderBy("timestampMs", Query.Direction.ASCENDING)
+                .limitToLast(limitCount)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(
+                        CloudWorldChatMessage::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+                    )
+                }
+                .catch { error ->
+                    val fsError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsError == null && error is CancellationException) throw error
+                    val exToLog = fsError ?: (error as? Exception)
+                    if (exToLog != null) handleFirestoreError(exToLog, OperationType.LIST, path)
+                    throw error
+                },
+        )
+    }
+
+    suspend fun sendWorldChatMessage(messageId: String, message: CloudWorldChatMessage): Result<Unit> {
+        var path = "world_chat/$messageId"
+        return try {
+            val uid = requireUserId()
+            val safeId = messageId.replace(Regex("[^a-zA-Z0-9_\\-]"), "").take(64).ifBlank { "msg_${System.currentTimeMillis()}" }
+            val ref = db.collection("world_chat").document(safeId)
+            path = ref.path
+            ref.set(message.copy(senderUid = uid).toCreateMap()).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteWorldChatMessage(messageId: String): Result<Unit> {
+        var path = "world_chat/$messageId"
+        return try {
+            requireUserId()
+            val ref = db.collection("world_chat").document(messageId)
+            path = ref.path
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
     // ---- Account Deletion Cleanup (Spark-plan client-side batch delete) ----
 
     suspend fun deleteAllUserCloudData(usernameToRelease: String?): Result<Unit> {

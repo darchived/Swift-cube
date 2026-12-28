@@ -36,6 +36,30 @@ service cloud.firestore {
       return ts is timestamp && ts <= request.time;
     }
 
+    // Verified Founder accounts (immutable server-verified allowlist — never client-spoofable)
+    function isFounderEmail() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() in [
+          'goiled112@gmail.com',
+          'flidestar5@gmail.com',
+          'phaethon5090@gmail.com'
+        ];
+    }
+
+    function hasNoPrivilegedRoles(rolesList) {
+      return rolesList is list &&
+        rolesList.size() <= 5 &&
+        !rolesList.hasAny(['founder', 'FOUNDER', 'admin', 'ADMIN', 'mod', 'MOD', 'moderator', 'staff', 'owner', 'swift_ai']);
+    }
+
+    function rolesAllowedForCaller(rolesList) {
+      return rolesList is list &&
+        rolesList.size() <= 5 &&
+        (isFounderEmail() || hasNoPrivilegedRoles(rolesList));
+    }
+
     // ---- Entity Validation Helpers ----
 
     function isValidUsernameReservation(data, usernameLower) {
@@ -176,17 +200,21 @@ service cloud.firestore {
           'totalSolves', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'userId', 'username', 'displayName', 'bio', 'mainEvent', 'roles',
-          'customRole', 'bestSingleMs', 'bestAo5Ms', 'bestAo12Ms', 'autoTrackPbMs',
+          'userId', 'username', 'displayName', 'bio', 'headerTag', 'mainEvent', 'roles',
+          'customRole', 'usernameChangedAtMs', 'displayNameChangedAtMs',
+          'bestSingleMs', 'bestAo5Ms', 'bestAo12Ms', 'autoTrackPbMs',
           'totalSolves', 'createdAt', 'updatedAt'
         ]) &&
         data.userId is string && data.userId == userId &&
         data.username is string && data.username.size() >= 1 && data.username.size() <= 16 &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
         (!('bio' in data) || (data.bio is string && data.bio.size() <= 180)) &&
+        (!('headerTag' in data) || (data.headerTag is string && data.headerTag.size() <= 40)) &&
         data.mainEvent is string && data.mainEvent.size() >= 1 && data.mainEvent.size() <= 32 &&
-        data.roles is list && data.roles.size() <= 5 &&
+        rolesAllowedForCaller(data.roles) &&
         (!('customRole' in data) || (data.customRole is string && data.customRole.size() <= 28)) &&
+        (!('usernameChangedAtMs' in data) || (data.usernameChangedAtMs is int && data.usernameChangedAtMs >= 0)) &&
+        (!('displayNameChangedAtMs' in data) || (data.displayNameChangedAtMs is int && data.displayNameChangedAtMs >= 0)) &&
         data.bestSingleMs is int && data.bestSingleMs >= 0 &&
         data.bestAo5Ms is int && data.bestAo5Ms >= 0 &&
         data.bestAo12Ms is int && data.bestAo12Ms >= 0 &&
@@ -209,7 +237,7 @@ service cloud.firestore {
         data.authorUid is string && data.authorUid == request.auth.uid &&
         data.authorUsername is string && data.authorUsername.size() >= 1 && data.authorUsername.size() <= 16 &&
         data.authorDisplayName is string && data.authorDisplayName.size() >= 1 && data.authorDisplayName.size() <= 40 &&
-        data.authorRoles is list && data.authorRoles.size() <= 5 &&
+        rolesAllowedForCaller(data.authorRoles) &&
         data.eventLabel is string && data.eventLabel.size() >= 1 && data.eventLabel.size() <= 32 &&
         data.message is string && data.message.size() >= 1 && data.message.size() <= 400 &&
         (!('resultLabel' in data) || (data.resultLabel is string && data.resultLabel.size() <= 40)) &&
@@ -219,7 +247,31 @@ service cloud.firestore {
         isValidServerTimestamp(data.updatedAt);
     }
 
-    // ---- /community_profiles/{userId} (Signed-in read, owner write, no email PII) ----
+    function isValidWorldChatMessage(data) {
+      return data.keys().hasAll([
+          'senderUid', 'senderUsername', 'senderDisplayName', 'senderRoles',
+          'text', 'aiMessage', 'timestampMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'senderUid', 'senderUsername', 'senderDisplayName', 'senderRoles',
+          'text', 'aiMessage', 'replyTag', 'timestampMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.senderUid is string && data.senderUid == request.auth.uid &&
+        data.senderUsername is string && data.senderUsername.size() >= 1 && data.senderUsername.size() <= 16 &&
+        data.senderDisplayName is string && data.senderDisplayName.size() >= 1 && data.senderDisplayName.size() <= 40 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 600 &&
+        data.aiMessage is bool &&
+        (
+          (data.aiMessage == true && data.senderRoles is list && data.senderRoles.size() <= 2 && data.senderRoles.hasOnly(['swift_ai'])) ||
+          (data.aiMessage == false && rolesAllowedForCaller(data.senderRoles))
+        ) &&
+        (!('replyTag' in data) || (data.replyTag is string && data.replyTag.size() <= 64)) &&
+        data.timestampMs is int && data.timestampMs >= 0 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    // ---- /community_profiles/{userId} (Signed-in read, owner write, founder lock, immutable headerTag) ----
     match /community_profiles/{userId} {
       allow get, list: if isSignedIn();
       allow create: if isOwner(userId) && isValidId(userId) && isValidCommunityProfile(incoming(), userId);
@@ -228,19 +280,34 @@ service cloud.firestore {
         isValidCommunityProfile(incoming(), userId) &&
         incoming().userId == existing().userId &&
         incoming().createdAt == existing().createdAt &&
+        (
+          !('headerTag' in existing()) || existing().headerTag == '' ||
+          incoming().headerTag == existing().headerTag
+        ) &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'username', 'displayName', 'bio', 'mainEvent', 'roles', 'customRole',
+          'username', 'displayName', 'bio', 'headerTag', 'mainEvent', 'roles', 'customRole',
+          'usernameChangedAtMs', 'displayNameChangedAtMs',
           'bestSingleMs', 'bestAo5Ms', 'bestAo12Ms', 'autoTrackPbMs', 'totalSolves', 'updatedAt'
         ]);
       allow delete: if isOwner(userId) && isValidId(userId);
     }
 
-    // ---- /community_posts/{postId} (Signed-in read, author create/delete) ----
+    // ---- /community_posts/{postId} (Signed-in read, author create/delete, founder moderation) ----
     match /community_posts/{postId} {
       allow get, list: if isSignedIn();
       allow create: if isSignedIn() && isValidId(postId) && isValidCommunityPost(incoming());
       allow update: if false;
-      allow delete: if isSignedIn() && isValidId(postId) && existing().authorUid == request.auth.uid;
+      allow delete: if isSignedIn() && isValidId(postId) &&
+        (existing().authorUid == request.auth.uid || isFounderEmail());
+    }
+
+    // ---- /world_chat/{messageId} (Signed-in real-time world chat + live @Swift AI replies) ----
+    match /world_chat/{messageId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(messageId) && isValidWorldChatMessage(incoming());
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(messageId) &&
+        (existing().senderUid == request.auth.uid || isFounderEmail());
     }
 
     // ---- /usernames/{usernameLower} (No PII, atomic uniqueness) ----

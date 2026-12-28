@@ -78,6 +78,18 @@ class PhysicalCubeMoveRecognizer(
     private var awaitingCorrection: Boolean = false
     private var wasOccludedOrLost: Boolean = false
     private var trackingActive: Boolean = false
+    private var adaptiveStableFrames: Int = stableFramesRequired
+    private var adaptiveMinMoveIntervalMs: Long = minMoveIntervalMs
+
+    /**
+     * Dynamically tightens or relaxes turn gating based on detected solver TPS style.
+     * High-TPS / Aggressive users drop to 65ms spacing & 1-frame confirm for zero-delay tracking;
+     * Chill / Lookahead users keep 2-frame smoothing for rock-solid glare rejection.
+     */
+    fun applyAdaptiveProfile(minIntervalMs: Long, requiredStableFrames: Int) {
+        adaptiveMinMoveIntervalMs = minIntervalMs.coerceIn(50L, 260L)
+        adaptiveStableFrames = requiredStableFrames.coerceIn(1, 3)
+    }
 
     fun startTracking(initialVerifiedState: CubeState, initialFaceColors: List<CubeColor>? = null) {
         smoother.clear()
@@ -104,6 +116,8 @@ class PhysicalCubeMoveRecognizer(
         trackingActive = false
         trackingInterruptions = 0
         lastConfirmedMoveMs = -10_000L
+        adaptiveStableFrames = stableFramesRequired
+        adaptiveMinMoveIntervalMs = minMoveIntervalMs
         recognitionState = RecognitionState.IDLE
     }
 
@@ -228,12 +242,12 @@ class PhysicalCubeMoveRecognizer(
             return RecognitionOutput.StateChanged(RecognitionState.POSSIBLE_TURN)
         }
 
-        if (pendingStableCount < stableFramesRequired) {
+        if (pendingStableCount < adaptiveStableFrames) {
             return null
         }
 
-        // Respect minimum physically plausible turn spacing.
-        if (rawObs.timestampMs - lastConfirmedMoveMs < minMoveIntervalMs) {
+        // Respect minimum physically plausible turn spacing (adapted to detected TPS style).
+        if (rawObs.timestampMs - lastConfirmedMoveMs < adaptiveMinMoveIntervalMs) {
             return null
         }
 

@@ -29,29 +29,36 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -217,6 +224,7 @@ fun CommunityScreen(
                     val tag = when (tab) {
                         CommunityTab.PROFILE -> "community_profile_tab"
                         CommunityTab.LEADERBOARDS -> "community_leaderboard_tab"
+                        CommunityTab.WORLD_CHAT -> "community_world_chat_tab"
                         CommunityTab.FEED -> "community_feed_tab"
                     }
                     Surface(
@@ -229,7 +237,7 @@ fun CommunityScreen(
                         color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center,
                         ) {
@@ -237,6 +245,7 @@ fun CommunityScreen(
                                 imageVector = when (tab) {
                                     CommunityTab.PROFILE -> Icons.Outlined.Person
                                     CommunityTab.LEADERBOARDS -> Icons.Outlined.EmojiEvents
+                                    CommunityTab.WORLD_CHAT -> Icons.Outlined.ChatBubbleOutline
                                     CommunityTab.FEED -> Icons.Outlined.Forum
                                 },
                                 contentDescription = null,
@@ -247,14 +256,15 @@ fun CommunityScreen(
                                 },
                                 modifier = Modifier.size(16.dp),
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = when (tab) {
                                     CommunityTab.PROFILE -> "Profile"
                                     CommunityTab.LEADERBOARDS -> "Ranks"
+                                    CommunityTab.WORLD_CHAT -> "Chat"
                                     CommunityTab.FEED -> "Feed"
                                 },
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = if (selected) {
                                     MaterialTheme.colorScheme.onPrimary
                                 } else {
@@ -288,8 +298,16 @@ fun CommunityScreen(
             CommunityTab.PROFILE -> CommunityProfileTab(
                 state = state,
                 pillShape = pillShape,
-                onSaveAndPublish = { name, handle, bio, roles, customRole, publish ->
-                    viewModel.saveAndPublishProfile(name, handle, bio, roles, customRole, publish)
+                onSaveAndPublish = { name, handle, headerTag, bio, roles, customRole, publish ->
+                    viewModel.saveAndPublishProfile(
+                        displayName = name,
+                        handle = handle,
+                        bio = bio,
+                        selectedRoleKeys = roles,
+                        customRoleTag = customRole,
+                        publishToCloud = publish,
+                        headerTag = headerTag,
+                    )
                 },
                 onDeleteSolve = viewModel::deleteSolve,
                 onOpenSignIn = onOpenSignIn,
@@ -304,6 +322,15 @@ fun CommunityScreen(
                 onOpenSignIn = onOpenSignIn,
             )
 
+            CommunityTab.WORLD_CHAT -> WorldChatTab(
+                state = state,
+                pillShape = pillShape,
+                onSendMessage = viewModel::sendWorldChatMessage,
+                onAskSwift = viewModel::askSwiftInWorldChat,
+                onDeleteMessage = viewModel::deleteWorldChatMessage,
+                onOpenSignIn = onOpenSignIn,
+            )
+
             CommunityTab.FEED -> CommunityFeedTab(
                 state = state,
                 pillShape = pillShape,
@@ -315,12 +342,12 @@ fun CommunityScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun CommunityProfileTab(
     state: CommunityUiState,
     pillShape: Shape,
-    onSaveAndPublish: (String, String, String, List<String>, String, Boolean) -> Unit,
+    onSaveAndPublish: (String, String, String, String, List<String>, String, Boolean) -> Unit,
     onDeleteSolve: (Long) -> Unit,
     onOpenSignIn: () -> Unit,
     onOpenTimer: () -> Unit,
@@ -328,22 +355,41 @@ private fun CommunityProfileTab(
 ) {
     var displayName by remember { mutableStateOf(state.localProfile.displayName) }
     var handle by remember { mutableStateOf(state.localProfile.handle) }
+    var headerTag by remember { mutableStateOf(state.localProfile.headerTag) }
     var bio by remember { mutableStateOf(state.localProfile.bio) }
     var customRole by remember { mutableStateOf(state.localProfile.customRoleTag) }
+    var showSubDrawer by remember { mutableStateOf(false) }
     val selectedRoles = remember { mutableStateListOf<String>() }
+
+    val usernameCooldownDays = state.localProfile.usernameCooldownDaysLeft()
+    val displayNameCooldownDays = state.localProfile.displayNameCooldownDaysLeft()
+    val isHeaderLocked = state.localProfile.isHeaderLocked || state.isMainFounder
+    val isUsernameLocked = state.isMainFounder || (state.localProfile.handle.isNotBlank() && usernameCooldownDays > 0)
+    val isDisplayNameLocked = state.isMainFounder || (state.localProfile.displayName.isNotBlank() && displayNameCooldownDays > 0)
 
     LaunchedEffect(
         state.localProfile.displayName,
         state.localProfile.handle,
+        state.localProfile.headerTag,
         state.localProfile.bio,
         state.localProfile.customRoleTag,
         state.localProfile.roles,
+        state.isMainFounder,
     ) {
-        if (displayName.isBlank() && state.localProfile.displayName.isNotBlank()) {
-            displayName = state.localProfile.displayName
-        }
-        if (handle.isBlank() && state.localProfile.handle.isNotBlank()) {
-            handle = state.localProfile.handle
+        if (state.isMainFounder) {
+            displayName = FounderRegistry.MAIN_FOUNDER_NAME
+            handle = FounderRegistry.MAIN_FOUNDER_NAME
+            headerTag = FounderRegistry.MAIN_FOUNDER_HEADER
+        } else {
+            if (displayName.isBlank() && state.localProfile.displayName.isNotBlank()) {
+                displayName = state.localProfile.displayName
+            }
+            if (handle.isBlank() && state.localProfile.handle.isNotBlank()) {
+                handle = state.localProfile.handle
+            }
+            if (headerTag.isBlank() && state.localProfile.headerTag.isNotBlank()) {
+                headerTag = state.localProfile.headerTag
+            }
         }
         if (bio.isBlank() && state.localProfile.bio.isNotBlank()) {
             bio = state.localProfile.bio
@@ -353,7 +399,120 @@ private fun CommunityProfileTab(
         }
         if (selectedRoles.isEmpty() && state.localProfile.roles.isNotEmpty()) {
             selectedRoles.clear()
-            selectedRoles.addAll(state.localProfile.roles)
+            selectedRoles.addAll(state.localProfile.roles.filterNot { DisplayRole.fromKey(it)?.isPrivileged == true })
+        }
+    }
+
+    if (showSubDrawer) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showSubDrawer = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Sm)
+                    .testTag("sub_drawer_sheet"),
+                verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Sub Drawer",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Pick your Sub speed tier & skill tags (max 5). Privileged roles like Founder are email-locked.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Surface(
+                        shape = pillShape,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                    ) {
+                        Text(
+                            text = "${selectedRoles.size}/5",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    DisplayRole.publicSubDrawerRoles.forEach { role ->
+                        val isSelected = role.key in selectedRoles
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                if (isSelected) {
+                                    selectedRoles.remove(role.key)
+                                } else if (selectedRoles.size < 5) {
+                                    selectedRoles.add(role.key)
+                                }
+                            },
+                            label = { Text(role.label) },
+                            shape = pillShape,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("sub_drawer_role_${role.key}"),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            ),
+                        )
+                    }
+                }
+
+                if (state.isVerifiedFounder) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFFFFC107).copy(alpha = 0.12f))
+                            .border(1.dp, Color(0xFFFFC107).copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Shield,
+                            contentDescription = null,
+                            tint = Color(0xFFFFC107),
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = "Verified FOUNDER badge is automatically applied to your allowlisted account.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFFFC107),
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = { showSubDrawer = false },
+                    shape = pillShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .padding(bottom = SwiftCubeSpacing.Base)
+                        .testTag("sub_drawer_done_btn"),
+                ) {
+                    Text("Done")
+                }
+            }
         }
     }
 
@@ -393,7 +552,14 @@ private fun CommunityProfileTab(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (state.isSignedIn && state.localProfile.isSyncedToCloud) {
+                                if (state.isVerifiedFounder) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Shield,
+                                        contentDescription = "Verified Founder",
+                                        tint = Color(0xFFFFC107),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                } else if (state.isSignedIn && state.localProfile.isSyncedToCloud) {
                                     Icon(
                                         imageVector = Icons.Outlined.Verified,
                                         contentDescription = "Synced profile",
@@ -407,6 +573,15 @@ private fun CommunityProfileTab(
                                 style = MonoCodeStyle,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            if (headerTag.isNotBlank()) {
+                                Text(
+                                    text = headerTag,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (state.isVerifiedFounder) Color(0xFFFFC107) else MaterialTheme.colorScheme.secondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                         Surface(
                             shape = pillShape,
@@ -430,12 +605,15 @@ private fun CommunityProfileTab(
                         )
                     }
 
-                    if (selectedRoles.isNotEmpty() || customRole.isNotBlank()) {
+                    if (state.isVerifiedFounder || selectedRoles.isNotEmpty() || customRole.isNotBlank()) {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            selectedRoles.forEach { key ->
+                            if (state.isVerifiedFounder) {
+                                FounderRoleBadge(shape = pillShape)
+                            }
+                            selectedRoles.filterNot { DisplayRole.fromKey(it)?.isPrivileged == true }.forEach { key ->
                                 val label = DisplayRole.fromKey(key)?.badgeText ?: key.uppercase()
                                 RoleBadge(label = label, shape = pillShape, accent = false)
                             }
@@ -460,9 +638,53 @@ private fun CommunityProfileTab(
             }
         }
 
-        // Edit Profile & Display Roles
+        // Sign-in gate banner when signed out
+        if (!state.isSignedIn) {
+            item {
+                HairlinePanel(borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)) {
+                    Column(
+                        modifier = Modifier.padding(SwiftCubeSpacing.Base),
+                        verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Lock,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "Google Sign-In required for Community profile",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Text(
+                            text = "Sign in with Google to lock your permanent header, choose Sub Drawer roles, publish live stats, and join World Chat.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(
+                            onClick = onOpenSignIn,
+                            shape = pillShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("profile_sign_in_gate_btn"),
+                        ) {
+                            Text("Sign In with Google")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Edit Profile & Sub Drawer
         item {
-            SectionHeader(title = "Edit Profile & Display Roles", trailing = "Max 5 roles")
+            SectionHeader(title = "Edit Profile & Sub Drawer", trailing = "Max 5 roles")
             Spacer(modifier = Modifier.height(SwiftCubeSpacing.Sm))
             HairlinePanel {
                 Column(
@@ -471,8 +693,20 @@ private fun CommunityProfileTab(
                 ) {
                     OutlinedTextField(
                         value = displayName,
-                        onValueChange = { displayName = it.take(40) },
-                        label = { Text("Display Name") },
+                        onValueChange = { if (!isDisplayNameLocked) displayName = it.take(40) },
+                        enabled = state.isSignedIn && !isDisplayNameLocked,
+                        label = {
+                            Text(
+                                when {
+                                    state.isMainFounder -> "Display Name (Founder locked)"
+                                    isDisplayNameLocked -> "Display Name (Locked · ${displayNameCooldownDays}d left)"
+                                    else -> "Display Name (7-day cooldown)"
+                                },
+                            )
+                        },
+                        trailingIcon = if (isDisplayNameLocked) {
+                            { Icon(Icons.Outlined.Lock, contentDescription = "Locked") }
+                        } else null,
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -480,17 +714,52 @@ private fun CommunityProfileTab(
                     )
                     OutlinedTextField(
                         value = handle,
-                        onValueChange = { handle = it.removePrefix("@").take(16) },
-                        label = { Text("Handle") },
+                        onValueChange = { if (!isUsernameLocked) handle = it.removePrefix("@").take(16) },
+                        enabled = state.isSignedIn && !isUsernameLocked,
+                        label = {
+                            Text(
+                                when {
+                                    state.isMainFounder -> "Username (Founder locked)"
+                                    isUsernameLocked -> "Username (Locked · ${usernameCooldownDays}d left)"
+                                    else -> "Username (30-day cooldown)"
+                                },
+                            )
+                        },
                         prefix = { Text("@") },
+                        trailingIcon = if (isUsernameLocked) {
+                            { Icon(Icons.Outlined.Lock, contentDescription = "Locked") }
+                        } else null,
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("profile_handle_input"),
                     )
                     OutlinedTextField(
+                        value = headerTag,
+                        onValueChange = { if (!isHeaderLocked) headerTag = it.take(40) },
+                        enabled = state.isSignedIn && !isHeaderLocked,
+                        label = {
+                            Text(
+                                if (isHeaderLocked) {
+                                    "Profile Header (Permanent)"
+                                } else {
+                                    "Profile Header (Permanent once set)"
+                                },
+                            )
+                        },
+                        placeholder = { Text("e.g. SUB-12 · CFOP MAIN") },
+                        trailingIcon = if (isHeaderLocked) {
+                            { Icon(Icons.Outlined.Lock, contentDescription = "Permanent header") }
+                        } else null,
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_header_input"),
+                    )
+                    OutlinedTextField(
                         value = bio,
                         onValueChange = { bio = it.take(180) },
+                        enabled = state.isSignedIn,
                         label = { Text("Bio / Main Cube") },
                         maxLines = 3,
                         modifier = Modifier
@@ -499,54 +768,70 @@ private fun CommunityProfileTab(
                     )
 
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Badge,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = "Display Roles",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        DisplayRole.entries.forEach { role ->
-                            val isSelected = role.key in selectedRoles
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = {
-                                    if (isSelected) {
-                                        selectedRoles.remove(role.key)
-                                    } else if (selectedRoles.size < 5) {
-                                        selectedRoles.add(role.key)
-                                    }
-                                },
-                                label = { Text(role.label) },
-                                shape = pillShape,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("role_chip_${role.key}"),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                ),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Badge,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "Sub Roles (${selectedRoles.size}/5)",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                         }
+                        OutlinedButton(
+                            onClick = { showSubDrawer = true },
+                            enabled = state.isSignedIn,
+                            shape = pillShape,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("community_open_sub_drawer_btn"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Tune,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Sub Drawer")
+                        }
+                    }
+
+                    if (state.isVerifiedFounder || selectedRoles.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (state.isVerifiedFounder) {
+                                FounderRoleBadge(shape = pillShape)
+                            }
+                            selectedRoles.filterNot { DisplayRole.fromKey(it)?.isPrivileged == true }.forEach { key ->
+                                val label = DisplayRole.fromKey(key)?.badgeText ?: key.uppercase()
+                                RoleBadge(label = label, shape = pillShape, accent = false)
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "Tap Sub Drawer to pick your speed tier (Sub-8 to Sub-60) and specialist badges.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
 
                     OutlinedTextField(
                         value = customRole,
                         onValueChange = { customRole = it.take(28) },
-                        label = { Text("Custom Role Tag (optional)") },
+                        enabled = state.isSignedIn,
+                        label = { Text("Custom Tag (optional, non-staff)") },
                         placeholder = { Text("e.g. Roux Main, Desk Cam") },
                         singleLine = true,
                         modifier = Modifier
@@ -560,9 +845,14 @@ private fun CommunityProfileTab(
                     ) {
                         OutlinedButton(
                             onClick = {
-                                onSaveAndPublish(displayName, handle, bio, selectedRoles.toList(), customRole, false)
+                                val finalRoles = if (state.isVerifiedFounder) {
+                                    (listOf(DisplayRole.FOUNDER.key) + selectedRoles).distinct().take(5)
+                                } else {
+                                    selectedRoles.toList()
+                                }
+                                onSaveAndPublish(displayName, handle, headerTag, bio, finalRoles, customRole, false)
                             },
-                            enabled = !state.isSaving,
+                            enabled = state.isSignedIn && !state.isSaving,
                             shape = pillShape,
                             modifier = Modifier
                                 .weight(1f)
@@ -574,9 +864,13 @@ private fun CommunityProfileTab(
                         Button(
                             onClick = {
                                 if (state.isSignedIn) {
-                                    onSaveAndPublish(displayName, handle, bio, selectedRoles.toList(), customRole, true)
+                                    val finalRoles = if (state.isVerifiedFounder) {
+                                        (listOf(DisplayRole.FOUNDER.key) + selectedRoles).distinct().take(5)
+                                    } else {
+                                        selectedRoles.toList()
+                                    }
+                                    onSaveAndPublish(displayName, handle, headerTag, bio, finalRoles, customRole, true)
                                 } else {
-                                    onSaveAndPublish(displayName, handle, bio, selectedRoles.toList(), customRole, false)
                                     onOpenSignIn()
                                 }
                             },
@@ -941,7 +1235,7 @@ private fun CommunityFeedTab(
             }
         } else {
             items(posts, key = { it.id }) { post ->
-                val canDelete = post.isDeviceDraft || (state.isSignedIn && post.authorId == state.signedInUid)
+                val canDelete = post.isDeviceDraft || (state.isSignedIn && (post.authorId == state.signedInUid || state.isVerifiedFounder))
                 HairlinePanel {
                     Column(
                         modifier = Modifier.padding(SwiftCubeSpacing.Base),
@@ -1010,8 +1304,12 @@ private fun CommunityFeedTab(
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 post.authorRoles.forEach { key ->
-                                    val label = DisplayRole.fromKey(key)?.badgeText ?: key.uppercase()
-                                    RoleBadge(label = label, shape = pillShape, accent = false)
+                                    if (key.equals("founder", ignoreCase = true)) {
+                                        FounderRoleBadge(shape = pillShape)
+                                    } else {
+                                        val label = DisplayRole.fromKey(key)?.badgeText ?: key.uppercase()
+                                        RoleBadge(label = label, shape = pillShape, accent = false)
+                                    }
                                 }
                                 if (post.customRoleTag.isNotBlank()) {
                                     RoleBadge(label = post.customRoleTag.uppercase(), shape = pillShape, accent = true)
@@ -1083,14 +1381,27 @@ private fun LeaderboardRowCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (profile.headerTag.isNotBlank()) {
+                    Text(
+                        text = profile.headerTag,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (profile.roles.any { it.equals("founder", ignoreCase = true) }) Color(0xFFFFC107) else MaterialTheme.colorScheme.secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (profile.roles.isNotEmpty() || profile.customRole.isNotBlank()) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         profile.roles.take(3).forEach { key ->
-                            val label = DisplayRole.fromKey(key)?.badgeText ?: key.uppercase()
-                            RoleBadge(label = label, shape = pillShape, accent = false)
+                            if (key.equals("founder", ignoreCase = true)) {
+                                FounderRoleBadge(shape = pillShape)
+                            } else {
+                                val label = DisplayRole.fromKey(key)?.badgeText ?: key.uppercase()
+                                RoleBadge(label = label, shape = pillShape, accent = false)
+                            }
                         }
                         if (profile.customRole.isNotBlank()) {
                             RoleBadge(label = profile.customRole.uppercase(), shape = pillShape, accent = true)
@@ -1143,6 +1454,26 @@ private fun ProfileStatTile(
                 maxLines = 1,
             )
         }
+    }
+}
+
+@Composable
+private fun FounderRoleBadge(shape: Shape) {
+    val gold = Color(0xFFFFC107)
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(gold.copy(alpha = 0.16f))
+            .border(1.dp, gold.copy(alpha = 0.65f), shape)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) {
+        Text(
+            text = "FOUNDER",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = gold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

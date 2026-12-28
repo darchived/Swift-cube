@@ -465,3 +465,119 @@ test("Community profiles and posts enforce signed-in reads and strict owner writ
   await assertFails(bobDb.collection("community_posts").doc("post_1").delete());
   await assertSucceeds(aliceDb.collection("community_posts").doc("post_1").delete());
 });
+
+test("Founder allowlist lock, immutable headerTag, and World Chat moderation", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore(DB_ID);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore(DB_ID);
+  const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true }).firestore(DB_ID);
+  const founderDb = testEnv.authenticatedContext("founder_st3rlight", { email: "goiled112@gmail.com", email_verified: true }).firestore(DB_ID);
+  const unverifiedFounderDb = testEnv.authenticatedContext("fake_founder", { email: "goiled112@gmail.com", email_verified: false }).firestore(DB_ID);
+  const ts = pastTime(3000);
+
+  // Regular user cannot self-assign founder/admin/mod/swift_ai
+  await assertFails(
+    aliceDb.collection("community_profiles").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      username: "alice",
+      displayName: "Alice",
+      mainEvent: "3×3×3",
+      roles: ["founder"],
+      bestSingleMs: 12000,
+      bestAo5Ms: 0,
+      bestAo12Ms: 0,
+      autoTrackPbMs: 0,
+      totalSolves: 1,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    unverifiedFounderDb.collection("community_profiles").doc("fake_founder").set({
+      userId: "fake_founder",
+      username: "faker",
+      displayName: "Faker",
+      mainEvent: "3×3×3",
+      roles: ["founder"],
+      bestSingleMs: 0,
+      bestAo5Ms: 0,
+      bestAo12Ms: 0,
+      autoTrackPbMs: 0,
+      totalSolves: 0,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Verified founder can create profile with founder role and locked headerTag
+  await assertSucceeds(
+    founderDb.collection("community_profiles").doc("founder_st3rlight").set({
+      userId: "founder_st3rlight",
+      username: "st3rlight",
+      displayName: "st3rlight",
+      headerTag: "FOUNDER · ST3RLIGHT",
+      mainEvent: "3×3×3",
+      roles: ["founder"],
+      bestSingleMs: 0,
+      bestAo5Ms: 0,
+      bestAo12Ms: 0,
+      autoTrackPbMs: 0,
+      totalSolves: 0,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Permanent headerTag cannot be changed once set
+  await assertFails(
+    founderDb.collection("community_profiles").doc("founder_st3rlight").update({
+      headerTag: "DIFFERENT HEADER",
+      updatedAt: pastTime(500),
+    })
+  );
+
+  // World Chat access control
+  await assertFails(unauthDb.collection("world_chat").get());
+  await assertFails(
+    aliceDb.collection("world_chat").doc("spoof_founder").set({
+      senderUid: ALICE_UID,
+      senderUsername: "alice",
+      senderDisplayName: "Alice",
+      senderRoles: ["founder"],
+      text: "Im fake founder",
+      aiMessage: false,
+      timestampMs: Date.now(),
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("world_chat").doc("msg_alice").set({
+      senderUid: ALICE_UID,
+      senderUsername: "alice",
+      senderDisplayName: "Alice",
+      senderRoles: ["sub_15"],
+      text: "Hey world chat @swift",
+      aiMessage: false,
+      timestampMs: Date.now(),
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("world_chat").doc("msg_swift").set({
+      senderUid: ALICE_UID,
+      senderUsername: "swift_ai",
+      senderDisplayName: "Swift AI",
+      senderRoles: ["swift_ai"],
+      text: "Keep your cross solved in under 8 moves!",
+      aiMessage: true,
+      replyTag: "gemini-live",
+      timestampMs: Date.now(),
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(bobDb.collection("world_chat").doc("msg_alice").delete());
+  await assertSucceeds(founderDb.collection("world_chat").doc("msg_alice").delete());
+});
+
