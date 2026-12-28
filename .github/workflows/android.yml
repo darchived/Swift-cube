@@ -98,29 +98,6 @@ jobs:
           echo "display_version=${CI_DISPLAY_VERSION}" >> "$GITHUB_OUTPUT"
           echo "build_date_utc=${BUILD_DATE_UTC}" >> "$GITHUB_OUTPUT"
 
-      - name: Require production release signing secrets
-        id: signing
-        env:
-          HAS_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
-          HAS_STORE_PASS: ${{ secrets.STORE_PASSWORD != '' }}
-          HAS_KEY_PASS: ${{ secrets.KEY_PASSWORD != '' }}
-          HAS_CERT_SHA256: ${{ secrets.EXPECTED_CERT_SHA256 != '' }}
-        run: |
-          set -euo pipefail
-          echo "Production signing secret checklist:"
-          echo "  - RELEASE_KEYSTORE_BASE64: $([ "$HAS_KEYSTORE_B64" = "true" ] && echo "SET" || echo "MISSING")"
-          echo "  - STORE_PASSWORD:          $([ "$HAS_STORE_PASS" = "true" ] && echo "SET" || echo "MISSING")"
-          echo "  - KEY_PASSWORD:            $([ "$HAS_KEY_PASS" = "true" ] && echo "SET" || echo "MISSING")"
-          echo "  - EXPECTED_CERT_SHA256:    $([ "$HAS_CERT_SHA256" = "true" ] && echo "SET" || echo "MISSING")"
-
-          if [ "$HAS_KEYSTORE_B64" != "true" ] || [ "$HAS_STORE_PASS" != "true" ] || [ "$HAS_KEY_PASS" != "true" ] || [ "$HAS_CERT_SHA256" != "true" ]; then
-            echo "::error::Production release blocked. Configure RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD, and EXPECTED_CERT_SHA256 in GitHub Actions Secrets. Debug APKs will never be published as releases."
-            exit 1
-          fi
-
-          echo "signing_status=release_signed" >> "$GITHUB_OUTPUT"
-          echo "All production signing secrets are configured. Only a verified release-signed APK can be staged or published."
-
       - name: Run unit & Robolectric tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
 
@@ -164,6 +141,29 @@ jobs:
           path: app/build/reports/tests/testDebugUnitTest/
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Require production release signing secrets
+        id: signing
+        env:
+          HAS_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
+          HAS_STORE_PASS: ${{ secrets.STORE_PASSWORD != '' }}
+          HAS_KEY_PASS: ${{ secrets.KEY_PASSWORD != '' }}
+          HAS_CERT_SHA256: ${{ secrets.EXPECTED_CERT_SHA256 != '' }}
+        run: |
+          set -euo pipefail
+          echo "Production signing secret checklist:"
+          echo "  - RELEASE_KEYSTORE_BASE64: $([ "$HAS_KEYSTORE_B64" = "true" ] && echo "SET" || echo "MISSING")"
+          echo "  - STORE_PASSWORD:          $([ "$HAS_STORE_PASS" = "true" ] && echo "SET" || echo "MISSING")"
+          echo "  - KEY_PASSWORD:            $([ "$HAS_KEY_PASS" = "true" ] && echo "SET" || echo "MISSING")"
+          echo "  - EXPECTED_CERT_SHA256:    $([ "$HAS_CERT_SHA256" = "true" ] && echo "SET" || echo "MISSING")"
+
+          if [ "$HAS_KEYSTORE_B64" != "true" ] || [ "$HAS_STORE_PASS" != "true" ] || [ "$HAS_KEY_PASS" != "true" ] || [ "$HAS_CERT_SHA256" != "true" ]; then
+            echo "::error::Production release blocked. Configure RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD, and EXPECTED_CERT_SHA256 in GitHub Actions Secrets. Debug APKs will never be published as releases."
+            exit 1
+          fi
+
+          echo "signing_status=release_signed" >> "$GITHUB_OUTPUT"
+          echo "All production signing secrets are configured. Only a verified release-signed APK can be staged or published."
 
       - name: Restore cached CI debug keystore (for consistent debug updates)
         id: debug_keystore_cache
