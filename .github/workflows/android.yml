@@ -352,6 +352,7 @@ jobs:
           set -euo pipefail
           mkdir -p release-artifacts
           RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
+          SOURCE_AAB=""
           VERSION_FILE_TAG="${CI_DISPLAY_VERSION//[^A-Za-z0-9.-]/-}"
           if [ "${{ steps.signing.outputs.signing_status }}" = "release_signed" ]; then
             SOURCE_APK="app/build/outputs/apk/release/app-release.apk"
