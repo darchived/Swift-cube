@@ -98,33 +98,28 @@ jobs:
           echo "display_version=${CI_DISPLAY_VERSION}" >> "$GITHUB_OUTPUT"
           echo "build_date_utc=${BUILD_DATE_UTC}" >> "$GITHUB_OUTPUT"
 
-      - name: Inspect release signing secret availability
+      - name: Require production release signing secrets
         id: signing
         env:
           HAS_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
           HAS_STORE_PASS: ${{ secrets.STORE_PASSWORD != '' }}
           HAS_KEY_PASS: ${{ secrets.KEY_PASSWORD != '' }}
+          HAS_CERT_SHA256: ${{ secrets.EXPECTED_CERT_SHA256 != '' }}
         run: |
-          echo "Signing secret checklist:"
+          set -euo pipefail
+          echo "Production signing secret checklist:"
           echo "  - RELEASE_KEYSTORE_BASE64: $([ "$HAS_KEYSTORE_B64" = "true" ] && echo "SET" || echo "MISSING")"
           echo "  - STORE_PASSWORD:          $([ "$HAS_STORE_PASS" = "true" ] && echo "SET" || echo "MISSING")"
           echo "  - KEY_PASSWORD:            $([ "$HAS_KEY_PASS" = "true" ] && echo "SET" || echo "MISSING")"
+          echo "  - EXPECTED_CERT_SHA256:    $([ "$HAS_CERT_SHA256" = "true" ] && echo "SET" || echo "MISSING")"
 
-          if [ "$HAS_KEYSTORE_B64" = "true" ] && [ "$HAS_STORE_PASS" = "true" ] && [ "$HAS_KEY_PASS" = "true" ]; then
-            echo "signing_status=release_signed" >> "$GITHUB_OUTPUT"
-            echo "All release signing secrets are configured. Signed release APK will be built and verified."
-          else
-            echo "signing_status=debug_only" >> "$GITHUB_OUTPUT"
-            echo "Release signing secrets are not yet configured. Staging debug-signed testing APK (-debug.apk); add RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD for production release signing."
-            {
-              echo "### Signing Status: Debug-Signed Testing APK"
-              echo ""
-              echo "Release signing secrets are not configured yet, so this run packages a **debug-signed testing APK** (\`-debug.apk\`) instead of failing:"
-              echo "- \`RELEASE_KEYSTORE_BASE64\`: $([ "$HAS_KEYSTORE_B64" = "true" ] && echo "SET" || echo "MISSING")"
-              echo "- \`STORE_PASSWORD\`: $([ "$HAS_STORE_PASS" = "true" ] && echo "SET" || echo "MISSING")"
-              echo "- \`KEY_PASSWORD\`: $([ "$HAS_KEY_PASS" = "true" ] && echo "SET" || echo "MISSING")"
-            } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$HAS_KEYSTORE_B64" != "true" ] || [ "$HAS_STORE_PASS" != "true" ] || [ "$HAS_KEY_PASS" != "true" ] || [ "$HAS_CERT_SHA256" != "true" ]; then
+            echo "::error::Production release blocked. Configure RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD, and EXPECTED_CERT_SHA256 in GitHub Actions Secrets. Debug APKs will never be published as releases."
+            exit 1
           fi
+
+          echo "signing_status=release_signed" >> "$GITHUB_OUTPUT"
+          echo "All production signing secrets are configured. Only a verified release-signed APK can be staged or published."
 
       - name: Run unit & Robolectric tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
@@ -366,12 +361,8 @@ jobs:
             DEST_NAME="SWIFT-CUBE-${VERSION_FILE_TAG}-build-${RUN_NUM}-signed.apk"
             DEST_AAB="SWIFT-CUBE-${VERSION_FILE_TAG}-build-${RUN_NUM}-signed.aab"
           else
-            SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
-            SOURCE_AAB=""
-            METADATA_JSON="app/build/outputs/apk/debug/output-metadata.json"
-            EXPECTED_VARIANT="debug"
-            DEST_NAME="SWIFT-CUBE-${VERSION_FILE_TAG}-build-${RUN_NUM}-debug-not-production.apk"
-            DEST_AAB=""
+            echo "::error::Refusing to stage or publish a debug APK. Production signing is mandatory."
+            exit 1
           fi
           test -s "$SOURCE_APK"
           test -s "$METADATA_JSON"
@@ -433,7 +424,7 @@ jobs:
     name: Publish Testing Prerelease
     needs:
       - build_and_test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success()
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success() && needs.build_and_test.outputs.signing_status == 'release_signed'
     runs-on: ubuntu-latest
     permissions:
       contents: write
