@@ -736,6 +736,8 @@ private fun SwiftCubeNavHost(
                     onOpenAutoTrackSettings = {
                         navController.navigate(PlatformModules.ROUTE_AUTO_TRACK_SETTINGS)
                     },
+                    onExportCsv = timerViewModel::exportCsv,
+                    onClearExportedCsv = timerViewModel::clearExportedCsv,
                 )
             }
         }

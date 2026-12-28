@@ -459,10 +459,15 @@ private fun StatisticsTab(
                     "Current single",
                     stats.currentSingleMs?.let { TimeFormatter.format(it, precision, stats.currentSinglePenalty) } ?: "—",
                 )
+                KeyValueRow("Worst single", TimeFormatter.formatNullable(stats.worstSingleMs, precision))
                 KeyValueRow("Mean of 3", TimeFormatter.formatNullable(stats.meanOf3Ms, precision))
                 KeyValueRow("Current Ao5", TimeFormatter.formatNullable(stats.currentAo5Ms, precision))
                 KeyValueRow("Current Ao12", TimeFormatter.formatNullable(stats.currentAo12Ms, precision))
                 KeyValueRow("Best Ao12", TimeFormatter.formatNullable(stats.bestAo12Ms, precision))
+                KeyValueRow("Current Ao50", TimeFormatter.formatNullable(stats.currentAo50Ms, precision))
+                KeyValueRow("Best Ao50", TimeFormatter.formatNullable(stats.bestAo50Ms, precision))
+                KeyValueRow("Current Ao100", TimeFormatter.formatNullable(stats.currentAo100Ms, precision))
+                KeyValueRow("Best Ao100", TimeFormatter.formatNullable(stats.bestAo100Ms, precision))
                 KeyValueRow("Session average (trimmed)", TimeFormatter.formatNullable(stats.sessionAverageMs, precision))
                 KeyValueRow("Session mean (valid)", TimeFormatter.formatNullable(stats.sessionMeanMs, precision))
                 KeyValueRow(

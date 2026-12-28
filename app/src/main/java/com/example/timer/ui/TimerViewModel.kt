@@ -52,6 +52,7 @@ data class TimerUiState(
     val lastSavedSolveId: Long? = null,
     val statusBanner: String? = null,
     val exportedBackupJson: String? = null,
+    val exportedCsvText: String? = null,
     val exportedPresetJson: String? = null,
     val importSummary: ImportSummary? = null,
 ) {
@@ -602,6 +603,17 @@ class TimerViewModel(
 
     fun clearExportedBackup() {
         _uiState.value = _uiState.value.copy(exportedBackupJson = null)
+    }
+
+    fun exportCsv() {
+        viewModelScope.launch {
+            val csv = backupManager.exportCsv(_uiState.value.settings.precision)
+            _uiState.value = _uiState.value.copy(exportedCsvText = csv)
+        }
+    }
+
+    fun clearExportedCsv() {
+        _uiState.value = _uiState.value.copy(exportedCsvText = null)
     }
 
     fun importBackup(rawJson: String) {

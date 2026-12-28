@@ -19,11 +19,16 @@ data class TimerStats(
     val currentSingleMs: Long? = null,
     val currentSinglePenalty: SolvePenalty = SolvePenalty.NONE,
     val bestSingleMs: Long? = null,
+    val worstSingleMs: Long? = null,
     val meanOf3Ms: Long? = null,
     val currentAo5Ms: Long? = null,
     val bestAo5Ms: Long? = null,
     val currentAo12Ms: Long? = null,
     val bestAo12Ms: Long? = null,
+    val currentAo50Ms: Long? = null,
+    val bestAo50Ms: Long? = null,
+    val currentAo100Ms: Long? = null,
+    val bestAo100Ms: Long? = null,
     val sessionAverageMs: Long? = null,
     val sessionMeanMs: Long? = null,
     val improvementMs: Long? = null, // negative means faster (first window avg vs latest window avg)
@@ -72,6 +77,7 @@ object StatisticsCalculator {
 
         val currentSolve = solvesNewestFirst.first()
         val bestSingle = validTimes.minOrNull()
+        val worstSingle = validTimes.maxOrNull()
 
         val mo3 = if (chronological.size >= 3) {
             computeMean(chronological.takeLast(3))
@@ -84,6 +90,12 @@ object StatisticsCalculator {
 
         val currentAo12 = computeTrimmedAverageWindow(chronological, 12)
         val bestAo12 = bestRollingTrimmedAverage(chronological, 12)
+
+        val currentAo50 = computeTrimmedAverageWindow(chronological, 50)
+        val bestAo50 = bestRollingTrimmedAverage(chronological, 50)
+
+        val currentAo100 = computeTrimmedAverageWindow(chronological, 100)
+        val bestAo100 = bestRollingTrimmedAverage(chronological, 100)
 
         val sessionAvg = when {
             chronological.size >= 3 -> computeTrimmedAverage(chronological)
@@ -121,11 +133,16 @@ object StatisticsCalculator {
             currentSingleMs = currentSolve.rawTimeMs,
             currentSinglePenalty = currentSolve.penalty,
             bestSingleMs = bestSingle,
+            worstSingleMs = worstSingle,
             meanOf3Ms = mo3,
             currentAo5Ms = currentAo5,
             bestAo5Ms = bestAo5,
             currentAo12Ms = currentAo12,
             bestAo12Ms = bestAo12,
+            currentAo50Ms = currentAo50,
+            bestAo50Ms = bestAo50,
+            currentAo100Ms = currentAo100,
+            bestAo100Ms = bestAo100,
             sessionAverageMs = sessionAvg,
             sessionMeanMs = sessionMean,
             improvementMs = improvement,

@@ -77,6 +77,8 @@ fun TimerSettingsScreen(
     modifier: Modifier = Modifier,
     onOpenArTimer: (() -> Unit)? = null,
     onOpenAutoTrackSettings: (() -> Unit)? = null,
+    onExportCsv: () -> Unit = {},
+    onClearExportedCsv: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val s = uiState.settings
@@ -423,6 +425,12 @@ fun TimerSettingsScreen(
                                     Text("Import JSON")
                                 }
                             }
+                            OutlinedButton(
+                                onClick = onExportCsv,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("backup_export_csv_button"),
+                            ) {
+                                Text("Export CSV")
+                            }
                         }
                     }
                 }
@@ -461,6 +469,29 @@ fun TimerSettingsScreen(
                 }) { Text("Copy & Close") }
             },
             dismissButton = { TextButton(onClick = onClearExportedBackup) { Text("Close") } },
+        )
+    }
+
+    uiState.exportedCsvText?.let { csv ->
+        AlertDialog(
+            onDismissRequest = onClearExportedCsv,
+            title = { Text("Exported solve history CSV") },
+            text = {
+                OutlinedTextField(
+                    value = csv,
+                    onValueChange = {},
+                    readOnly = true,
+                    maxLines = 10,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    clipboard.setText(AnnotatedString(csv))
+                    onClearExportedCsv()
+                }) { Text("Copy & Close") }
+            },
+            dismissButton = { TextButton(onClick = onClearExportedCsv) { Text("Close") } },
         )
     }
 

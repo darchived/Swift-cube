@@ -84,6 +84,9 @@ data class CameraTimerUiState(
     val targetScrambleState: CubeState? = null,
     val sixFaceScan: SixFaceScanState = SixFaceScanState(),
     val cubeStateSourceLabel: String = "Solved live cube (not scanned)",
+    val poseConfidence: Float = 0f,
+    val cubeLocked: Boolean = false,
+    val poseTrackingHint: String = "Searching for cube",
 ) {
     val faceTurnCount: Int get() = recognizedMoves.count { !it.isRotation }
     val rotationCount: Int get() = recognizedMoves.count { it.isRotation }
@@ -110,6 +113,7 @@ class CameraTimerViewModel(
     private val recognizer: PhysicalCubeMoveRecognizer = PhysicalCubeMoveRecognizer(),
     private val analyzer: LiveSolveAnalyzer = LiveSolveAnalyzer(),
     private val scrambleService: ScrambleService = ScrambleService(),
+    private val poseTracker: CubePoseTracker = CubePoseTracker(),
     private val monotonicClockMs: () -> Long = { System.nanoTime() / 1_000_000L },
     private val onVoiceCue: ((String) -> Unit)? = null,
 ) : ViewModel() {
@@ -786,6 +790,7 @@ class CameraTimerViewModel(
         lastAdaptiveStyle = SolvingStyle.BALANCED
         recognizer.reset()
         frameAnalyzer.reset()
+        poseTracker.reset()
         stateHistory.clear()
         scrambleStableMatchFrames = 0
         mismatchStableFrames = 0
@@ -821,6 +826,9 @@ class CameraTimerViewModel(
             savedToHistory = false,
             lastSavedRecordId = null,
             currentStage = analyzer.detectVerifiedStage(liveCube),
+            poseConfidence = 0f,
+            cubeLocked = false,
+            poseTrackingHint = "Searching for cube",
             statusNote = "Ready for next AR camera solve.",
         )
         if (generateNextScramble) {
@@ -890,7 +898,26 @@ class CameraTimerViewModel(
         observation: ObservedFaceSnapshot,
         handMotion: HandMotionSnapshot,
     ) {
-        val current = _uiState.value
+        val before = _uiState.value
+        val shouldFollowPose = before.phase != CameraSolveModePhase.REPORT &&
+            before.phase != CameraSolveModePhase.PAUSED &&
+            !before.sixFaceScan.active
+        val current = if (shouldFollowPose) {
+            val poseUpdate = poseTracker.update(
+                observation = observation,
+                handMotion = handMotion,
+                nowMs = if (observation.timestampMs > 0L) observation.timestampMs else monotonicClockMs(),
+                snapToVisibleFace = before.phase == CameraSolveModePhase.SETUP || before.phase == CameraSolveModePhase.INSPECTION,
+            )
+            before.copy(
+                cameraState = poseUpdate.cameraState,
+                poseConfidence = poseUpdate.poseConfidence,
+                cubeLocked = poseUpdate.cubeLocked,
+                poseTrackingHint = poseUpdate.trackingStatusHint,
+            ).also { _uiState.value = it }
+        } else {
+            before
+        }
         when (current.phase) {
             CameraSolveModePhase.SETUP -> {
                 if (current.autoConnectEnabled) {
@@ -1435,6 +1462,7 @@ class CameraTimerViewModel(
     }
 
     fun updateCameraState(cameraState: CameraState) {
+        poseTracker.notifyManualOrbit(cameraState, monotonicClockMs())
         _uiState.value = _uiState.value.copy(cameraState = cameraState)
     }
 

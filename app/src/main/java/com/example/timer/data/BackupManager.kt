@@ -2,6 +2,9 @@ package com.example.timer.data
 
 import com.example.timer.model.CubeEvent
 import com.example.timer.model.SolvePenalty
+import com.example.timer.model.TimeFormatter
+import com.example.timer.model.TimePrecision
+import com.example.timer.model.effectiveDurationMs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -61,6 +64,39 @@ class BackupManager(
             put("sessions", sessionsArr)
             put("solves", solvesArr)
         }.toString(2)
+    }
+
+    /**
+     * Exports all sessions and solves as RFC-4180 escaped CSV text.
+     * Columns: session,event,rawTimeMs,penalty,effectiveMs,formatted,scramble,timestampMs,note
+     */
+    suspend fun exportCsv(precision: TimePrecision = TimePrecision.CENTISECONDS): String = withContext(Dispatchers.IO) {
+        val sessionsById = repository.getAllSessionsSnapshot().associateBy { it.id }
+        val solves = repository.getAllSolvesSnapshot().sortedBy { it.timestampMs }
+        buildString {
+            appendLine(CSV_HEADER)
+            solves.forEach { solve ->
+                val sessionName = sessionsById[solve.sessionId]?.name ?: "Session ${solve.sessionId}"
+                val penalty = SolvePenalty.entries.firstOrNull { it.storageKey == solve.penalty } ?: SolvePenalty.NONE
+                val effMs = effectiveDurationMs(solve.rawTimeMs, penalty)
+                val formatted = TimeFormatter.format(solve.rawTimeMs, precision, penalty)
+                append(csvEscape(sessionName)).append(',')
+                append(csvEscape(solve.eventId)).append(',')
+                append(solve.rawTimeMs).append(',')
+                append(csvEscape(penalty.storageKey)).append(',')
+                append(effMs?.toString() ?: "").append(',')
+                append(csvEscape(formatted)).append(',')
+                append(csvEscape(solve.scramble)).append(',')
+                append(solve.timestampMs).append(',')
+                appendLine(csvEscape(solve.note))
+            }
+        }
+    }
+
+    private fun csvEscape(value: String): String {
+        val needsQuotes = value.contains(',') || value.contains('"') || value.contains('\n') || value.contains('\r')
+        if (!needsQuotes) return value
+        return "\"" + value.replace("\"", "\"\"") + "\""
     }
 
     suspend fun importJson(raw: String): ImportSummary = withContext(Dispatchers.IO) {
@@ -183,5 +219,6 @@ class BackupManager(
 
     companion object {
         const val BACKUP_SCHEMA = "swift_cube_backup_v1"
+        const val CSV_HEADER = "session,event,rawTimeMs,penalty,effectiveMs,formatted,scramble,timestampMs,note"
     }
 }

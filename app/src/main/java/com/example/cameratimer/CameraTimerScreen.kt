@@ -823,13 +823,137 @@ private fun LandscapeAutoTrackHud(
     modifier: Modifier = Modifier,
 ) {
     val isCleanArena = isRunningCleanMode || (uiState.phase == CameraSolveModePhase.SETUP && !uiState.sixFaceScan.active)
+    val isActiveSolveLayout = uiState.phase == CameraSolveModePhase.RUNNING || uiState.phase == CameraSolveModePhase.INSPECTION
+
+    val cubePanel: @Composable (Modifier) -> Unit = { panelModifier ->
+        Box(
+            modifier = panelModifier
+                .fillMaxHeight()
+                .testTag("camera_ar_cube_container"),
+            contentAlignment = Alignment.Center,
+        ) {
+            InteractiveCube3D(
+                cubeState = uiState.cubeState,
+                appearance = effectiveAppearance,
+                cameraState = uiState.cameraState,
+                onCameraChanged = viewModel::updateCameraState,
+                interactionMode = CubeInteractionMode.ORBIT,
+                activeAnimation = uiState.activeAnimation,
+                showFaceLabels = false,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val baseScale = personalization.arCubeScale.coerceIn(0.65f, 1.45f)
+                        val activeBoost = if (isActiveSolveLayout) 1.18f else 0.96f
+                        scaleX = baseScale * activeBoost
+                        scaleY = baseScale * activeBoost
+                        translationX = personalization.arCubePositionX.coerceIn(-1f, 1f) * 60f
+                        translationY = personalization.arCubePositionY.coerceIn(-1f, 1f) * 60f
+                    },
+            )
+        }
+    }
+
+    val timerPanel: @Composable (Modifier) -> Unit = { panelModifier ->
+        Column(
+            modifier = panelModifier.fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            // Keep the center arena ultra-clean: only show OK/+2/DNF when PAUSED or REPORT
+            if (uiState.phase == CameraSolveModePhase.PAUSED || uiState.phase == CameraSolveModePhase.REPORT) {
+                HudPenaltyPillBar(
+                    activePenalty = uiState.activeSolvePenalty,
+                    hudDimmed = hudDimmed,
+                    onSelectPenalty = viewModel::setActiveSolvePenalty,
+                    onToggleHideHud = onToggleDimmed,
+                    themeConfig = personalization,
+                )
+                Spacer(Modifier.height(2.dp))
+            }
+
+            val timerFontSize = (personalization.timerTextSizeSp * if (isActiveSolveLayout) 1.38f else 1.26f)
+                .coerceIn(72f, 134f).sp
+            val displayDigits = if (uiState.phase == CameraSolveModePhase.INSPECTION) {
+                when (uiState.inspectionPenalty) {
+                    SolvePenalty.DNF -> "DNF"
+                    SolvePenalty.PLUS_TWO -> "+2"
+                    SolvePenalty.NONE -> "${uiState.inspectionSecondsDisplay.coerceAtLeast(0)}"
+                }
+            } else {
+                TimeFormatter.format(uiState.elapsedMs, personalization.timerDisplayPrecision)
+            }
+
+            val timerTapModifier = when (uiState.phase) {
+                CameraSolveModePhase.SETUP -> Modifier.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) {
+                    viewModel.beginArSession(
+                        scrambleVerificationRequired = false,
+                        inspectionEnabled = timerSettings.inspectionEnabled,
+                        voiceAlertEnabled = timerSettings.arInspectionVoiceAlert,
+                        inspectionDurationSec = timerSettings.inspectionDurationSec,
+                    )
+                }
+                CameraSolveModePhase.INSPECTION -> Modifier.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) {
+                    viewModel.startCameraSolve()
+                }
+                else -> Modifier
+            }
+
+            Text(
+                text = displayDigits,
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = timerFontSize,
+                    lineHeight = timerFontSize,
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum",
+                    shadow = Shadow(
+                        color = Color.Black.copy(alpha = 0.88f),
+                        offset = Offset(0f, 3f),
+                        blurRadius = 24f,
+                    ),
+                ),
+                color = if (uiState.phase == CameraSolveModePhase.INSPECTION && uiState.inspectionPenalty != SolvePenalty.NONE) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    Color.White
+                },
+                maxLines = 1,
+                modifier = Modifier
+                    .then(timerTapModifier)
+                    .testTag("camera_elapsed_time"),
+            )
+
+            if (!isRunningCleanMode &&
+                !hudDimmed &&
+                personalization.arShowOptionalOverlays &&
+                (uiState.phase == CameraSolveModePhase.PAUSED || uiState.phase == CameraSolveModePhase.REPORT)
+            ) {
+                Text(
+                    text = "${uiState.faceTurnCount} moves · ${String.format(Locale.US, "%.2f", uiState.avgTps)} TPS · ${uiState.turningStyle.shortBadge}",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        shadow = Shadow(color = Color.Black.copy(alpha = 0.80f), offset = Offset(0f, 1f), blurRadius = 8f),
+                    ),
+                    color = Color.White.copy(alpha = 0.90f),
+                    modifier = Modifier.testTag("camera_turning_style_badge"),
+                )
+            }
+        }
+    }
+
     Box(
         modifier = modifier
             .displayCutoutPadding()
             .padding(horizontal = SwiftCubeSpacing.Md, vertical = SwiftCubeSpacing.Xs),
     ) {
-        // Center Arena matching MP4 frames:
-        // Left-middle tilted floating 3D Cube + Center/Right huge white tnum digits (ZERO buttons in SETUP/RUNNING)
+        // Matches all 3 reference videos:
+        // - Active solve (RUNNING / INSPECTION): big white timer digits on LEFT + large live 3D cube on RIGHT
+        // - Idle / PAUSED / REPORT: smaller tilted 3D cube on LEFT + centered giant timer digits on RIGHT
         Row(
             modifier = Modifier
                 .fillMaxSize()
@@ -837,126 +961,12 @@ private fun LandscapeAutoTrackHud(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
         ) {
-            // Left-middle floating transparent 3D Cube (zero box/border)
-            Box(
-                modifier = Modifier
-                    .weight(if (isRunningCleanMode) 1.02f else 0.84f)
-                    .fillMaxHeight()
-                    .testTag("camera_ar_cube_container"),
-                contentAlignment = Alignment.Center,
-            ) {
-                InteractiveCube3D(
-                    cubeState = uiState.cubeState,
-                    appearance = effectiveAppearance,
-                    cameraState = uiState.cameraState,
-                    onCameraChanged = viewModel::updateCameraState,
-                    interactionMode = CubeInteractionMode.ORBIT,
-                    activeAnimation = uiState.activeAnimation,
-                    showFaceLabels = false,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            val baseScale = personalization.arCubeScale.coerceIn(0.65f, 1.45f)
-                            val activeBoost = if (isRunningCleanMode) 1.18f else 1.0f
-                            scaleX = baseScale * activeBoost
-                            scaleY = baseScale * activeBoost
-                            translationX = personalization.arCubePositionX.coerceIn(-1f, 1f) * 60f
-                            translationY = personalization.arCubePositionY.coerceIn(-1f, 1f) * 60f
-                        },
-                )
-            }
-
-            // Focus zone: OK/+2/DNF/HIDE pills directly above huge white tnum timer digits
-            Column(
-                modifier = Modifier
-                    .weight(if (isRunningCleanMode) 0.98f else 1.16f)
-                    .fillMaxHeight(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                // Keep the center arena ultra-clean: only show OK/+2/DNF when PAUSED or REPORT
-                if (uiState.phase == CameraSolveModePhase.PAUSED || uiState.phase == CameraSolveModePhase.REPORT) {
-                    HudPenaltyPillBar(
-                        activePenalty = uiState.activeSolvePenalty,
-                        hudDimmed = hudDimmed,
-                        onSelectPenalty = viewModel::setActiveSolvePenalty,
-                        onToggleHideHud = onToggleDimmed,
-                        themeConfig = personalization,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                }
-
-                val timerFontSize = (personalization.timerTextSizeSp * if (isRunningCleanMode) 1.38f else 1.26f)
-                    .coerceIn(72f, 134f).sp
-                val displayDigits = if (uiState.phase == CameraSolveModePhase.INSPECTION) {
-                    when (uiState.inspectionPenalty) {
-                        SolvePenalty.DNF -> "DNF"
-                        SolvePenalty.PLUS_TWO -> "+2"
-                        SolvePenalty.NONE -> "${uiState.inspectionSecondsDisplay.coerceAtLeast(0)}"
-                    }
-                } else {
-                    TimeFormatter.format(uiState.elapsedMs, personalization.timerDisplayPrecision)
-                }
-
-                val timerTapModifier = when (uiState.phase) {
-                    CameraSolveModePhase.SETUP -> Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) {
-                        viewModel.beginArSession(
-                            scrambleVerificationRequired = false,
-                            inspectionEnabled = timerSettings.inspectionEnabled,
-                            voiceAlertEnabled = timerSettings.arInspectionVoiceAlert,
-                            inspectionDurationSec = timerSettings.inspectionDurationSec,
-                        )
-                    }
-                    CameraSolveModePhase.INSPECTION -> Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) {
-                        viewModel.startCameraSolve()
-                    }
-                    else -> Modifier
-                }
-
-                Text(
-                    text = displayDigits,
-                    style = MaterialTheme.typography.displayLarge.copy(
-                        fontSize = timerFontSize,
-                        lineHeight = timerFontSize,
-                        fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum",
-                        shadow = Shadow(
-                            color = Color.Black.copy(alpha = 0.88f),
-                            offset = Offset(0f, 3f),
-                            blurRadius = 24f,
-                        ),
-                    ),
-                    color = if (uiState.phase == CameraSolveModePhase.INSPECTION && uiState.inspectionPenalty != SolvePenalty.NONE) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        Color.White
-                    },
-                    maxLines = 1,
-                    modifier = Modifier
-                        .then(timerTapModifier)
-                        .testTag("camera_elapsed_time"),
-                )
-
-                if (!isRunningCleanMode &&
-                    !hudDimmed &&
-                    personalization.arShowOptionalOverlays &&
-                    (uiState.phase == CameraSolveModePhase.PAUSED || uiState.phase == CameraSolveModePhase.REPORT)
-                ) {
-                    Text(
-                        text = "${uiState.faceTurnCount} moves · ${String.format(Locale.US, "%.2f", uiState.avgTps)} TPS · ${uiState.turningStyle.shortBadge}",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            shadow = Shadow(color = Color.Black.copy(alpha = 0.80f), offset = Offset(0f, 1f), blurRadius = 8f),
-                        ),
-                        color = Color.White.copy(alpha = 0.90f),
-                        modifier = Modifier.testTag("camera_turning_style_badge"),
-                    )
-                }
+            if (isActiveSolveLayout) {
+                timerPanel(Modifier.weight(0.92f))
+                cubePanel(Modifier.weight(1.08f))
+            } else {
+                cubePanel(Modifier.weight(0.84f))
+                timerPanel(Modifier.weight(1.16f))
             }
         }
 
