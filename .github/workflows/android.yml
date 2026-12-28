@@ -245,17 +245,34 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Verify Firebase Google Services config for com.stardevs.swiftcube
+      - name: Detect Firebase configuration for com.stardevs.swiftcube
         run: |
-          test -s app/google-services.json
-          grep -q '"package_name": "com.stardevs.swiftcube"' app/google-services.json
+          set -euo pipefail
+          if [ -s app/google-services.json ]; then
+            grep -q '"package_name": "com.stardevs.swiftcube"' app/google-services.json
+            echo "FIREBASE_CONFIGURED=true" >> "$GITHUB_ENV"
+            echo "Firebase configuration found for com.stardevs.swiftcube."
+          else
+            echo "FIREBASE_CONFIGURED=false" >> "$GITHUB_ENV"
+            echo "::warning::app/google-services.json is absent. Building local/offline features only; Firebase cloud sign-in and cloud services will remain unavailable."
+            {
+              echo "### Firebase status: local/offline build"
+              echo ""
+              echo "No `app/google-services.json` was supplied. The APK can build for local/offline features, but Firebase authentication and cloud services are **not configured**."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Build Debug & Diagnostic Side-by-Side APKs
         run: |
+          set -euo pipefail
           ./gradlew :app:assembleDebug :app:assembleDiagnostic --stacktrace
-          test -s app/build/generated/res/processDebugGoogleServices/values/values.xml
-          grep -q 'default_web_client_id' app/build/generated/res/processDebugGoogleServices/values/values.xml
-          grep -q 'google_app_id' app/build/generated/res/processDebugGoogleServices/values/values.xml
+          if [ "${FIREBASE_CONFIGURED:-false}" = "true" ]; then
+            test -s app/build/generated/res/processDebugGoogleServices/values/values.xml
+            grep -q 'default_web_client_id' app/build/generated/res/processDebugGoogleServices/values/values.xml
+            grep -q 'google_app_id' app/build/generated/res/processDebugGoogleServices/values/values.xml
+          else
+            echo "Firebase resource verification skipped: this is an offline/local build."
+          fi
 
       - name: Build Signed Release APK & AAB (when signing secrets configured)
         if: steps.signing.outputs.signing_status == 'release_signed'
@@ -322,14 +339,14 @@ jobs:
             SOURCE_AAB="app/build/outputs/bundle/release/app-release.aab"
             METADATA_JSON="app/build/outputs/apk/release/output-metadata.json"
             EXPECTED_VARIANT="release"
-            DEST_NAME="SWIFT-CUBE-v1.0.3-build-${RUN_NUM}-signed.apk"
-            DEST_AAB="SWIFT-CUBE-v1.0.3-build-${RUN_NUM}-signed.aab"
+            DEST_NAME="SWIFT-CUBE-${CI_DISPLAY_VERSION}-build-${RUN_NUM}-signed.apk"
+            DEST_AAB="SWIFT-CUBE-${CI_DISPLAY_VERSION}-build-${RUN_NUM}-signed.aab"
           else
             SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
             SOURCE_AAB=""
             METADATA_JSON="app/build/outputs/apk/debug/output-metadata.json"
             EXPECTED_VARIANT="debug"
-            DEST_NAME="SWIFT-CUBE-v1.0.3-build-${RUN_NUM}-debug-not-production.apk"
+            DEST_NAME="SWIFT-CUBE-${CI_DISPLAY_VERSION}-build-${RUN_NUM}-debug-not-production.apk"
             DEST_AAB=""
           fi
           test -s "$SOURCE_APK"
@@ -355,7 +372,7 @@ jobs:
 
           DIAG_APK="app/build/outputs/apk/diagnostic/app-diagnostic.apk"
           DIAG_META="app/build/outputs/apk/diagnostic/output-metadata.json"
-          DIAG_DEST="SWIFT-CUBE-v1.0.3-build-${RUN_NUM}-diagnostic-side-by-side.apk"
+          DIAG_DEST="SWIFT-CUBE-${CI_DISPLAY_VERSION}-build-${RUN_NUM}-diagnostic-side-by-side.apk"
           test -s "$DIAG_APK"
           test -s "$DIAG_META"
           python3 - "$DIAG_META" "$CI_VERSION_CODE" "${CI_VERSION_NAME}-diag" "diagnostic" "com.stardevs.swiftcube.diagnostic" <<'PY'
@@ -389,8 +406,8 @@ jobs:
           PRIMARY_SHA256="$(echo "$PRIMARY_CERTS" | grep -i 'SHA-256 digest:' | head -n 1 | awk -F': ' '{print $2}' | tr -d ':\r\n ' | tr '[:lower:]' '[:upper:]')"
           DIAG_SHA256="$(echo "$DIAG_CERTS" | grep -i 'SHA-256 digest:' | head -n 1 | awk -F': ' '{print $2}' | tr -d ':\r\n ' | tr '[:lower:]' '[:upper:]')"
 
-          cat > release-artifacts/RELEASE_READINESS_v1.0.3.txt <<EOF
-          SWIFT CUBE v1.0.3 — CI Build & Packaging Summary
+          cat > release-artifacts/RELEASE_READINESS_${CI_DISPLAY_VERSION}.txt <<EOF
+          SWIFT CUBE ${CI_DISPLAY_VERSION} — CI Build & Packaging Summary
           Publisher: ST3RLIGHT
           Team: STARDEVS
           Version: ${CI_VERSION_NAME} (versionCode=${CI_VERSION_CODE})
@@ -447,14 +464,14 @@ jobs:
         run: |
           set -euo pipefail
           RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
-          TAG="swift-cube-v1.0.3-build-${RUN_NUM}"
+          TAG="swift-cube-${DISPLAY_VERSION}-build-${RUN_NUM}"
           APK_PATH="release-artifacts/${APK_FILENAME}"
           test -s "$APK_PATH"
           if [ "$SIGNING_STATUS" = "release_signed" ]; then
-            TITLE="SWIFT CUBE v1.0.3 — Build ${RUN_NUM} (Signed RC)"
+            TITLE="SWIFT CUBE ${DISPLAY_VERSION} — Build ${RUN_NUM} (Signed RC)"
             SIGNING_LINE='Release upload keystore signed (`keyAlias = upload`, verified with `apksigner` & `jarsigner`). Install/update device gate must still be verified before promoting off prerelease.'
           else
-            TITLE="SWIFT CUBE v1.0.3 — Build ${RUN_NUM} (Debug Only — Not Production)"
+            TITLE="SWIFT CUBE ${DISPLAY_VERSION} — Build ${RUN_NUM} (Debug Only — Not Production)"
             SIGNING_LINE='Debug-signed testing APK ONLY (not production-ready). Configure `RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`, and `EXPECTED_CERT_SHA256` to produce signed release APK & AAB.'
           fi
 

@@ -93,7 +93,9 @@ secrets {
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
 }
 
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.ERROR }
+// Firebase-backed variants use the real app/google-services.json when supplied.
+// CI and local-only builds remain buildable without Firebase; cloud sign-in stays unavailable until configured.
+googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
 // Side-by-side diagnostic builds use `.diagnostic`, which is not registered in google-services.json.
 // Skip Google Services codegen for that variant only; debug and release builds MUST include app/google-services.json.
