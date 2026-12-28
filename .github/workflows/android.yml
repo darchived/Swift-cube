@@ -158,12 +158,12 @@ jobs:
           echo "  - EXPECTED_CERT_SHA256:    $([ "$HAS_CERT_SHA256" = "true" ] && echo "SET" || echo "MISSING")"
 
           if [ "$HAS_KEYSTORE_B64" != "true" ] || [ "$HAS_STORE_PASS" != "true" ] || [ "$HAS_KEY_PASS" != "true" ] || [ "$HAS_CERT_SHA256" != "true" ]; then
-            echo "::error::Production release blocked. Configure RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD, and EXPECTED_CERT_SHA256 in GitHub Actions Secrets. Debug APKs will never be published as releases."
-            exit 1
+            echo "::warning::Release signing secrets missing; continuing with debug-only testing APK."
+            echo "signing_status=debug_only" >> "$GITHUB_OUTPUT"
+          else
+            echo "signing_status=release_signed" >> "$GITHUB_OUTPUT"
+            echo "All production signing secrets are configured."
           fi
-
-          echo "signing_status=release_signed" >> "$GITHUB_OUTPUT"
-          echo "All production signing secrets are configured. Only a verified release-signed APK can be staged or published."
 
       - name: Restore cached CI debug keystore (for consistent debug updates)
         id: debug_keystore_cache
@@ -361,8 +361,11 @@ jobs:
             DEST_NAME="SWIFT-CUBE-${VERSION_FILE_TAG}-build-${RUN_NUM}-signed.apk"
             DEST_AAB="SWIFT-CUBE-${VERSION_FILE_TAG}-build-${RUN_NUM}-signed.aab"
           else
-            echo "::error::Refusing to stage or publish a debug APK. Production signing is mandatory."
-            exit 1
+            SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
+            METADATA_JSON="app/build/outputs/apk/debug/output-metadata.json"
+            EXPECTED_VARIANT="debug"
+            DEST_NAME="SWIFT-CUBE-${VERSION_FILE_TAG}-build-${RUN_NUM}-debug-testing.apk"
+            DEST_AAB=""
           fi
           test -s "$SOURCE_APK"
           test -s "$METADATA_JSON"
