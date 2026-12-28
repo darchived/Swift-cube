@@ -93,7 +93,10 @@ secrets {
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
 }
 
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.ERROR }
+// Cloud-backed sign-in/sync is optional for local builds. When the Firebase config is
+// supplied, the Google Services plugin still generates the real resources; without it,
+// keep offline/guest functionality buildable and report the missing config in CI.
+googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
 // Side-by-side diagnostic builds use `.diagnostic`, which is not registered in google-services.json.
 // Skip Google Services codegen for that variant only; debug and release builds MUST include app/google-services.json.
