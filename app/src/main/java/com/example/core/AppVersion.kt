@@ -9,7 +9,7 @@ object AppVersion {
     val applicationId: String = BuildConfig.APPLICATION_ID
     const val PUBLISHER = "ST3RLIGHT"
     const val TEAM = "STARDEVS"
-    const val RELEASE_VERSION = "v1.0.6-beta"
-    const val CURRENT_PHASE = "v1.0.6-beta — Custom UI Style Blender, Glass Types, Rounder Bars & Lossless Live Wallpapers"
+    const val RELEASE_VERSION = "v1.0.7-beta"
+    const val CURRENT_PHASE = "v1.0.7-beta — Unlimited Custom Personalization Studio, App-Wide UI Styles & Mandatory Profile Setup"
     const val RELEASE_STATUS = "Pre-release beta; debug/diagnostic APKs staged pending review"
 }
