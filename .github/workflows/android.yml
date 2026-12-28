@@ -245,17 +245,47 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Verify Firebase Google Services config for com.stardevs.swiftcube
+      - name: Detect Firebase Google Services config
+        id: firebase
         run: |
-          test -s app/google-services.json
-          grep -q '"package_name": "com.stardevs.swiftcube"' app/google-services.json
+          set -euo pipefail
+          if [ -s app/google-services.json ]; then
+            python3 - <<'PY'
+          import json
+          with open("app/google-services.json", "r", encoding="utf-8") as fh:
+              data = json.load(fh)
+          names = {
+              client.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              for client in data.get("client", [])
+          }
+          if "com.stardevs.swiftcube" not in names:
+              raise SystemExit("google-services.json does not contain package com.stardevs.swiftcube")
+          PY
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "FIREBASE_CONFIGURED=true" >> "$GITHUB_ENV"
+            echo "Firebase config found for com.stardevs.swiftcube; cloud resources will be generated."
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "FIREBASE_CONFIGURED=false" >> "$GITHUB_ENV"
+            echo "::warning::app/google-services.json is absent. Building offline/guest APK; Firebase sign-in and cloud sync remain unavailable."
+            {
+              echo "### Firebase status: Offline build"
+              echo ""
+              echo "No `app/google-services.json` was supplied. Local/offline features can build; Firebase sign-in and cloud sync are not configured in this artifact."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Build Debug & Diagnostic Side-by-Side APKs
         run: |
           ./gradlew :app:assembleDebug :app:assembleDiagnostic --stacktrace
-          test -s app/build/generated/res/processDebugGoogleServices/values/values.xml
-          grep -q 'default_web_client_id' app/build/generated/res/processDebugGoogleServices/values/values.xml
-          grep -q 'google_app_id' app/build/generated/res/processDebugGoogleServices/values/values.xml
+          if [ "${FIREBASE_CONFIGURED:-false}" = "true" ]; then
+            GOOGLE_SERVICES_XML="app/build/generated/res/processDebugGoogleServices/values/values.xml"
+            test -s "$GOOGLE_SERVICES_XML"
+            grep -q 'default_web_client_id' "$GOOGLE_SERVICES_XML"
+            grep -q 'google_app_id' "$GOOGLE_SERVICES_XML"
+          else
+            echo "Skipping Firebase resource assertions because this is an explicitly offline build."
+          fi
 
       - name: Build Signed Release APK & AAB (when signing secrets configured)
         if: steps.signing.outputs.signing_status == 'release_signed'
