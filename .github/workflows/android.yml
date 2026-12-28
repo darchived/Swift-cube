@@ -347,19 +347,20 @@ jobs:
           set -euo pipefail
           mkdir -p release-artifacts
           RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
+          VERSION_FILE_TAG="${CI_DISPLAY_VERSION//[^A-Za-z0-9.-]/-}"
           if [ "${{ steps.signing.outputs.signing_status }}" = "release_signed" ]; then
             SOURCE_APK="app/build/outputs/apk/release/app-release.apk"
             SOURCE_AAB="app/build/outputs/bundle/release/app-release.aab"
             METADATA_JSON="app/build/outputs/apk/release/output-metadata.json"
             EXPECTED_VARIANT="release"
-            DEST_NAME="SWIFT-CUBE-v1.0.3-build-${RUN_NUM}-signed.apk"
-            DEST_AAB="SWIFT-CUBE-v1.0.3-build-${RUN_NUM}-signed.aab"
+            DEST_NAME="SWIFT-CUBE-${VERSION_FILE_TAG}-build-${RUN_NUM}-signed.apk"
+            DEST_AAB="SWIFT-CUBE-${VERSION_FILE_TAG}-build-${RUN_NUM}-signed.aab"
           else
             SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
             SOURCE_AAB=""
             METADATA_JSON="app/build/outputs/apk/debug/output-metadata.json"
             EXPECTED_VARIANT="debug"
-            DEST_NAME="SWIFT-CUBE-v1.0.3-build-${RUN_NUM}-debug-not-production.apk"
+            DEST_NAME="SWIFT-CUBE-${VERSION_FILE_TAG}-build-${RUN_NUM}-debug-not-production.apk"
             DEST_AAB=""
           fi
           test -s "$SOURCE_APK"
@@ -385,7 +386,7 @@ jobs:
 
           DIAG_APK="app/build/outputs/apk/diagnostic/app-diagnostic.apk"
           DIAG_META="app/build/outputs/apk/diagnostic/output-metadata.json"
-          DIAG_DEST="SWIFT-CUBE-v1.0.3-build-${RUN_NUM}-diagnostic-side-by-side.apk"
+          DIAG_DEST="SWIFT-CUBE-${VERSION_FILE_TAG}-build-${RUN_NUM}-diagnostic-side-by-side.apk"
           test -s "$DIAG_APK"
           test -s "$DIAG_META"
           python3 - "$DIAG_META" "$CI_VERSION_CODE" "${CI_VERSION_NAME}-diag" "diagnostic" "com.stardevs.swiftcube.diagnostic" <<'PY'
@@ -419,8 +420,8 @@ jobs:
           PRIMARY_SHA256="$(echo "$PRIMARY_CERTS" | grep -i 'SHA-256 digest:' | head -n 1 | awk -F': ' '{print $2}' | tr -d ':\r\n ' | tr '[:lower:]' '[:upper:]')"
           DIAG_SHA256="$(echo "$DIAG_CERTS" | grep -i 'SHA-256 digest:' | head -n 1 | awk -F': ' '{print $2}' | tr -d ':\r\n ' | tr '[:lower:]' '[:upper:]')"
 
-          cat > release-artifacts/RELEASE_READINESS_v1.0.3.txt <<EOF
-          SWIFT CUBE v1.0.3 — CI Build & Packaging Summary
+          cat > release-artifacts/RELEASE_READINESS_${VERSION_FILE_TAG}.txt <<EOF
+          SWIFT CUBE ${CI_VERSION_NAME} — CI Build & Packaging Summary
           Publisher: ST3RLIGHT
           Team: STARDEVS
           Version: ${CI_VERSION_NAME} (versionCode=${CI_VERSION_CODE})
@@ -477,14 +478,15 @@ jobs:
         run: |
           set -euo pipefail
           RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
-          TAG="swift-cube-v1.0.3-build-${RUN_NUM}"
+          VERSION_FILE_TAG="${DISPLAY_VERSION//[^A-Za-z0-9.-]/-}"
+          TAG="swift-cube-${VERSION_FILE_TAG}-build-${RUN_NUM}"
           APK_PATH="release-artifacts/${APK_FILENAME}"
           test -s "$APK_PATH"
           if [ "$SIGNING_STATUS" = "release_signed" ]; then
-            TITLE="SWIFT CUBE v1.0.3 — Build ${RUN_NUM} (Signed RC)"
+            TITLE="SWIFT CUBE ${DISPLAY_VERSION} — Build ${RUN_NUM} (Signed RC)"
             SIGNING_LINE='Release upload keystore signed (`keyAlias = upload`, verified with `apksigner` & `jarsigner`). Install/update device gate must still be verified before promoting off prerelease.'
           else
-            TITLE="SWIFT CUBE v1.0.3 — Build ${RUN_NUM} (Debug Only — Not Production)"
+            TITLE="SWIFT CUBE ${DISPLAY_VERSION} — Build ${RUN_NUM} (Debug Only — Not Production)"
             SIGNING_LINE='Debug-signed testing APK ONLY (not production-ready). Configure `RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`, and `EXPECTED_CERT_SHA256` to produce signed release APK & AAB.'
           fi
 
