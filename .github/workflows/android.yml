@@ -133,21 +133,32 @@ jobs:
         if: failure()
         run: |
           python3 - <<'PY'
-          import glob, xml.etree.ElementTree as ET
+          import glob, os, xml.etree.ElementTree as ET
+          lines = ["### Failed Unit / Robolectric Tests", ""]
           files = sorted(glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml"))
+          found_failure = False
           if not files:
-              print("No JUnit XML test results found (compilation or setup failed before tests ran).")
+              lines.append("No JUnit XML test results found (compilation or setup failed before tests ran).")
           for path in files:
               root = ET.parse(path).getroot()
               for tc in root.findall("testcase"):
                   for bad in list(tc.findall("failure")) + list(tc.findall("error")):
-                      print(f"FAIL: {tc.attrib.get('classname')}.{tc.attrib.get('name')}")
+                      found_failure = True
+                      lines.append(f"- **FAIL:** `{tc.attrib.get('classname')}.{tc.attrib.get('name')}`")
                       msg = (bad.attrib.get("message") or "").strip()
                       if msg:
-                          print(f"  Message: {msg}")
+                          lines.append(f"  - Message: `{msg}`")
                       text = (bad.text or "").strip().splitlines()
                       for line in text[:12]:
-                          print(f"  {line}")
+                          lines.append(f"    {line}")
+          if files and not found_failure:
+              lines.append("XML reports exist but no individual testcase failure tags were recorded (check Gradle logs).")
+          report = "\n".join(lines)
+          print(report)
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as fh:
+                  fh.write(report + "\n\n")
           PY
 
       - name: Upload test reports

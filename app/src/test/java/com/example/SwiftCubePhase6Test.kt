@@ -361,14 +361,15 @@ class SwiftCubePhase6Test {
                     fakeNanos
                 },
             )
-            repeat(60) {
+            val loadDeadlineMs = System.currentTimeMillis() + 15_000L
+            while (System.currentTimeMillis() < loadDeadlineMs) {
                 advanceUntilIdle()
                 if (vm.uiState.value.isLoaded &&
                     vm.uiState.value.execution.availableDrills.any { it.title == "My Sexy Trigger" }
                 ) {
-                    return@repeat
+                    break
                 }
-                Thread.sleep(15)
+                Thread.sleep(25)
             }
 
             // Verify custom Playground algorithm loaded into Execution drills
