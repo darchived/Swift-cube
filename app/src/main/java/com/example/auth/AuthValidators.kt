@@ -9,7 +9,7 @@ enum class PasswordStrength(val label: String, val score: Int) {
 }
 
 object AuthValidators {
-    const val USERNAME_MAX_LENGTH = 8
+    const val USERNAME_MAX_LENGTH = 16
     const val PASSWORD_MIN_LENGTH = 8
     const val PASSWORD_MAX_LENGTH = 16
 

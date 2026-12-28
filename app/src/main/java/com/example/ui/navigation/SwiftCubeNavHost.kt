@@ -63,6 +63,7 @@ import com.example.assistant.AssistantScreen
 import com.example.assistant.AssistantUiState
 import com.example.assistant.AssistantViewModel
 import com.example.cameratimer.AutoTrackSettingsScreen
+import com.example.cameratimer.ArTimerEntryWarningDialog
 import com.example.cameratimer.CameraTimerScreen
 import com.example.cameratimer.CameraTimerUiState
 import com.example.cameratimer.CameraTimerViewModel
@@ -528,6 +529,28 @@ private fun SwiftCubeNavHost(
     onFullscreenChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showArEntryWarning by remember { mutableStateOf(false) }
+
+    fun requestOpenArTimer() {
+        showArEntryWarning = true
+    }
+
+    if (showArEntryWarning) {
+        ArTimerEntryWarningDialog(
+            onScanSixFaces = {
+                showArEntryWarning = false
+                cameraTimerViewModel?.startSixFaceScan()
+                navController.navigate(PlatformModules.ROUTE_TIMER_CAMERA)
+            },
+            onEnterSolved = {
+                showArEntryWarning = false
+                cameraTimerViewModel?.resetToSolvedStart()
+                navController.navigate(PlatformModules.ROUTE_TIMER_CAMERA)
+            },
+            onDismiss = { showArEntryWarning = false },
+        )
+    }
+
     NavHost(
         navController = navController,
         startDestination = PlatformModules.ROUTE_HOME,
@@ -568,7 +591,7 @@ private fun SwiftCubeNavHost(
                     onOpenAssistant = { navController.navigate(PlatformModules.ROUTE_ASSISTANT) },
                     onOpenPlayground = { navController.navigate(PlatformModules.ROUTE_PLAYGROUND) },
                     onOpenCameraTimer = if (cameraTimerViewModel != null) {
-                        { navController.navigate(PlatformModules.ROUTE_TIMER_CAMERA) }
+                        { requestOpenArTimer() }
                     } else null,
                     onOpenAutoTrackSettings = {
                         navController.navigate(PlatformModules.ROUTE_AUTO_TRACK_SETTINGS)
@@ -650,7 +673,7 @@ private fun SwiftCubeNavHost(
                     onClearImportSummary = timerViewModel::clearImportSummary,
                     onBack = { navController.popBackStack() },
                     onOpenArTimer = if (cameraTimerViewModel != null) {
-                        { navController.navigate(PlatformModules.ROUTE_TIMER_CAMERA) }
+                        { requestOpenArTimer() }
                     } else null,
                     onOpenAutoTrackSettings = {
                         navController.navigate(PlatformModules.ROUTE_AUTO_TRACK_SETTINGS)
@@ -690,7 +713,7 @@ private fun SwiftCubeNavHost(
                 onPickWallpaperPhoto = { uri -> themeViewModel?.setBackgroundImage(uri) },
                 onClearWallpaperPhoto = { themeViewModel?.clearBackgroundImage() },
                 onResetOpticalCalibration = { cameraTimerViewModel?.resetOpticalCalibration() },
-                onLaunchAutoTrack = { navController.navigate(PlatformModules.ROUTE_TIMER_CAMERA) },
+                onLaunchAutoTrack = { requestOpenArTimer() },
                 onOpenPersonalization = { navController.navigate(PlatformModules.ROUTE_THEME_EDITOR) },
                 onBack = { navController.popBackStack() },
             )
@@ -909,7 +932,7 @@ private fun SwiftCubeNavHost(
                         restoreState = true
                     }
                 },
-                onOpenAutoTrack = { navController.navigate(PlatformModules.ROUTE_TIMER_CAMERA) },
+                onOpenAutoTrack = { requestOpenArTimer() },
             )
         }
         composable(PlatformModules.ROUTE_SETTINGS) {
@@ -944,7 +967,13 @@ private fun SwiftCubeNavHost(
                 onToggleArTimer = timerViewModel?.let { tvm ->
                     { enabled -> tvm.updateSettings { it.copy(arTimerEnabled = enabled) } }
                 },
-                onNavigate = { route -> navController.navigate(route) },
+                onNavigate = { route ->
+                    if (route == PlatformModules.ROUTE_TIMER_CAMERA) {
+                        requestOpenArTimer()
+                    } else {
+                        navController.navigate(route)
+                    }
+                },
             )
         }
         composable(PlatformModules.ROUTE_ACCOUNT) {

@@ -191,9 +191,10 @@ class SwiftCubePhase1AuthTest {
         assertNotNull(AuthValidators.validateEmail("bad-email"))
         assertNull(AuthValidators.validateEmail("cuber@example.com"))
 
-        // Username: max 8 chars, allowed chars, reserved, inappropriate
+        // Username: max 16 chars, allowed chars, reserved, inappropriate
         assertNotNull(AuthValidators.validateUsername(""))
-        assertNotNull(AuthValidators.validateUsername("ninechars"))
+        assertNotNull(AuthValidators.validateUsername("seventeenchars123"))
+        assertNull(AuthValidators.validateUsername("st3rlight"))
         assertNotNull(AuthValidators.validateUsername("bad-name"))
         assertNotNull(AuthValidators.validateUsername("admin"))
         assertNotNull(AuthValidators.validateUsername("GUEST"))

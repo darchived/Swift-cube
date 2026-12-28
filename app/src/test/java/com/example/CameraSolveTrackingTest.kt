@@ -461,7 +461,7 @@ class CameraSolveTrackingTest {
         try {
             vm.loadInitialScramble("R")
             assertEquals(CameraSolveModePhase.SETUP, vm.uiState.value.phase)
-            vm.startCameraSolve()
+            vm.confirmScrambleAndStartInspection(inspectionEnabled = false)
             assertEquals(CameraSolveModePhase.RUNNING, vm.uiState.value.phase)
 
             // Baseline + low-confidence R' observation -> triggers NeedsCorrection

@@ -1,15 +1,35 @@
 package com.example
 
+import com.example.auth.AuthValidators
+import com.example.cameratimer.CameraSolveModePhase
+import com.example.cameratimer.CameraSolveRecord
 import com.example.cameratimer.CameraSolveReport
+import com.example.cameratimer.CameraSolveRepository
+import com.example.cameratimer.CameraTimerViewModel
+import com.example.cameratimer.HandMotionSnapshot
 import com.example.cameratimer.LiveSolveAnalyzer
+import com.example.cameratimer.ObservedFaceSnapshot
+import com.example.cameratimer.ScanFaceStep
 import com.example.cameratimer.SolvingStyle
 import com.example.social.CommunityCooldowns
 import com.example.social.CommunityTab
 import com.example.social.DisplayRole
 import com.example.social.FounderRegistry
 import com.example.social.LocalCommunityProfile
+import com.example.solver.ClassifiedSticker
+import com.example.timer.cube.CubeColor
+import com.example.timer.cube.CubeState
+import com.example.timer.data.SessionEntity
+import com.example.timer.data.SolveEntity
+import com.example.timer.data.SolveRepository
+import com.example.timer.data.TimerDao
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -159,5 +179,101 @@ class Phase12AutoConnectAndCommunityTest {
         )
         val restored = CameraSolveReport.fromJson(report.toJson())
         assertEquals(SolvingStyle.HIGH_TPS_BURST, restored?.turningStyle)
+    }
+
+    @Test
+    fun authValidators_acceptsSt3rlightNineCharFounderUsername() {
+        assertNull(AuthValidators.validateUsername("st3rlight"))
+        assertNull(AuthValidators.validateUsername("ST3RLIGHT"))
+        assertNotNull(AuthValidators.validateUsername("a".repeat(17)))
+    }
+
+    @Test
+    fun cameraTimer_loadInitialScrambleKeepsLiveCubeSolvedWhileSavingTargetSeparately() {
+        val vm = CameraTimerViewModel(
+            cameraSolveRepository = EmptyCameraRepo(),
+            solveRepository = SolveRepository(EmptyTimerDao()),
+        )
+        val solved = CubeState.solved(3).toFaceletStringURFDLB()
+        val expectedScrambled = CubeState.solved(3).applyScramble("R U R' U'").toFaceletStringURFDLB()
+
+        vm.loadInitialScramble("R U R' U'")
+        assertEquals(solved, vm.uiState.value.cubeState.toFaceletStringURFDLB())
+        assertEquals(expectedScrambled, vm.uiState.value.targetScrambleState?.toFaceletStringURFDLB())
+        vm.returnToSetup()
+    }
+
+    @Test
+    fun cameraTimer_sixFaceScanCapturesAllFacesAndValidatesRealCubeState() {
+        var clockMs = 1_000L
+        val vm = CameraTimerViewModel(
+            cameraSolveRepository = EmptyCameraRepo(),
+            solveRepository = SolveRepository(EmptyTimerDao()),
+            monotonicClockMs = { clockMs },
+        )
+        val physicalCube = CubeState.solved(3).applyScramble("R U F'")
+
+        vm.startSixFaceScan()
+        assertTrue(vm.uiState.value.sixFaceScan.active)
+        assertEquals(CameraSolveModePhase.SCRAMBLE_CHECK, vm.uiState.value.phase)
+
+        ScanFaceStep.entries.forEach { step ->
+            val faceColors = physicalCube.getFaceStickers(step.face)
+            clockMs += 900L // past cooldown
+            repeat(3) {
+                clockMs += 80L
+                val snap = ObservedFaceSnapshot(
+                    stickers = faceColors.map { ClassifiedSticker(it, 0.94f, 0xFFFFFFFF.toInt(), false) },
+                    meanBrightness = 0.7f,
+                    meanConfidence = 0.94f,
+                    cubePresent = true,
+                    faceSharpness = 0.95f,
+                    timestampMs = clockMs,
+                )
+                vm.processAnalyzedObservation(snap, HandMotionSnapshot())
+            }
+        }
+
+        val state = vm.uiState.value
+        assertFalse(state.sixFaceScan.active)
+        assertTrue(state.sixFaceScan.completedAndValid)
+        assertEquals(6, state.sixFaceScan.capturedFaces.size)
+        assertEquals(CameraSolveModePhase.SETUP, state.phase)
+        assertEquals(physicalCube.toFaceletStringURFDLB(), state.cubeState.toFaceletStringURFDLB())
+        vm.returnToSetup()
+    }
+
+    private class EmptyCameraRepo : CameraSolveRepository {
+        private val flow = MutableStateFlow<List<CameraSolveRecord>>(emptyList())
+        override val records: Flow<List<CameraSolveRecord>> = flow
+        override suspend fun saveRecord(record: CameraSolveRecord) {}
+        override suspend fun deleteRecord(id: String) {}
+        override suspend fun clearAll() {}
+        override suspend fun getSnapshot(): List<CameraSolveRecord> = emptyList()
+    }
+
+    private class EmptyTimerDao : TimerDao {
+        private val sessions = MutableStateFlow<List<SessionEntity>>(emptyList())
+        private val solves = MutableStateFlow<List<SolveEntity>>(emptyList())
+        override fun observeAllSessions(): Flow<List<SessionEntity>> = sessions
+        override fun observeSessionsForEvent(eventId: String): Flow<List<SessionEntity>> =
+            sessions.map { it.filter { s -> s.eventId == eventId } }
+        override suspend fun getAllSessionsSnapshot(): List<SessionEntity> = emptyList()
+        override suspend fun getSessionById(sessionId: Long): SessionEntity? = null
+        override suspend fun insertSession(session: SessionEntity): Long = 1L
+        override suspend fun updateSession(session: SessionEntity) {}
+        override suspend fun deleteSessionById(sessionId: Long) {}
+        override fun observeSolvesForSession(sessionId: Long): Flow<List<SolveEntity>> = solves
+        override fun observeSolvesForEvent(eventId: String): Flow<List<SolveEntity>> = solves
+        override suspend fun getAllSolvesSnapshot(): List<SolveEntity> = emptyList()
+        override suspend fun insertSolve(solve: SolveEntity): Long = 1L
+        override suspend fun updateSolve(solve: SolveEntity) {}
+        override suspend fun getSolveById(solveId: Long): SolveEntity? = null
+        override suspend fun updatePenalty(solveId: Long, penalty: String) {}
+        override suspend fun updateNote(solveId: Long, note: String) {}
+        override suspend fun deleteSolveById(solveId: Long) {}
+        override suspend fun countDuplicateSolve(sessionId: Long, timestampMs: Long, rawTimeMs: Long, scramble: String): Int = 0
+        override suspend fun clearDefaultForEvent(eventId: String) {}
+        override suspend fun setDefaultSession(sessionId: Long) {}
     }
 }

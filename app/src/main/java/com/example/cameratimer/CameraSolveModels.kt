@@ -221,6 +221,40 @@ enum class CubeScanStatus(val label: String) {
     MISMATCH_DETECTED("Cube mismatch detected"),
 }
 
+/**
+ * Guided 6-face scanning sequence (F -> R -> B -> L -> U -> D) so the live 3D AR cube
+ * reflects the user's real physical cube instead of a pre-computed scramble preview.
+ */
+enum class ScanFaceStep(
+    val face: com.example.timer.cube.CubeFace,
+    val title: String,
+    val instruction: String,
+) {
+    FRONT(com.example.timer.cube.CubeFace.F, "FRONT (F)", "Hold Yellow on Top · White on Bottom"),
+    RIGHT(com.example.timer.cube.CubeFace.R, "RIGHT (R)", "Turn cube left to show the Right face"),
+    BACK(com.example.timer.cube.CubeFace.B, "BACK (B)", "Turn cube left again to show the Back face"),
+    LEFT(com.example.timer.cube.CubeFace.L, "LEFT (L)", "Turn cube left once more to show the Left face"),
+    TOP(com.example.timer.cube.CubeFace.U, "TOP (U)", "Tilt top toward camera to show the Up face"),
+    BOTTOM(com.example.timer.cube.CubeFace.D, "BOTTOM (D)", "Tilt bottom toward camera to show the Down face"),
+}
+
+data class SixFaceScanState(
+    val active: Boolean = false,
+    val currentStepIndex: Int = 0,
+    val capturedFaces: Map<com.example.timer.cube.CubeFace, List<com.example.timer.cube.CubeColor>> = emptyMap(),
+    val liveFaceColors: List<com.example.timer.cube.CubeColor> = emptyList(),
+    val stabilityProgress: Float = 0f,
+    val validationIssues: List<String> = emptyList(),
+    val completedAndValid: Boolean = false,
+    val statusMessage: String = "Show the Front face (Yellow Top · White Bottom)",
+) {
+    val currentStep: ScanFaceStep?
+        get() = ScanFaceStep.entries.getOrNull(currentStepIndex)
+
+    val capturedCount: Int get() = capturedFaces.size
+    val allSixCaptured: Boolean get() = capturedFaces.size == 6
+}
+
 data class CameraSolveReport(
     val isVerifiedSolved: Boolean,
     val startingStateValid: Boolean,

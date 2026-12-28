@@ -28,10 +28,10 @@ import org.robolectric.annotation.Config
 class Phase11V104BetaTest {
 
     @Test
-    fun versionMetadata_isV104Beta() {
-        assertTrue(AppVersion.versionCode >= 17)
-        assertTrue(AppVersion.versionName.startsWith("1.0.4-beta"))
-        assertTrue(AppVersion.displayVersion.startsWith("v1.0.4-beta"))
+    fun versionMetadata_isV105Beta() {
+        assertTrue(AppVersion.versionCode >= 18)
+        assertTrue(AppVersion.versionName.startsWith("1.0.5-beta"))
+        assertTrue(AppVersion.displayVersion.startsWith("v1.0.5-beta"))
     }
 
     @Test

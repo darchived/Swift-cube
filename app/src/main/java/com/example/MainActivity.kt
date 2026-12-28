@@ -146,6 +146,7 @@ class MainActivity : ComponentActivity() {
             }
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val themeState by themeViewModel.uiState.collectAsStateWithLifecycle()
+            val timerUiState by timerViewModel.uiState.collectAsStateWithLifecycle()
 
             LaunchedEffect(
                 uiState.accountProfile?.uid,
@@ -162,6 +163,32 @@ class MainActivity : ComponentActivity() {
                     email = uiState.accountProfile?.email,
                     emailVerified = uiState.accountProfile?.emailVerified == true,
                 )
+            }
+            // Automatic cloud sync on startup, sign-in, and whenever connectivity returns
+            LaunchedEffect(
+                uiState.accountProfile?.uid,
+                uiState.cloudSyncEnabled,
+                uiState.isCloudOnline,
+            ) {
+                if (!uiState.accountProfile?.uid.isNullOrBlank() && uiState.cloudSyncEnabled && uiState.isCloudOnline) {
+                    viewModel.syncCloudData(pullFromCloud = true)
+                }
+            }
+            // Automatic debounced cloud push whenever local solves change
+            LaunchedEffect(
+                uiState.accountProfile?.uid,
+                uiState.cloudSyncEnabled,
+                uiState.isCloudOnline,
+                timerUiState.stats.totalCount,
+            ) {
+                if (!uiState.accountProfile?.uid.isNullOrBlank() &&
+                    uiState.cloudSyncEnabled &&
+                    uiState.isCloudOnline &&
+                    timerUiState.stats.totalCount > 0
+                ) {
+                    kotlinx.coroutines.delay(1_500L)
+                    viewModel.syncCloudData(pullFromCloud = false)
+                }
             }
             LaunchedEffect(uiState.offlineOnlyAssistant) {
                 assistantViewModel.setOfflineOnlyMode(uiState.offlineOnlyAssistant)

@@ -130,7 +130,35 @@ class CommunityProfileViewModel(
                     .take(15)
                 summary to recent
             }.collect { (summary, recent) ->
+                val prevTotal = _uiState.value.stats.totalSolves
+                val prevBest = _uiState.value.stats.bestSingleMs
                 _uiState.update { it.copy(stats = summary, recentSolves = recent) }
+                val uid = accountUid
+                val prof = _uiState.value.localProfile
+                val statsChanged = summary.totalSolves != prevTotal || summary.bestSingleMs != prevBest
+                if (statsChanged && !uid.isNullOrBlank() && cloudRepository != null && (prof.isSyncedToCloud || _uiState.value.isVerifiedFounder)) {
+                    val verifiedEmail = if (accountEmailVerified) accountEmail else null
+                    val dto = CloudCommunityProfile(
+                        userId = uid,
+                        username = prof.handle.ifBlank { accountUsername.orEmpty().ifBlank { "cuber" } },
+                        displayName = prof.displayName.ifBlank { accountDisplayName.orEmpty().ifBlank { "Cuber" } },
+                        bio = prof.bio,
+                        headerTag = prof.headerTag,
+                        mainEvent = "3×3×3",
+                        roles = FounderRegistry.sanitizeRolesForUser(prof.roles, verifiedEmail),
+                        customRole = prof.customRoleTag,
+                        usernameChangedAtMs = prof.usernameChangedAtMs,
+                        displayNameChangedAtMs = prof.displayNameChangedAtMs,
+                        bestSingleMs = summary.bestSingleMs ?: 0L,
+                        bestAo5Ms = summary.ao5Ms ?: 0L,
+                        bestAo12Ms = summary.ao12Ms ?: 0L,
+                        autoTrackPbMs = summary.autoTrackPbMs ?: 0L,
+                        totalSolves = summary.totalSolves.toLong(),
+                    )
+                    viewModelScope.launch {
+                        cloudRepository.upsertCommunityProfile(dto)
+                    }
+                }
             }
         }
     }

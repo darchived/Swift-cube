@@ -81,6 +81,9 @@ data class CameraTimerUiState(
     val mismatchWarningReason: String? = null,
     val turningStyle: SolvingStyle = SolvingStyle.BALANCED,
     val autoConnectEnabled: Boolean = true,
+    val targetScrambleState: CubeState? = null,
+    val sixFaceScan: SixFaceScanState = SixFaceScanState(),
+    val cubeStateSourceLabel: String = "Solved live cube (not scanned)",
 ) {
     val faceTurnCount: Int get() = recognizedMoves.count { !it.isRotation }
     val rotationCount: Int get() = recognizedMoves.count { it.isRotation }
@@ -132,6 +135,9 @@ class CameraTimerViewModel(
     private var avgFrameMs: Float = 0f
     private var saveInFlight: Boolean = false
     private var lastAdaptiveStyle: SolvingStyle = SolvingStyle.BALANCED
+    private var scanStableColors: List<CubeColor>? = null
+    private var scanStableFrames: Int = 0
+    private var scanCooldownUntilMs: Long = 0L
 
     init {
         viewModelScope.launch {
@@ -160,28 +166,33 @@ class CameraTimerViewModel(
     fun loadInitialScramble(scramble: String) {
         if (_uiState.value.phase != CameraSolveModePhase.SETUP) return
         val trimmed = scramble.trim()
-        val startState = if (trimmed.isNotEmpty()) {
+        val expectedScrambleState = if (trimmed.isNotEmpty()) {
             CubeState.solved(3).applyScramble(trimmed)
         } else {
-            CubeState.solved(3)
+            null
         }
-        val valid = startState.validate().isValid
-        _uiState.value = _uiState.value.copy(
+        val current = _uiState.value
+        // CRITICAL: Never overwrite the LIVE tracked 3D AR cube with the target scramble preview!
+        // Only store the scramble target separately; the 3D cube stays solved or reflects the real 6-face scan.
+        val liveCube = if (current.sixFaceScan.completedAndValid) current.cubeState else CubeState.solved(3)
+        val valid = liveCube.validate().isValid
+        _uiState.value = current.copy(
             scrambleText = trimmed,
+            targetScrambleState = expectedScrambleState,
             startingStateValid = valid,
-            cubeState = startState,
+            cubeState = liveCube,
             scrambleVerified = false,
             scrambleMatchCount = 0,
             scrambleCheckStatus = if (trimmed.isNotEmpty()) {
-                "Apply the scramble above, then verify front face or confirm ready."
+                "Scramble ready. Scan all 6 faces to sync your real cube, or start from solved."
             } else {
-                "No scramble loaded. Generate a fresh WCA scramble or start solved."
+                "Live cube ready (solved). Scan 6 faces anytime if your cube is scrambled."
             },
-            currentStage = if (valid) analyzer.detectVerifiedStage(startState) else CfopStage.UNSTARTED,
+            currentStage = if (valid) analyzer.detectVerifiedStage(liveCube) else CfopStage.UNSTARTED,
             statusNote = if (trimmed.isNotEmpty()) {
-                "Scramble synced. Apply the scramble physically, hold front face steady, and start AR Inspection or Solve."
+                "Scramble loaded. Live 3D cube shows your real cube (solved until scanned)."
             } else {
-                "No active 3×3 scramble. Generate a fresh scramble or start from solved."
+                "Live 3D cube ready (solved)."
             },
         )
     }
@@ -209,22 +220,25 @@ class CameraTimerViewModel(
                 )
                 return@launch
             }
-            val startState = CubeState.solved(3).applyScramble(nextNotation)
-            val valid = startState.validate().isValid
-            _uiState.value = _uiState.value.copy(
+            val expectedScrambleState = CubeState.solved(3).applyScramble(nextNotation)
+            val current = _uiState.value
+            val liveCube = if (current.sixFaceScan.completedAndValid) current.cubeState else CubeState.solved(3)
+            val valid = liveCube.validate().isValid
+            _uiState.value = current.copy(
                 phase = CameraSolveModePhase.SETUP,
                 scrambleText = nextNotation,
+                targetScrambleState = expectedScrambleState,
                 startingStateValid = valid,
-                cubeState = startState,
+                cubeState = liveCube,
                 scrambleVerified = false,
                 scrambleMatchCount = 0,
-                scrambleCheckStatus = "Fresh WCA scramble ready. Apply physically before inspection.",
-                currentStage = if (valid) analyzer.detectVerifiedStage(startState) else CfopStage.UNSTARTED,
+                scrambleCheckStatus = "Fresh WCA scramble generated. Scan 6 faces to track your real cube.",
+                currentStage = if (valid) analyzer.detectVerifiedStage(liveCube) else CfopStage.UNSTARTED,
                 elapsedMs = 0L,
                 recognizedMoves = emptyList(),
                 report = null,
                 savedToHistory = false,
-                statusNote = "Fresh WCA 3×3 scramble generated.",
+                statusNote = "Fresh WCA 3×3 scramble ready.",
             )
         }
     }
@@ -235,14 +249,210 @@ class CameraTimerViewModel(
         val solved = CubeState.solved(3)
         _uiState.value = _uiState.value.copy(
             phase = CameraSolveModePhase.SETUP,
-            scrambleText = "",
             startingStateValid = true,
             cubeState = solved,
+            sixFaceScan = SixFaceScanState(),
+            cubeStateSourceLabel = "Solved live cube",
             scrambleVerified = false,
             scrambleMatchCount = 0,
             currentStage = CfopStage.SOLVED,
-            statusNote = "Starting from solved 3×3 state (ready for scramble or practice turns).",
+            statusNote = "Live 3D cube reset to solved.",
         )
+    }
+
+    /**
+     * Launches the guided 6-face optical cube scanner (F -> R -> B -> L -> U -> D).
+     * Updates the live 3D AR cube face-by-face so it matches the user's real physical cube.
+     */
+    fun startSixFaceScan() {
+        if (_uiState.value.phase == CameraSolveModePhase.RUNNING) return
+        tickerJob?.cancel()
+        scanStableColors = null
+        scanStableFrames = 0
+        scanCooldownUntilMs = 0L
+        frameAnalyzer.reset()
+        val firstStep = ScanFaceStep.entries.first()
+        _uiState.value = _uiState.value.copy(
+            phase = CameraSolveModePhase.SCRAMBLE_CHECK,
+            sixFaceScan = SixFaceScanState(
+                active = true,
+                currentStepIndex = 0,
+                capturedFaces = emptyMap(),
+                liveFaceColors = emptyList(),
+                stabilityProgress = 0f,
+                validationIssues = emptyList(),
+                completedAndValid = false,
+                statusMessage = "1/6 ${firstStep.title} — ${firstStep.instruction}",
+            ),
+            showMismatchWarning = false,
+            mismatchWarningReason = null,
+            recognitionState = RecognitionState.CALIBRATING,
+            statusNote = "Scan all 6 faces: hold each face centered until it locks automatically.",
+        )
+    }
+
+    fun cancelSixFaceScan() {
+        scanStableColors = null
+        scanStableFrames = 0
+        val current = _uiState.value
+        _uiState.value = current.copy(
+            phase = CameraSolveModePhase.SETUP,
+            sixFaceScan = current.sixFaceScan.copy(active = false, liveFaceColors = emptyList(), stabilityProgress = 0f),
+            recognitionState = RecognitionState.IDLE,
+            statusNote = "Scan cancelled.",
+        )
+    }
+
+    fun redoScanFace(stepIndex: Int) {
+        val step = ScanFaceStep.entries.getOrNull(stepIndex) ?: return
+        scanStableColors = null
+        scanStableFrames = 0
+        scanCooldownUntilMs = monotonicClockMs() + 500L
+        val current = _uiState.value
+        val updatedCaptured = current.sixFaceScan.capturedFaces.toMutableMap().apply { remove(step.face) }
+        _uiState.value = current.copy(
+            phase = CameraSolveModePhase.SCRAMBLE_CHECK,
+            sixFaceScan = current.sixFaceScan.copy(
+                active = true,
+                currentStepIndex = stepIndex,
+                capturedFaces = updatedCaptured,
+                validationIssues = emptyList(),
+                completedAndValid = false,
+                stabilityProgress = 0f,
+                statusMessage = "${stepIndex + 1}/6 ${step.title} — ${step.instruction}",
+            ),
+        )
+    }
+
+    fun captureCurrentScanFaceManual() {
+        val current = _uiState.value
+        val scan = current.sixFaceScan
+        if (!scan.active) return
+        val colors = scan.liveFaceColors
+        if (colors.size == 9) {
+            commitScannedFace(colors)
+        }
+    }
+
+    private fun commitScannedFace(colors: List<CubeColor>) {
+        val current = _uiState.value
+        val scan = current.sixFaceScan
+        val step = scan.currentStep ?: return
+        val updatedCaptured = scan.capturedFaces.toMutableMap()
+        updatedCaptured[step.face] = colors.toList()
+        val updatedCube = current.cubeState.withFaceStickers(step.face, colors)
+
+        scanStableColors = null
+        scanStableFrames = 0
+        scanCooldownUntilMs = monotonicClockMs() + 700L
+
+        val nextIndex = ScanFaceStep.entries.indexOfFirst { it.face !in updatedCaptured }
+        if (nextIndex == -1) {
+            val validation = updatedCube.validate()
+            if (validation.isValid) {
+                _uiState.value = current.copy(
+                    phase = CameraSolveModePhase.SETUP,
+                    cubeState = updatedCube,
+                    startingStateValid = true,
+                    scrambleVerified = true,
+                    cubeStateSourceLabel = "Scanned 6/6 live cube",
+                    currentStage = analyzer.detectVerifiedStage(updatedCube),
+                    recognitionState = RecognitionState.TRACKING,
+                    sixFaceScan = scan.copy(
+                        active = false,
+                        currentStepIndex = 5,
+                        capturedFaces = updatedCaptured,
+                        liveFaceColors = colors,
+                        stabilityProgress = 1f,
+                        validationIssues = emptyList(),
+                        completedAndValid = true,
+                        statusMessage = "All 6 faces scanned & validated!",
+                    ),
+                    statusBanner = "6/6 faces scanned & matched your real cube! Ready to track.",
+                    statusNote = "Live 3D cube synced to your physical cube (6/6 faces).",
+                )
+            } else {
+                _uiState.value = current.copy(
+                    cubeState = updatedCube,
+                    startingStateValid = false,
+                    cubeStateSourceLabel = "Scanned 6/6 (needs lighting redo)",
+                    sixFaceScan = scan.copy(
+                        active = true,
+                        currentStepIndex = 5,
+                        capturedFaces = updatedCaptured,
+                        liveFaceColors = colors,
+                        stabilityProgress = 1f,
+                        validationIssues = validation.issues,
+                        completedAndValid = false,
+                        statusMessage = "Check lighting & tap any face below to re-scan.",
+                    ),
+                )
+            }
+        } else {
+            val nextStep = ScanFaceStep.entries[nextIndex]
+            _uiState.value = current.copy(
+                cubeState = updatedCube,
+                sixFaceScan = scan.copy(
+                    active = true,
+                    currentStepIndex = nextIndex,
+                    capturedFaces = updatedCaptured,
+                    liveFaceColors = colors,
+                    stabilityProgress = 0f,
+                    validationIssues = emptyList(),
+                    statusMessage = "Locked ${step.title}! Now ${nextIndex + 1}/6 ${nextStep.title} — ${nextStep.instruction}",
+                ),
+            )
+        }
+    }
+
+    private fun handleSixFaceScanObservation(
+        current: CameraTimerUiState,
+        observation: ObservedFaceSnapshot,
+        handMotion: HandMotionSnapshot,
+    ) {
+        val scan = current.sixFaceScan
+        val step = scan.currentStep ?: return
+        if (monotonicClockMs() < scanCooldownUntilMs) return
+
+        if (!observation.cubePresent || handMotion.isOccluded || handMotion.globalCameraShake >= 0.35f) {
+            scanStableColors = null
+            scanStableFrames = 0
+            _uiState.value = current.copy(
+                sixFaceScan = scan.copy(
+                    liveFaceColors = emptyList(),
+                    stabilityProgress = 0f,
+                ),
+            )
+            return
+        }
+
+        val observedColors = observation.colors
+        if (observedColors.size != 9) return
+
+        val matchesPrev = scanStableColors == observedColors
+        if (observation.meanConfidence >= 0.68f && matchesPrev) {
+            scanStableFrames++
+        } else if (observation.meanConfidence >= 0.68f) {
+            scanStableColors = observedColors
+            scanStableFrames = 1
+        } else {
+            scanStableColors = null
+            scanStableFrames = 0
+        }
+
+        val requiredFrames = 3
+        val progress = (scanStableFrames.toFloat() / requiredFrames.toFloat()).coerceIn(0f, 1f)
+        if (scanStableFrames >= requiredFrames) {
+            commitScannedFace(observedColors)
+        } else {
+            _uiState.value = current.copy(
+                sixFaceScan = scan.copy(
+                    liveFaceColors = observedColors,
+                    stabilityProgress = progress,
+                    statusMessage = "${scan.currentStepIndex + 1}/6 ${step.title} — Hold steady (${(progress * 100).toInt()}%)",
+                ),
+            )
+        }
     }
 
     /**
@@ -298,10 +508,21 @@ class CameraTimerViewModel(
         voiceAlertEnabled: Boolean = _uiState.value.inspectionVoiceAlertEnabled,
     ) {
         val current = _uiState.value
+        val activeStartState = if (current.sixFaceScan.completedAndValid) {
+            current.cubeState
+        } else {
+            current.targetScrambleState ?: current.cubeState
+        }
         _uiState.value = current.copy(
+            cubeState = activeStartState,
+            startingStateValid = activeStartState.validate().isValid,
             scrambleVerified = true,
             arFlowActive = true,
-            scrambleCheckStatus = "Scramble confirmed.",
+            scrambleCheckStatus = if (current.sixFaceScan.completedAndValid) {
+                "Using scanned 6/6 live cube."
+            } else {
+                "Scramble confirmed."
+            },
         )
         if (inspectionEnabled) {
             startArInspection(
@@ -510,12 +731,15 @@ class CameraTimerViewModel(
         stateHistory.clear()
         scrambleStableMatchFrames = 0
         mismatchStableFrames = 0
-        val nextScramble = _uiState.value.scrambleText
-        val startState = if (nextScramble.isNotBlank()) CubeState.solved(3).applyScramble(nextScramble) else CubeState.solved(3)
+        scanStableColors = null
+        scanStableFrames = 0
+        val liveCube = CubeState.solved(3)
         _uiState.value = _uiState.value.copy(
             phase = CameraSolveModePhase.SETUP,
             arFlowActive = false,
-            cubeState = startState,
+            cubeState = liveCube,
+            cubeStateSourceLabel = "Solved live cube",
+            sixFaceScan = SixFaceScanState(),
             activeAnimation = null,
             scrambleVerified = false,
             scrambleMatchCount = 0,
@@ -538,7 +762,7 @@ class CameraTimerViewModel(
             report = null,
             savedToHistory = false,
             lastSavedRecordId = null,
-            currentStage = analyzer.detectVerifiedStage(startState),
+            currentStage = analyzer.detectVerifiedStage(liveCube),
             statusNote = "Ready for next AR camera solve.",
         )
         if (generateNextScramble) {
@@ -616,7 +840,11 @@ class CameraTimerViewModel(
                 }
             }
             CameraSolveModePhase.SCRAMBLE_CHECK -> {
-                handleScrambleCheckObservation(current, observation, handMotion)
+                if (current.sixFaceScan.active) {
+                    handleSixFaceScanObservation(current, observation, handMotion)
+                } else {
+                    handleScrambleCheckObservation(current, observation, handMotion)
+                }
             }
             CameraSolveModePhase.INSPECTION -> {
                 handleInspectionObservation(current, observation, handMotion)
@@ -675,7 +903,7 @@ class CameraTimerViewModel(
         }
         val observedColors = observation.colors
         val allSameFace = observedColors.size == 9 && observedColors.all { it == observedColors[0] }
-        val expectedFront = current.cubeState.getFaceStickers(CubeFace.F)
+        val expectedFront = (current.targetScrambleState ?: current.cubeState).getFaceStickers(CubeFace.F)
         val matches = expectedFront.indices.count { i ->
             i < observedColors.size && observedColors[i] == expectedFront[i]
         }
@@ -762,7 +990,7 @@ class CameraTimerViewModel(
             )
             return
         }
-        val expectedFront = current.cubeState.getFaceStickers(CubeFace.F)
+        val expectedFront = (current.targetScrambleState ?: current.cubeState).getFaceStickers(CubeFace.F)
         val observedColors = observation.colors
         val allSameFace = observedColors.size == 9 && observedColors.all { it == observedColors[0] }
         val matches = expectedFront.indices.count { i ->

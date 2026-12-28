@@ -175,13 +175,18 @@ class Phase10AutoTrackTest {
         composeRule.onNodeWithTag("camera_ar_cube_container").assertIsDisplayed()
         composeRule.onNodeWithTag("camera_elapsed_time").assertIsDisplayed()
         composeRule.onNodeWithTag("camera_preview_2d_container").assertIsDisplayed()
+        composeRule.onNodeWithTag("camera_hud_menu_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("camera_scan_6_faces_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("camera_ar_start_btn").assertIsDisplayed()
+
+        // Penalty & HIDE pills appear once in PAUSED/REPORT (keeping SETUP/RUNNING clean)
+        vm.confirmScrambleAndStartInspection(inspectionEnabled = false)
+        vm.pauseSolve()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("camera_hud_penalty_ok").assertIsDisplayed()
         composeRule.onNodeWithTag("camera_hud_penalty_plus2").assertIsDisplayed()
         composeRule.onNodeWithTag("camera_hud_penalty_dnf").assertIsDisplayed()
         composeRule.onNodeWithTag("camera_hud_hide_btn").assertIsDisplayed()
-        composeRule.onNodeWithTag("camera_ar_start_btn").assertIsDisplayed()
-        composeRule.onNodeWithTag("camera_start_btn").assertIsDisplayed()
-        composeRule.onNodeWithTag("camera_new_scramble_btn").assertIsDisplayed()
 
         // Toggle +2 penalty pill directly from HUD
         composeRule.onNodeWithTag("camera_hud_penalty_plus2").performClick()
@@ -241,7 +246,7 @@ class Phase10AutoTrackTest {
 
         try {
             vm.loadInitialScramble("R'")
-            vm.startCameraSolve()
+            vm.confirmScrambleAndStartInspection(inspectionEnabled = false)
             vm.setActiveSolvePenalty(SolvePenalty.PLUS_TWO)
             nowMs = 2_500L
             vm.applyManualMove("R")

@@ -121,19 +121,19 @@ class SwiftCubeFoundationTest {
         assertEquals("com.stardevs.swiftcube", AppVersion.applicationId)
 
         val expectedVersionCode = System.getenv("CI_VERSION_CODE")?.toIntOrNull()
-            ?.takeIf { it in 17..2_100_000_000 } ?: 17
+            ?.takeIf { it in 18..2_100_000_000 } ?: 18
         val expectedVersionName = System.getenv("CI_VERSION_NAME")?.takeIf { it.isNotBlank() }
-            ?: "1.0.4-beta"
+            ?: "1.0.5-beta"
         val expectedDisplayVersion = System.getenv("CI_DISPLAY_VERSION")?.takeIf { it.isNotBlank() }
-            ?.replace("\"", "") ?: "v1.0.4-beta"
+            ?.replace("\"", "") ?: "v1.0.5-beta"
 
         assertEquals(expectedVersionCode, AppVersion.versionCode)
         assertEquals(expectedVersionName, AppVersion.versionName)
         assertEquals(expectedDisplayVersion, AppVersion.displayVersion)
-        assertTrue(AppVersion.versionCode >= 17)
-        assertTrue(AppVersion.versionName.startsWith("1.0.4-beta"))
+        assertTrue(AppVersion.versionCode >= 18)
+        assertTrue(AppVersion.versionName.startsWith("1.0.5-beta"))
         assertFalse(AppVersion.versionName.contains("0.9") || AppVersion.versionName.contains("0.10"))
-        assertTrue(AppVersion.displayVersion.startsWith("v1.0.4-beta"))
+        assertTrue(AppVersion.displayVersion.startsWith("v1.0.5-beta"))
     }
 
     @Test
