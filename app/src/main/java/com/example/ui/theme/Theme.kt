@@ -184,13 +184,19 @@ private fun buildCustomTypography(cfg: AppThemeConfig): Typography {
 
 private fun buildCustomShapes(cfg: AppThemeConfig): Shapes {
     if (cfg.useDefaultPalette) return SwiftCubeShapes
-    val r = cfg.cornerRadiusDp.coerceIn(0f, 20f).dp
+    val layers = cfg.activeStyleLayers
+    val baseRadius = when {
+        com.example.personalization.UiStyleLayer.SHARP in layers -> 4f
+        com.example.personalization.UiStyleLayer.PILL in layers -> 26f
+        else -> cfg.cornerRadiusDp.coerceIn(0f, 32f)
+    }
+    val r = baseRadius.dp
     return Shapes(
-        extraSmall = RoundedCornerShape((r * 0.5f).coerceAtLeast(0.dp)),
-        small = RoundedCornerShape((r * 0.75f).coerceAtLeast(0.dp)),
+        extraSmall = RoundedCornerShape((r * 0.45f).coerceAtLeast(0.dp)),
+        small = RoundedCornerShape((r * 0.72f).coerceAtLeast(0.dp)),
         medium = RoundedCornerShape(r),
-        large = RoundedCornerShape((r * 1.25f).coerceAtMost(24.dp)),
-        extraLarge = RoundedCornerShape((r * 1.5f).coerceAtMost(28.dp)),
+        large = RoundedCornerShape((r * 1.18f).coerceAtMost(32.dp)),
+        extraLarge = RoundedCornerShape((r * 1.35f).coerceAtMost(36.dp)),
     )
 }
 
@@ -253,7 +259,10 @@ fun SwiftCubeTheme(
 
     // Keep transparent background when a built-in procedural wallpaper or custom image is active
     // so child Scaffolds let AppBackgroundHost shine through without reducing legibility.
-    val surfaceScheme = if (appThemeConfig.hasBuiltInWallpaperOverride || appThemeConfig.isUsingCustomWallpaper) {
+    val surfaceScheme = if (appThemeConfig.hasBuiltInWallpaperOverride ||
+        appThemeConfig.isUsingCustomWallpaper ||
+        appThemeConfig.isUsingLiveWallpaper
+    ) {
         colorScheme.copy(background = Color.Transparent)
     } else {
         colorScheme

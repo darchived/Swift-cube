@@ -167,12 +167,13 @@ class ThemeViewModel(
         }
     }
 
-    /** Safely recovers to Pure Black if a stored custom wallpaper file was deleted externally. */
+    /** Safely recovers to Pure Black if a stored custom photo/video wallpaper file was deleted externally. */
     fun recoverMissingWallpaper() {
         val current = _uiState.value.config
-        if (current.backgroundImagePath == null) return
+        if (current.backgroundImagePath == null && current.backgroundVideoPath == null) return
         val recovered = current.copy(
             backgroundImagePath = null,
+            backgroundVideoPath = null,
             backgroundType = AppBackgroundType.THEME_DEFAULT,
             selectedWallpaperId = WallpaperId.PURE_BLACK.storageKey,
         )
@@ -317,6 +318,48 @@ class ThemeViewModel(
                 val referenced = _uiState.value.customPresets.mapNotNull { it.config.backgroundImagePath }.toSet() +
                     setOfNotNull(savedPath)
                 repository.deleteBackgroundImageIfUnused(prevDraftPath, referenced)
+            }
+        }
+    }
+
+    fun setBackgroundVideo(uri: Uri) {
+        viewModelScope.launch {
+            val prevDraftPath = _uiState.value.previewConfig?.backgroundVideoPath
+            val savedPath = _uiState.value.config.backgroundVideoPath
+            val path = repository.copyBackgroundVideo(uri)
+            if (path == null) {
+                showBanner("Could not import selected video. Pick a valid MP4/MOV/WebM file.")
+                return@launch
+            }
+            updatePreview {
+                it.copy(
+                    backgroundType = AppBackgroundType.LIVE_VIDEO,
+                    backgroundVideoPath = path,
+                )
+            }
+            if (prevDraftPath != null && prevDraftPath != savedPath && prevDraftPath != path) {
+                repository.deleteBackgroundImageIfUnused(prevDraftPath, setOfNotNull(savedPath, path))
+            }
+            showBanner("Live wallpaper ready (original quality preserved). Tap Apply to save.")
+        }
+    }
+
+    fun clearBackgroundVideo() {
+        val prevDraftPath = _uiState.value.previewConfig?.backgroundVideoPath
+        val savedPath = _uiState.value.config.backgroundVideoPath
+        updatePreview {
+            it.copy(
+                backgroundVideoPath = null,
+                backgroundType = if (!it.backgroundImagePath.isNullOrBlank()) {
+                    AppBackgroundType.IMAGE
+                } else {
+                    AppBackgroundType.THEME_DEFAULT
+                },
+            )
+        }
+        if (prevDraftPath != null && prevDraftPath != savedPath) {
+            viewModelScope.launch {
+                repository.deleteBackgroundImageIfUnused(prevDraftPath, setOfNotNull(savedPath))
             }
         }
     }

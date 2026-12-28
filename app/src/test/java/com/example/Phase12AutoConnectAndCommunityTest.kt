@@ -11,6 +11,12 @@ import com.example.cameratimer.LiveSolveAnalyzer
 import com.example.cameratimer.ObservedFaceSnapshot
 import com.example.cameratimer.ScanFaceStep
 import com.example.cameratimer.SolvingStyle
+import com.example.personalization.AppBackgroundType
+import com.example.personalization.AppThemeConfig
+import com.example.personalization.GlassType
+import com.example.personalization.LiveWallpaperFitMode
+import com.example.personalization.UiStyleLayer
+import com.example.personalization.UiStyleMixPresets
 import com.example.social.CommunityCooldowns
 import com.example.social.CommunityTab
 import com.example.social.DisplayRole
@@ -241,6 +247,49 @@ class Phase12AutoConnectAndCommunityTest {
         assertEquals(CameraSolveModePhase.SETUP, state.phase)
         assertEquals(physicalCube.toFaceletStringURFDLB(), state.cubeState.toFaceletStringURFDLB())
         vm.returnToSetup()
+    }
+
+    @Test
+    fun v106_uiStyleBlender_mergesGlassAndGradientAndRoundTripsLiveWallpaperSettings() {
+        var cfg = AppThemeConfig()
+        cfg = cfg.toggleStyleLayer(UiStyleLayer.GLASS)
+            .toggleStyleLayer(UiStyleLayer.GRADIENT)
+            .toggleStyleLayer(UiStyleLayer.PILL)
+            .copy(
+                glassType = GlassType.CRYSTAL,
+                glassFrostIntensity = 0.84f,
+                backgroundType = AppBackgroundType.LIVE_VIDEO,
+                backgroundVideoPath = "/data/user/0/com.stardevs.swiftcube/files/theme_backgrounds/clip.mp4",
+                liveWallpaperFitMode = LiveWallpaperFitMode.FIT_PERFECT,
+                liveWallpaperMuted = false,
+            )
+
+        assertTrue(cfg.hasStyleLayer(UiStyleLayer.GLASS))
+        assertTrue(cfg.hasStyleLayer(UiStyleLayer.GRADIENT))
+        assertTrue(cfg.hasStyleLayer(UiStyleLayer.PILL))
+        assertTrue(cfg.isUsingLiveWallpaper)
+
+        // Switching to SHARP cleanly removes mutually exclusive PILL while preserving GLASS + GRADIENT
+        val sharpMix = cfg.toggleStyleLayer(UiStyleLayer.SHARP)
+        assertFalse(sharpMix.hasStyleLayer(UiStyleLayer.PILL))
+        assertTrue(sharpMix.hasStyleLayer(UiStyleLayer.SHARP))
+        assertTrue(sharpMix.hasStyleLayer(UiStyleLayer.GLASS))
+        assertTrue(sharpMix.hasStyleLayer(UiStyleLayer.GRADIENT))
+
+        val restored = AppThemeConfig.fromJson(cfg.toJson())
+        assertEquals(setOf(UiStyleLayer.GLASS, UiStyleLayer.GRADIENT, UiStyleLayer.PILL), restored.activeStyleLayers)
+        assertEquals(GlassType.CRYSTAL, restored.glassType)
+        assertEquals(0.84f, restored.glassFrostIntensity, 0.001f)
+        assertEquals(AppBackgroundType.LIVE_VIDEO, restored.backgroundType)
+        assertEquals(LiveWallpaperFitMode.FIT_PERFECT, restored.liveWallpaperFitMode)
+        assertFalse(restored.liveWallpaperMuted)
+
+        // All curated style mix presets apply cleanly
+        UiStyleMixPresets.all.forEach { preset ->
+            val applied = UiStyleMixPresets.applyTo(AppThemeConfig(), preset)
+            assertEquals(preset.layers.toSet(), applied.activeStyleLayers)
+            assertEquals(preset.glassType, applied.glassType)
+        }
     }
 
     private class EmptyCameraRepo : CameraSolveRepository {

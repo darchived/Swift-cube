@@ -33,6 +33,7 @@ interface AppThemePreferencesRepository {
     suspend fun saveActiveTheme(config: AppThemeConfig, presetId: String)
     suspend fun saveCustomPresets(presets: List<AppThemePreset>)
     suspend fun copyBackgroundImage(uri: Uri): String?
+    suspend fun copyBackgroundVideo(uri: Uri): String? = null
     suspend fun deleteBackgroundImage(path: String?)
     suspend fun deleteBackgroundImageIfUnused(path: String?, referencedPaths: Set<String>) {
         if (!path.isNullOrBlank() && path !in referencedPaths) {
@@ -129,6 +130,31 @@ class DataStoreAppThemePreferencesRepository(
             }
             if (scaled !== bitmap) scaled.recycle()
             bitmap.recycle()
+            dest.takeIf { it.exists() && it.length() > 0L }?.absolutePath
+        }.getOrNull()
+    }
+
+    /**
+     * Copies the picked video byte-for-byte into private app storage so original resolution,
+     * bitrate, and frame rate remain 100% untouched (zero re-encoding, zero quality loss).
+     */
+    override suspend fun copyBackgroundVideo(uri: Uri): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val mime = context.contentResolver.getType(uri)
+            if (mime != null && !mime.startsWith("video/")) return@runCatching null
+            val ext = when {
+                mime?.contains("webm", ignoreCase = true) == true -> "webm"
+                mime?.contains("quicktime", ignoreCase = true) == true -> "mov"
+                else -> "mp4"
+            }
+            val dir = File(context.filesDir, "theme_backgrounds").apply { mkdirs() }
+            val dest = File(dir, "app_live_bg_${UUID.randomUUID().toString().take(8)}.$ext")
+            val input = context.contentResolver.openInputStream(uri) ?: return@runCatching null
+            input.use { stream ->
+                FileOutputStream(dest).use { out ->
+                    stream.copyTo(out, bufferSize = 64 * 1024)
+                }
+            }
             dest.takeIf { it.exists() && it.length() > 0L }?.absolutePath
         }.getOrNull()
     }

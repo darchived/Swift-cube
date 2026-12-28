@@ -42,6 +42,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.model.ModuleSpec
 import com.example.personalization.HudBarFillStyle
 import com.example.personalization.HudBarShape
+import com.example.personalization.applyUiStyleBlend
 import com.example.ui.theme.LocalAppThemeConfig
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.SwiftCubeSpacing
@@ -132,38 +133,30 @@ fun HairlinePanel(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val cfg = LocalAppThemeConfig.current
-    val panelShape = if (cfg.useDefaultPalette) {
-        MaterialTheme.shapes.medium
-    } else {
-        when (cfg.hudBarShape) {
-            HudBarShape.TILE -> RoundedCornerShape(4.dp)
-            HudBarShape.ROUNDED -> RoundedCornerShape(14.dp)
-            HudBarShape.BUBBLE -> RoundedCornerShape(22.dp)
+    if (cfg.useDefaultPalette) {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            color = containerColor,
+            border = BorderStroke(1.dp, borderColor),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            Column(content = content)
         }
-    }
-    val resolvedFill = if (cfg.useDefaultPalette) {
-        containerColor
     } else {
-        when (cfg.hudBarFillStyle) {
-            HudBarFillStyle.TRANSPARENT -> Color.Transparent
-            HudBarFillStyle.GLASS -> containerColor.copy(alpha = cfg.hudFillOpacity.coerceIn(0.14f, 0.94f))
-            HudBarFillStyle.FILLED -> containerColor.copy(alpha = 0.96f)
-        }
-    }
-    val resolvedBorder = if (!cfg.useDefaultPalette && cfg.hudBarFillStyle == HudBarFillStyle.FILLED && borderColor == MaterialTheme.colorScheme.outlineVariant) {
-        MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)
-    } else {
-        borderColor
-    }
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = panelShape,
-        color = resolvedFill,
-        border = BorderStroke(cfg.borderWidthDp.coerceIn(0.75f, 2f).dp, resolvedBorder),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Column(content = content)
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .applyUiStyleBlend(
+                    config = cfg,
+                    baseColor = containerColor,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                    borderColor = borderColor,
+                ),
+            content = content,
+        )
     }
 }
 

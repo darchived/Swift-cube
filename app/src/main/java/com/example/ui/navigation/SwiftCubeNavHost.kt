@@ -2,6 +2,9 @@ package com.example.ui.navigation
 
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,11 +12,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import com.example.personalization.applyUiStyleBlend
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
@@ -365,59 +377,84 @@ fun SwiftCubeAppShell(
                 contentWindowInsets = WindowInsets.statusBars,
                 bottomBar = {
                     if (!hideChrome) {
-                        val activeCfg = themeUiState?.effectiveConfig
-                        val navContainerColor = when (activeCfg?.hudBarFillStyle) {
-                            HudBarFillStyle.TRANSPARENT -> Color.Transparent
-                            HudBarFillStyle.GLASS -> MaterialTheme.colorScheme.surface.copy(
-                                alpha = activeCfg.hudFillOpacity.coerceIn(0.18f, 0.92f),
-                            )
-                            HudBarFillStyle.FILLED -> Color(activeCfg.navBarColorHex.toInt())
-                            null -> MaterialTheme.colorScheme.surface
+                        val activeCfg = themeUiState?.effectiveConfig ?: com.example.personalization.AppThemeConfig()
+                        val navBarBase = if (activeCfg.useDefaultPalette) {
+                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
+                        } else {
+                            Color(activeCfg.navBarColorHex.toInt())
                         }
-                        Column(
-                            modifier = Modifier
-                                .background(navContainerColor)
-                                .windowInsetsPadding(WindowInsets.navigationBars),
-                        ) {
-                            HorizontalDivider(
-                                thickness = 1.dp,
-                                color = if (activeCfg != null && !activeCfg.useDefaultPalette) {
-                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                        val navOuterModifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .applyUiStyleBlend(
+                                config = if (activeCfg.useDefaultPalette) {
+                                    activeCfg.copy(
+                                        useDefaultPalette = false,
+                                        hudBarShape = com.example.personalization.HudBarShape.BUBBLE,
+                                        cornerRadiusDp = 32f,
+                                        hudBarFillStyle = HudBarFillStyle.GLASS,
+                                        hudFillOpacity = 0.86f,
+                                        uiStyleLayers = listOf(
+                                            com.example.personalization.UiStyleLayer.PILL.storageKey,
+                                            com.example.personalization.UiStyleLayer.GLASS.storageKey,
+                                            com.example.personalization.UiStyleLayer.SOFT_SHADOW.storageKey,
+                                        ),
+                                    )
                                 } else {
-                                    MaterialTheme.colorScheme.outlineVariant
+                                    activeCfg
                                 },
+                                baseColor = navBarBase,
+                                primaryColor = MaterialTheme.colorScheme.primary,
+                                secondaryColor = MaterialTheme.colorScheme.secondary,
+                                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                forButton = true,
+                                maxCornerDp = 34f,
                             )
-                            NavigationBar(
-                                containerColor = Color.Transparent,
-                                tonalElevation = 0.dp,
-                                windowInsets = WindowInsets(0, 0, 0, 0),
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Row(
+                                modifier = navOuterModifier
+                                    .heightIn(min = 62.dp)
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                                    .testTag("floating_bottom_nav_bar"),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 topLevelItems.forEach { item ->
                                     val selected = currentRoute == item.route
-                                    NavigationBarItem(
-                                        selected = selected,
-                                        onClick = { navigateTopLevel(item.route) },
-                                        icon = {
+                                    val pillBg = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+                                    val iconTint = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .clip(CircleShape)
+                                            .clickable { navigateTopLevel(item.route) }
+                                            .testTag(item.testTag),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(46.dp)
+                                                .clip(CircleShape)
+                                                .background(pillBg),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
                                             Icon(
                                                 imageVector = if (selected) item.selectedIcon else item.icon,
                                                 contentDescription = stringResource(item.labelRes),
+                                                tint = iconTint,
+                                                modifier = Modifier.size(22.dp),
                                             )
-                                        },
-                                        label = {
-                                            Text(
-                                                text = stringResource(item.labelRes),
-                                                maxLines = 1,
-                                            )
-                                        },
-                                        colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor = MaterialTheme.colorScheme.onPrimary,
-                                            selectedTextColor = MaterialTheme.colorScheme.onBackground,
-                                            indicatorColor = MaterialTheme.colorScheme.primary,
-                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        ),
-                                        modifier = Modifier.testTag(item.testTag),
-                                    )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -744,6 +781,8 @@ private fun SwiftCubeNavHost(
                     onImportJson = themeViewModel::importPresetJson,
                     onPickBackgroundImage = themeViewModel::setBackgroundImage,
                     onClearBackgroundImage = themeViewModel::clearBackgroundImage,
+                    onPickBackgroundVideo = themeViewModel::setBackgroundVideo,
+                    onClearBackgroundVideo = themeViewModel::clearBackgroundVideo,
                     onDismissBanner = themeViewModel::dismissBanner,
                     onBack = { navController.popBackStack() },
                     themeMode = uiState.themeMode,

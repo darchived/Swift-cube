@@ -28,10 +28,10 @@ import org.robolectric.annotation.Config
 class Phase11V104BetaTest {
 
     @Test
-    fun versionMetadata_isV105Beta() {
-        assertTrue(AppVersion.versionCode >= 18)
-        assertTrue(AppVersion.versionName.startsWith("1.0.5-beta"))
-        assertTrue(AppVersion.displayVersion.startsWith("v1.0.5-beta"))
+    fun versionMetadata_isV106Beta() {
+        assertTrue(AppVersion.versionCode >= 19)
+        assertTrue(AppVersion.versionName.startsWith("1.0.6-beta"))
+        assertTrue(AppVersion.displayVersion.startsWith("v1.0.6-beta"))
     }
 
     @Test
@@ -90,7 +90,10 @@ class Phase11V104BetaTest {
         assertEquals(0.82f, restored.hudFillOpacity, 0.001f)
         assertEquals(0xFFFF2EC4L, restored.secondaryColorHex)
         assertEquals(AutoTrackEnvironmentMode.WALLPAPER_BACKDROP, restored.arEnvironmentMode)
-        assertEquals(11, BuiltInAppThemes.all.size)
+        assertEquals(14, BuiltInAppThemes.all.size)
+        assertTrue(BuiltInAppThemes.all.any { it.id == "theme_liquid_glass" })
+        assertTrue(BuiltInAppThemes.all.any { it.id == "theme_aurora_glass" })
+        assertTrue(BuiltInAppThemes.all.any { it.id == "theme_soft_pill" })
         assertTrue(BuiltInAppThemes.all.any { it.id == "theme_cyber_neon" })
         assertTrue(BuiltInAppThemes.all.any { it.id == "theme_hyper_sunset" })
     }

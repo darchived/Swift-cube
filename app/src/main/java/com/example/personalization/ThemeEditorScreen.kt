@@ -89,6 +89,8 @@ fun ThemeEditorScreen(
     onUpdatePreview: (((AppThemeConfig) -> AppThemeConfig) -> Unit)? = null,
     onApplyPreview: (() -> Unit)? = null,
     onCancelPreview: (() -> Unit)? = null,
+    onPickBackgroundVideo: ((Uri) -> Unit)? = null,
+    onClearBackgroundVideo: (() -> Unit)? = null,
 ) {
     val cfg = uiState.effectiveConfig
     val editConfig = onUpdatePreview ?: onUpdateConfig
@@ -126,7 +128,12 @@ fun ThemeEditorScreen(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri -> if (uri != null) onPickBackgroundImage(uri) }
 
+    val videoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri -> if (uri != null) onPickBackgroundVideo?.invoke(uri) }
+
     val tabs = listOf(
+        "UI Style",
         "Appearance",
         "Wallpapers",
         "Auto Track",
@@ -253,7 +260,14 @@ fun ThemeEditorScreen(
             verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Lg),
         ) {
             when (selectedTab) {
-                0 -> { // Appearance & Accents
+                0 -> { // Custom UI Designs & Blendable Glass Studio
+                    PersonalizationUiStyleStudioSection(
+                        cfg = cfg,
+                        onUpdatePreview = editConfig,
+                    )
+                }
+
+                1 -> { // Appearance & Accents
                     PersonalizationAccentSection(
                         cfg = cfg,
                         themeMode = themeMode,
@@ -263,7 +277,17 @@ fun ThemeEditorScreen(
                     )
                 }
 
-                1 -> { // Wallpapers & Photo Picker
+                2 -> { // Wallpapers, Photo & Lossless Live Video Picker
+                    PersonalizationLiveVideoSection(
+                        cfg = cfg,
+                        onPickVideo = {
+                            videoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly),
+                            )
+                        },
+                        onClearVideo = { onClearBackgroundVideo?.invoke() },
+                        onUpdatePreview = editConfig,
+                    )
                     PersonalizationWallpaperSection(
                         cfg = cfg,
                         onPickPhoto = {
@@ -315,21 +339,21 @@ fun ThemeEditorScreen(
                     }
                 }
 
-                2 -> { // Auto Track Appearance
+                3 -> { // Auto Track Appearance
                     PersonalizationAutoTrackSection(
                         cfg = cfg,
                         onUpdatePreview = editConfig,
                     )
                 }
 
-                3 -> { // Timer & 2D Preview
+                4 -> { // Timer & 2D Preview
                     PersonalizationTimerSection(
                         cfg = cfg,
                         onUpdatePreview = editConfig,
                     )
                 }
 
-                4 -> { // Surfaces, HUD & Bars
+                5 -> { // Surfaces, HUD & Bars
                     PersonalizationHudBarsSection(
                         cfg = cfg,
                         onUpdatePreview = editConfig,
@@ -374,7 +398,7 @@ fun ThemeEditorScreen(
                     }
                 }
 
-                5 -> { // Typography
+                6 -> { // Typography
                     HairlinePanel {
                         Column(
                             modifier = Modifier.padding(SwiftCubeSpacing.Base),
@@ -409,7 +433,7 @@ fun ThemeEditorScreen(
                     }
                 }
 
-                6 -> { // Layout & Motion
+                7 -> { // Layout & Motion
                     HairlinePanel {
                         Column(
                             modifier = Modifier.padding(SwiftCubeSpacing.Base),
@@ -447,7 +471,7 @@ fun ThemeEditorScreen(
                     }
                 }
 
-                7 -> { // Assistant
+                8 -> { // Assistant
                     HairlinePanel {
                         Column(
                             modifier = Modifier.padding(SwiftCubeSpacing.Base),
@@ -484,7 +508,7 @@ fun ThemeEditorScreen(
                     }
                 }
 
-                8 -> { // Themes CRUD
+                9 -> { // Themes CRUD
                     Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
                         Button(
                             onClick = {

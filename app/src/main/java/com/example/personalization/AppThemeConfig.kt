@@ -11,6 +11,7 @@ enum class AppBackgroundType(val storageKey: String, val label: String) {
     SOLID("solid", "Solid color"),
     GRADIENT("gradient", "Gradient"),
     IMAGE("image", "Image"),
+    LIVE_VIDEO("live_video", "Live Video"),
     ;
 
     companion object {
@@ -57,6 +58,9 @@ data class AppThemeConfig(
     val gradientAngleDeg: Float = 135f,
     val selectedWallpaperId: String = WallpaperId.PURE_BLACK.storageKey,
     val backgroundImagePath: String? = null,
+    val backgroundVideoPath: String? = null,
+    val liveWallpaperFitMode: LiveWallpaperFitMode = LiveWallpaperFitMode.FILL_SCREEN,
+    val liveWallpaperMuted: Boolean = true,
     val imageScaleMode: TimerImageScaleMode = TimerImageScaleMode.CROP,
     val imageZoom: Float = 1f,
     val imageOffsetX: Float = 0f,
@@ -65,18 +69,21 @@ data class AppThemeConfig(
     val wallpaperOpacity: Float = 1f, // 0f..1f
     val wallpaperBlurDp: Float = 0f, // 0f..20f
     val overlayColorHex: Long = 0xFF000000L,
-    val overlayOpacity: Float = 0.55f,
+    val overlayOpacity: Float = 0.35f,
 
-    // Bars, surfaces, borders & spacing
+    // Bars, surfaces, borders & spacing (rounder modern defaults in v1.0.6)
     val surfaceColorHex: Long = 0xFF141414L,
     val navBarColorHex: Long = 0xFF0F0F0FL,
     val borderColorHex: Long = 0xFF2B2B2BL,
     val borderWidthDp: Float = 1f,
-    val cornerRadiusDp: Float = 8f,
+    val cornerRadiusDp: Float = 18f,
     val panelAlpha: Float = 1f,
     val hudBarShape: HudBarShape = HudBarShape.BUBBLE,
     val hudBarFillStyle: HudBarFillStyle = HudBarFillStyle.GLASS,
-    val hudFillOpacity: Float = 0.48f, // 0f..1f
+    val hudFillOpacity: Float = 0.52f, // 0f..1f
+    val uiStyleLayers: List<String> = emptyList(),
+    val glassType: GlassType = GlassType.FROSTED,
+    val glassFrostIntensity: Float = 0.55f, // 0f..1f
     val density: TimerDensity = TimerDensity.STANDARD,
 
     // Interactive controls & accents
@@ -142,9 +149,49 @@ data class AppThemeConfig(
     val isUsingCustomWallpaper: Boolean
         get() = backgroundType == AppBackgroundType.IMAGE && !backgroundImagePath.isNullOrBlank()
 
+    val isUsingLiveWallpaper: Boolean
+        get() = backgroundType == AppBackgroundType.LIVE_VIDEO && !backgroundVideoPath.isNullOrBlank()
+
     val hasBuiltInWallpaperOverride: Boolean
         get() = backgroundType != AppBackgroundType.IMAGE &&
+            backgroundType != AppBackgroundType.LIVE_VIDEO &&
             resolvedWallpaper != WallpaperId.PURE_BLACK
+
+    val activeStyleLayers: Set<UiStyleLayer>
+        get() = uiStyleLayers.mapNotNull { UiStyleLayer.fromKey(it) }.toSet()
+
+    fun hasStyleLayer(layer: UiStyleLayer): Boolean = layer in activeStyleLayers
+
+    fun toggleStyleLayer(layer: UiStyleLayer): AppThemeConfig {
+        val current = activeStyleLayers.toMutableSet()
+        if (layer in current) {
+            current.remove(layer)
+        } else {
+            // Pill and Sharp are mutually exclusive geometry overrides
+            if (layer == UiStyleLayer.PILL) current.remove(UiStyleLayer.SHARP)
+            if (layer == UiStyleLayer.SHARP) current.remove(UiStyleLayer.PILL)
+            current.add(layer)
+        }
+        return copy(
+            useDefaultPalette = false,
+            uiStyleLayers = current.map { it.storageKey },
+            hudBarShape = when {
+                UiStyleLayer.PILL in current -> HudBarShape.BUBBLE
+                UiStyleLayer.SHARP in current -> HudBarShape.TILE
+                else -> hudBarShape
+            },
+            cornerRadiusDp = when {
+                UiStyleLayer.PILL in current -> 26f
+                UiStyleLayer.SHARP in current -> 4f
+                else -> cornerRadiusDp
+            },
+            hudBarFillStyle = when {
+                UiStyleLayer.GLASS in current -> HudBarFillStyle.GLASS
+                UiStyleLayer.SOLID in current -> HudBarFillStyle.FILLED
+                else -> hudBarFillStyle
+            },
+        )
+    }
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("useDefaultPalette", useDefaultPalette)
@@ -155,6 +202,9 @@ data class AppThemeConfig(
         put("gradientAngleDeg", gradientAngleDeg.toDouble())
         put("selectedWallpaperId", selectedWallpaperId)
         if (backgroundImagePath != null) put("backgroundImagePath", backgroundImagePath)
+        if (backgroundVideoPath != null) put("backgroundVideoPath", backgroundVideoPath)
+        put("liveWallpaperFitMode", liveWallpaperFitMode.storageKey)
+        put("liveWallpaperMuted", liveWallpaperMuted)
         put("imageScaleMode", imageScaleMode.storageKey)
         put("imageZoom", imageZoom.toDouble())
         put("imageOffsetX", imageOffsetX.toDouble())
@@ -173,6 +223,9 @@ data class AppThemeConfig(
         put("hudBarShape", hudBarShape.storageKey)
         put("hudBarFillStyle", hudBarFillStyle.storageKey)
         put("hudFillOpacity", hudFillOpacity.toDouble())
+        put("uiStyleLayers", org.json.JSONArray(uiStyleLayers))
+        put("glassType", glassType.storageKey)
+        put("glassFrostIntensity", glassFrostIntensity.toDouble())
         put("density", density.storageKey)
         put("accentPreset", accentPreset.storageKey)
         put("customAccentHex", customAccentHex)
@@ -223,6 +276,9 @@ data class AppThemeConfig(
             gradientAngleDeg = optFiniteFloat(obj, "gradientAngleDeg", 135.0).coerceIn(0f, 360f),
             selectedWallpaperId = WallpaperId.fromKey(obj.optString("selectedWallpaperId", "")).storageKey,
             backgroundImagePath = obj.optString("backgroundImagePath").takeIf { it.isNotBlank() },
+            backgroundVideoPath = obj.optString("backgroundVideoPath").takeIf { it.isNotBlank() },
+            liveWallpaperFitMode = LiveWallpaperFitMode.fromKey(obj.optString("liveWallpaperFitMode", "")),
+            liveWallpaperMuted = obj.optBoolean("liveWallpaperMuted", true),
             imageScaleMode = TimerImageScaleMode.fromKey(obj.optString("imageScaleMode")),
             imageZoom = optFiniteFloat(obj, "imageZoom", 1.0).coerceIn(1f, 2.5f),
             imageOffsetX = optFiniteFloat(obj, "imageOffsetX", 0.0).coerceIn(-1f, 1f),
@@ -231,16 +287,28 @@ data class AppThemeConfig(
             wallpaperOpacity = optFiniteFloat(obj, "wallpaperOpacity", 1.0).coerceIn(0f, 1f),
             wallpaperBlurDp = optFiniteFloat(obj, "wallpaperBlurDp", 0.0).coerceIn(0f, 20f),
             overlayColorHex = obj.optLong("overlayColorHex", 0xFF000000L),
-            overlayOpacity = optFiniteFloat(obj, "overlayOpacity", 0.55).coerceIn(0f, 0.92f),
+            overlayOpacity = optFiniteFloat(obj, "overlayOpacity", 0.35).coerceIn(0f, 0.92f),
             surfaceColorHex = obj.optLong("surfaceColorHex", 0xFF141414L),
             navBarColorHex = obj.optLong("navBarColorHex", 0xFF0F0F0FL),
             borderColorHex = obj.optLong("borderColorHex", 0xFF2B2B2BL),
             borderWidthDp = optFiniteFloat(obj, "borderWidthDp", 1.0).coerceIn(0f, 2.5f),
-            cornerRadiusDp = optFiniteFloat(obj, "cornerRadiusDp", 8.0).coerceIn(0f, 20f),
+            cornerRadiusDp = optFiniteFloat(obj, "cornerRadiusDp", 18.0).coerceIn(0f, 32f),
             panelAlpha = optFiniteFloat(obj, "panelAlpha", 1.0).coerceIn(0.4f, 1f),
             hudBarShape = HudBarShape.fromKey(obj.optString("hudBarShape")),
             hudBarFillStyle = HudBarFillStyle.fromKey(obj.optString("hudBarFillStyle")),
-            hudFillOpacity = optFiniteFloat(obj, "hudFillOpacity", 0.48).coerceIn(0f, 1f),
+            hudFillOpacity = optFiniteFloat(obj, "hudFillOpacity", 0.52).coerceIn(0f, 1f),
+            uiStyleLayers = run {
+                val arr = obj.optJSONArray("uiStyleLayers")
+                if (arr == null) emptyList()
+                else buildList {
+                    for (i in 0 until arr.length()) {
+                        val key = arr.optString(i)
+                        if (UiStyleLayer.fromKey(key) != null) add(key)
+                    }
+                }.distinct()
+            },
+            glassType = GlassType.fromKey(obj.optString("glassType", "")),
+            glassFrostIntensity = optFiniteFloat(obj, "glassFrostIntensity", 0.55).coerceIn(0f, 1f),
             density = TimerDensity.fromKey(obj.optString("density")),
             accentPreset = AccentColorPreset.fromKey(obj.optString("accentPreset", "")),
             customAccentHex = obj.optLong("customAccentHex", 0xFFF5F5F5L) or 0xFF000000L,

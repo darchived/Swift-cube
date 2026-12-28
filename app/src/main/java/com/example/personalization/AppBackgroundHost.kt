@@ -279,6 +279,24 @@ fun AppBackgroundHost(
                 }
             }
 
+            config.isUsingLiveWallpaper && !config.backgroundVideoPath.isNullOrBlank() -> {
+                LiveVideoWallpaperLayer(
+                    videoPath = config.backgroundVideoPath,
+                    fitMode = config.liveWallpaperFitMode,
+                    muted = config.liveWallpaperMuted,
+                    alpha = config.wallpaperOpacity.coerceIn(0f, 1f),
+                    onMissingVideo = onMissingWallpaper,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (config.overlayOpacity > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(config.overlayColorHex.toInt()).copy(alpha = config.overlayOpacity)),
+                    )
+                }
+            }
+
             config.hasBuiltInWallpaperOverride -> {
                 BuiltInWallpaperLayer(
                     wallpaperId = config.resolvedWallpaper,

@@ -111,6 +111,61 @@ enum class HudBarFillStyle(val storageKey: String, val label: String) {
 }
 
 /**
+ * Composable UI design layers users can enable individually OR merge together
+ * (e.g., GLASS + GRADIENT, GLASS + OUTLINE, GRADIENT + RAISED_3D).
+ */
+enum class UiStyleLayer(val storageKey: String, val label: String, val description: String) {
+    SOLID("solid", "Solid", "Clean opaque color fill"),
+    OUTLINE("outline", "Outline", "Crisp accented border stroke"),
+    PILL("pill", "Pill", "Full rounded pill geometry"),
+    SHARP("sharp", "Sharp", "Tight crisp architectural corners"),
+    SOFT_SHADOW("soft_shadow", "Soft Shadow", "Gentle floating depth glow"),
+    GRADIENT("gradient", "Gradient", "Blends main & secondary colors"),
+    GLASS("glass", "Glass", "Translucent sheen & specular edge"),
+    NEUMORPHIC("neumorphic", "Neumorphic", "Soft dual light/dark bevel"),
+    RAISED_3D("raised_3d", "3D", "Tactile bottom lip elevation"),
+    BRUTALIST("brutalist", "Brutalist", "Bold thick outline & hard shadow"),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): UiStyleLayer? =
+            entries.firstOrNull { it.storageKey == key }
+    }
+}
+
+/**
+ * Selectable glass surface treatments when the GLASS layer or Translucent Glass fill is active.
+ */
+enum class GlassType(val storageKey: String, val label: String, val tintAlpha: Float, val highlightAlpha: Float, val borderAlpha: Float) {
+    FROSTED("frosted", "Frosted Glass", 0.50f, 0.20f, 0.34f),
+    LIQUID("liquid", "Liquid Clear", 0.24f, 0.34f, 0.52f),
+    TINTED("tinted", "Tinted Glow", 0.44f, 0.26f, 0.58f),
+    SMOKED("smoked", "Smoked Dark", 0.70f, 0.14f, 0.28f),
+    CRYSTAL("crystal", "Crystal Edge", 0.30f, 0.40f, 0.70f),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): GlassType =
+            entries.firstOrNull { it.storageKey == key } ?: FROSTED
+    }
+}
+
+/**
+ * Exact aspect-preserving scaling modes for Live Video Wallpapers.
+ * Original video resolution and quality are never altered or re-encoded.
+ */
+enum class LiveWallpaperFitMode(val storageKey: String, val label: String) {
+    FILL_SCREEN("fill_screen", "Same as Wallpaper"),
+    FIT_PERFECT("fit_perfect", "Exact Fit (No Crop)"),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): LiveWallpaperFitMode =
+            entries.firstOrNull { it.storageKey == key } ?: FILL_SCREEN
+    }
+}
+
+/**
  * Real renderer styles mapped onto [InteractiveCube3D] / [CubeAppearanceConfig].
  * Visual only — never mutates the authoritative tracked CubeState.
  */
