@@ -1,15 +1,20 @@
 package com.example.cameratimer
 
 import android.hardware.camera2.CameraCharacteristics
+import android.util.Size
+import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -49,11 +54,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.timer.cube.CubeColor
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import com.example.personalization.AppThemeConfig
@@ -178,6 +189,7 @@ internal fun CleanCameraPreviewBox(
             }
             hasPermission -> {
                 val context = LocalContext.current
+                val displayRotation = LocalView.current.display?.rotation ?: Surface.ROTATION_0
                 val targetScaleType = if (useFitCenterScale) {
                     PreviewView.ScaleType.FIT_CENTER
                 } else {
@@ -190,7 +202,7 @@ internal fun CleanCameraPreviewBox(
                     }
                 }
 
-                DisposableEffect(lifecycleOwner, retryNonce, cameraLens, hiddenMinimized) {
+                DisposableEffect(lifecycleOwner, retryNonce, cameraLens, hiddenMinimized, displayRotation) {
                     val analyzerExecutor = Executors.newSingleThreadExecutor()
                     val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
                     var provider: ProcessCameraProvider? = null
@@ -201,7 +213,17 @@ internal fun CleanCameraPreviewBox(
                             val cp = cameraProviderFuture.get()
                             if (disposed) return@Runnable
                             provider = cp
+                            val resolutionSelector = ResolutionSelector.Builder()
+                                .setResolutionStrategy(
+                                    ResolutionStrategy(
+                                        Size(640, 480),
+                                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+                                    ),
+                                )
+                                .build()
                             val analysis = ImageAnalysis.Builder()
+                                .setResolutionSelector(resolutionSelector)
+                                .setTargetRotation(displayRotation)
                                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                                 .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
                                 .build()
@@ -220,9 +242,12 @@ internal fun CleanCameraPreviewBox(
                                 // Headless analysis in wallpaper mode: never stall on a 1.dp PreviewView surface.
                                 cp.bindToLifecycle(lifecycleOwner, selector, analysis)
                             } else {
-                                val preview = Preview.Builder().build().also {
-                                    it.surfaceProvider = previewView.surfaceProvider
-                                }
+                                val preview = Preview.Builder()
+                                    .setTargetRotation(displayRotation)
+                                    .build()
+                                    .also {
+                                        it.surfaceProvider = previewView.surfaceProvider
+                                    }
                                 cp.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
                             }
                         }.onFailure { err ->
@@ -612,3 +637,116 @@ private fun DiagRow(label: String, value: String) {
         Text(value, style = MonoMetricStyle, color = MaterialTheme.colorScheme.onSurface)
     }
 }
+
+/**
+ * Live AR tracking bracket & 3x3 recognized sticker overlay drawn strictly on top of visible
+ * camera previews (full-screen live camera or the optional PIP window) — never over pure wallpaper mode.
+ */
+internal fun mapFillCenterCoord(
+    normX: Float,
+    normY: Float,
+    frameAspect: Float,
+    viewWidth: Float,
+    viewHeight: Float,
+): Offset {
+    if (viewWidth <= 0f || viewHeight <= 0f) return Offset.Zero
+    val safeFrameAspect = frameAspect.coerceIn(0.4f, 3.0f)
+    val viewAspect = viewWidth / viewHeight
+    return if (viewAspect > safeFrameAspect) {
+        // Screen is wider than camera frame: FILL_CENTER scales by width and crops top/bottom
+        val scaledH = viewWidth / safeFrameAspect
+        val offsetY = (viewHeight - scaledH) * 0.5f
+        Offset(normX * viewWidth, normY * scaledH + offsetY)
+    } else {
+        // Screen is taller than camera frame: FILL_CENTER scales by height and crops left/right
+        val scaledW = viewHeight * safeFrameAspect
+        val offsetX = (viewWidth - scaledW) * 0.5f
+        Offset(normX * scaledW + offsetX, normY * viewHeight)
+    }
+}
+
+@Composable
+internal fun ARCubeTrackingOverlay(
+    bounds: DetectedCubeRegion?,
+    detectedColors: List<CubeColor>,
+    cubeLocked: Boolean,
+    frameAspect: Float = 16f / 9f,
+    modifier: Modifier = Modifier,
+) {
+    if (bounds == null || !bounds.isDetected) return
+    val accent = if (cubeLocked) Color(0xFF22C55E) else Color(0xFFFACC15)
+
+    Canvas(modifier = modifier.fillMaxSize().testTag("camera_ar_tracking_overlay")) {
+        val topLeft = mapFillCenterCoord(
+            bounds.left.coerceIn(0f, 1f),
+            bounds.top.coerceIn(0f, 1f),
+            frameAspect,
+            size.width,
+            size.height,
+        )
+        val bottomRight = mapFillCenterCoord(
+            bounds.right.coerceIn(0f, 1f),
+            bounds.bottom.coerceIn(0f, 1f),
+            frameAspect,
+            size.width,
+            size.height,
+        )
+        val left = topLeft.x
+        val top = topLeft.y
+        val right = bottomRight.x
+        val bottom = bottomRight.y
+        val boxW = (right - left).coerceAtLeast(16f)
+        val boxH = (bottom - top).coerceAtLeast(16f)
+        val cornerLen = (minOf(boxW, boxH) * 0.22f).coerceIn(14f, 44f)
+        val strokeW = 3.5.dp.toPx()
+
+        // Crisp subtle frame outline
+        drawRoundRect(
+            color = accent.copy(alpha = 0.28f),
+            topLeft = Offset(left, top),
+            size = androidx.compose.ui.geometry.Size(boxW, boxH),
+            cornerRadius = CornerRadius(10.dp.toPx()),
+            style = Stroke(width = 1.5.dp.toPx()),
+        )
+
+        // Four bold corner lock brackets
+        drawLine(accent, Offset(left, top), Offset(left + cornerLen, top), strokeW, StrokeCap.Round)
+        drawLine(accent, Offset(left, top), Offset(left, top + cornerLen), strokeW, StrokeCap.Round)
+        drawLine(accent, Offset(right - cornerLen, top), Offset(right, top), strokeW, StrokeCap.Round)
+        drawLine(accent, Offset(right, top), Offset(right, top + cornerLen), strokeW, StrokeCap.Round)
+        drawLine(accent, Offset(left, bottom - cornerLen), Offset(left, bottom), strokeW, StrokeCap.Round)
+        drawLine(accent, Offset(left, bottom), Offset(left + cornerLen, bottom), strokeW, StrokeCap.Round)
+        drawLine(accent, Offset(right - cornerLen, bottom), Offset(right, bottom), strokeW, StrokeCap.Round)
+        drawLine(accent, Offset(right, bottom - cornerLen), Offset(right, bottom), strokeW, StrokeCap.Round)
+
+        // Subtle 3x3 sticker grid & live recognized color dots aligned inside the detected physical cube
+        if (detectedColors.size == 9) {
+            val insetX = boxW * 0.08f
+            val insetY = boxH * 0.08f
+            val innerLeft = left + insetX
+            val innerTop = top + insetY
+            val cellW = (boxW - insetX * 2f) / 3f
+            val cellH = (boxH - insetY * 2f) / 3f
+            val dotR = (minOf(cellW, cellH) * 0.17f).coerceIn(3.dp.toPx(), 10.dp.toPx())
+
+            for (r in 0 until 3) {
+                for (c in 0 until 3) {
+                    val color = detectedColors[r * 3 + c]
+                    val swatch = when (color) {
+                        CubeColor.WHITE -> Color(0xFFF8FAFC)
+                        CubeColor.YELLOW -> Color(0xFFFFF000)
+                        CubeColor.GREEN -> Color(0xFF22C55E)
+                        CubeColor.BLUE -> Color(0xFF3B82F6)
+                        CubeColor.RED -> Color(0xFFEF4444)
+                        CubeColor.ORANGE -> Color(0xFFF97316)
+                    }
+                    val cx = innerLeft + (c + 0.5f) * cellW
+                    val cy = innerTop + (r + 0.5f) * cellH
+                    drawCircle(color = Color.Black.copy(alpha = 0.65f), radius = dotR + 1.5.dp.toPx(), center = Offset(cx, cy))
+                    drawCircle(color = swatch, radius = dotR, center = Offset(cx, cy))
+                }
+            }
+        }
+    }
+}
+

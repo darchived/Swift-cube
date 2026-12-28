@@ -76,6 +76,9 @@ data class ObservedFaceSnapshot(
     val cubePresent: Boolean = false,
     val faceSharpness: Float = 1f, // 0f..1f rough variance metric
     val timestampMs: Long = 0L,
+    val detectedBounds: DetectedCubeRegion? = null,
+    val frameAspect: Float = 16f / 9f,
+    val hasGridContrast: Boolean = true,
 ) {
     val colors: List<CubeColor> get() = stickers.map { it.color }
     val uncertainCount: Int get() = stickers.count { it.isUncertain }
@@ -222,20 +225,21 @@ enum class CubeScanStatus(val label: String) {
 }
 
 /**
- * Guided 6-face scanning sequence (F -> R -> B -> L -> U -> D) so the live 3D AR cube
- * reflects the user's real physical cube instead of a pre-computed scramble preview.
+ * Guided 6-face scanning sequence ordered by center color to match CubeStateEngine (U=White, F=Green, R=Red, L=Orange, B=Blue, D=Yellow):
+ * White -> Green -> Red -> Orange -> Blue -> Yellow.
  */
 enum class ScanFaceStep(
     val face: com.example.timer.cube.CubeFace,
+    val expectedCenterColor: CubeColor,
     val title: String,
     val instruction: String,
 ) {
-    FRONT(com.example.timer.cube.CubeFace.F, "FRONT (F)", "Hold Yellow on Top · White on Bottom"),
-    RIGHT(com.example.timer.cube.CubeFace.R, "RIGHT (R)", "Turn cube left to show the Right face"),
-    BACK(com.example.timer.cube.CubeFace.B, "BACK (B)", "Turn cube left again to show the Back face"),
-    LEFT(com.example.timer.cube.CubeFace.L, "LEFT (L)", "Turn cube left once more to show the Left face"),
-    TOP(com.example.timer.cube.CubeFace.U, "TOP (U)", "Tilt top toward camera to show the Up face"),
-    BOTTOM(com.example.timer.cube.CubeFace.D, "BOTTOM (D)", "Tilt bottom toward camera to show the Down face"),
+    WHITE(com.example.timer.cube.CubeFace.U, CubeColor.WHITE, "WHITE (U)", "Show the WHITE center face"),
+    GREEN(com.example.timer.cube.CubeFace.F, CubeColor.GREEN, "GREEN (F)", "Show the GREEN center face"),
+    RED(com.example.timer.cube.CubeFace.R, CubeColor.RED, "RED (R)", "Show the RED center face"),
+    ORANGE(com.example.timer.cube.CubeFace.L, CubeColor.ORANGE, "ORANGE (L)", "Show the ORANGE center face"),
+    BLUE(com.example.timer.cube.CubeFace.B, CubeColor.BLUE, "BLUE (B)", "Show the BLUE center face"),
+    YELLOW(com.example.timer.cube.CubeFace.D, CubeColor.YELLOW, "YELLOW (D)", "Show the YELLOW center face"),
 }
 
 data class SixFaceScanState(
@@ -249,7 +253,7 @@ data class SixFaceScanState(
     val stabilityProgress: Float = 0f,
     val validationIssues: List<String> = emptyList(),
     val completedAndValid: Boolean = false,
-    val statusMessage: String = "Show the Front face (Yellow Top · White Bottom)",
+    val statusMessage: String = "1/6 WHITE (U) — Show the WHITE center face",
 ) {
     val currentStep: ScanFaceStep?
         get() = ScanFaceStep.entries.getOrNull(currentStepIndex)

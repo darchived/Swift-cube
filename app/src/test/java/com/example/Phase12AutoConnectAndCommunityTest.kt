@@ -250,6 +250,84 @@ class Phase12AutoConnectAndCommunityTest {
     }
 
     @Test
+    fun cameraTimer_sixFaceScanRejectsFlatWhiteWallAndWrongCenterColor() {
+        var clockMs = 1_000L
+        val vm = CameraTimerViewModel(
+            cameraSolveRepository = EmptyCameraRepo(),
+            solveRepository = SolveRepository(EmptyTimerDao()),
+            monotonicClockMs = { clockMs },
+        )
+        vm.startSixFaceScan()
+        assertEquals(ScanFaceStep.WHITE, vm.uiState.value.sixFaceScan.currentStep)
+
+        // Flat blank white wall (hasGridContrast = false) must NOT auto-capture step 1
+        repeat(6) {
+            clockMs += 80L
+            vm.processAnalyzedObservation(
+                ObservedFaceSnapshot(
+                    stickers = List(9) { ClassifiedSticker(CubeColor.WHITE, 0.92f, 0xFFECECEC.toInt(), false) },
+                    meanBrightness = 0.85f,
+                    meanConfidence = 0.92f,
+                    cubePresent = true,
+                    faceSharpness = 0.98f,
+                    timestampMs = clockMs,
+                    hasGridContrast = false,
+                ),
+                HandMotionSnapshot(),
+            )
+        }
+        assertEquals(0, vm.uiState.value.sixFaceScan.capturedCount)
+        assertEquals(0, vm.uiState.value.sixFaceScan.currentStepIndex)
+
+        // Real WHITE cube face (hasGridContrast = true) auto-captures step 1 and advances to GREEN (step 2)
+        repeat(3) {
+            clockMs += 80L
+            vm.processAnalyzedObservation(
+                ObservedFaceSnapshot(
+                    stickers = List(9) { idx ->
+                        val c = if (idx == 4 || idx < 6) CubeColor.WHITE else CubeColor.GREEN
+                        ClassifiedSticker(c, 0.90f, 0xFFFFFFFF.toInt(), false)
+                    },
+                    meanBrightness = 0.72f,
+                    meanConfidence = 0.90f,
+                    cubePresent = true,
+                    faceSharpness = 0.92f,
+                    timestampMs = clockMs,
+                    hasGridContrast = true,
+                ),
+                HandMotionSnapshot(),
+            )
+        }
+        assertEquals(1, vm.uiState.value.sixFaceScan.capturedCount)
+        assertEquals(ScanFaceStep.GREEN, vm.uiState.value.sixFaceScan.currentStep)
+
+        // Showing WHITE center on GREEN step must NOT auto-capture
+        clockMs += 1_000L
+        repeat(5) {
+            clockMs += 80L
+            vm.processAnalyzedObservation(
+                ObservedFaceSnapshot(
+                    stickers = List(9) { idx ->
+                        val c = if (idx == 4) CubeColor.WHITE else CubeColor.RED
+                        ClassifiedSticker(c, 0.90f, 0xFFFFFFFF.toInt(), false)
+                    },
+                    meanBrightness = 0.72f,
+                    meanConfidence = 0.90f,
+                    cubePresent = true,
+                    faceSharpness = 0.92f,
+                    timestampMs = clockMs,
+                    hasGridContrast = true,
+                ),
+                HandMotionSnapshot(),
+            )
+        }
+        assertEquals(1, vm.uiState.value.sixFaceScan.capturedCount)
+        assertEquals(ScanFaceStep.GREEN, vm.uiState.value.sixFaceScan.currentStep)
+        assertTrue(vm.uiState.value.sixFaceScan.statusMessage.contains("GREEN"))
+        vm.returnToSetup()
+    }
+
+    @Test
     fun v106_uiStyleBlender_mergesGlassAndGradientAndRoundTripsLiveWallpaperSettings() {
         var cfg = AppThemeConfig()
         cfg = cfg.toggleStyleLayer(UiStyleLayer.GLASS)

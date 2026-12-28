@@ -326,22 +326,19 @@ class StartupStabilityTest {
     }
 
     @Test
-    fun projectBuildConfig_keepsDiagnosticVariantAndStableCiDebugKeystore() {
+    fun projectBuildConfig_usesSingleAppVariantAndStableCiDebugKeystore() {
         val projectRoot = findProjectRoot()
         val gradleText = File(projectRoot, "app/build.gradle.kts").readText()
         assertTrue(gradleText.contains("""applicationId = "com.stardevs.swiftcube""""))
-        assertTrue(gradleText.contains("""create("diagnostic")"""))
-        assertTrue(gradleText.contains("""applicationIdSuffix = ".diagnostic""""))
-        assertTrue(gradleText.contains("""versionNameSuffix = "-diag""""))
-
-        val diagStrings = File(projectRoot, "app/src/diagnostic/res/values/strings.xml").readText()
-        assertTrue(diagStrings.contains("Swift Cube Diag"))
+        assertFalse(gradleText.contains("""create("diagnostic")"""))
+        assertFalse(gradleText.contains("""applicationIdSuffix = ".diagnostic""""))
+        assertFalse(gradleText.contains("""versionNameSuffix = "-diag""""))
 
         val workflow = File(projectRoot, ".github/workflows/android.yml").readText()
         assertTrue(workflow.contains("actions/cache@v4"))
         assertTrue(workflow.contains("swift-cube-ci-debug-keystore-v1"))
-        assertTrue(workflow.contains(":app:assembleDiagnostic"))
-        assertTrue(workflow.contains("com.stardevs.swiftcube.diagnostic"))
+        assertFalse(workflow.contains(":app:assembleDiagnostic"))
+        assertFalse(workflow.contains("com.stardevs.swiftcube.diagnostic"))
     }
 
     private fun findProjectRoot(): File {

@@ -354,36 +354,58 @@ fun CameraTimerScreen(
                 useFitCenterScale = isScanningSixFaces,
                 modifier = Modifier.fillMaxSize(),
             )
+            if (!isScanningSixFaces && hasCameraPermission && cameraError == null) {
+                ARCubeTrackingOverlay(
+                    bounds = uiState.detectedBounds,
+                    detectedColors = uiState.liveDetectedColors,
+                    cubeLocked = uiState.cubeLocked,
+                    frameAspect = uiState.liveFrameAspect,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         } else if (hasCameraPermission) {
+            val pipOpen = showLandscapeCameraDrawer && !isRunningCleanMode
+            val pipModifier = if (pipOpen) {
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .displayCutoutPadding()
+                    .padding(SwiftCubeSpacing.Md)
+                    .size(width = 188.dp, height = 118.dp)
+                    .clip(personalization.resolveHudShape())
+                    .border(1.dp, personalization.resolveHudBorderColor(), personalization.resolveHudShape())
+            } else {
+                Modifier.align(Alignment.TopStart)
+            }
             // Headless ImageAnalysis over pure full-bleed wallpaper (binds Preview only if user opens PIP from menu)
-            CleanCameraPreviewBox(
-                hasPermission = hasCameraPermission,
-                cameraError = cameraError,
-                retryNonce = cameraRetryNonce,
-                onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                onOpenAppSettings = openAppSettingsAction,
-                onRetryCamera = {
-                    cameraError = null
-                    cameraRetryNonce++
-                },
-                onCameraError = { cameraError = it },
-                onFrame = { image -> viewModel.onCameraFrame(image, mirrorHorizontal = mirrorFront) },
-                lifecycleOwner = lifecycleOwner,
-                environmentMode = personalization.arEnvironmentMode,
-                cameraLens = activeLens,
-                hiddenMinimized = !showLandscapeCameraDrawer || isRunningCleanMode,
-                modifier = if (showLandscapeCameraDrawer && !isRunningCleanMode) {
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .displayCutoutPadding()
-                        .padding(SwiftCubeSpacing.Md)
-                        .size(width = 188.dp, height = 118.dp)
-                        .clip(personalization.resolveHudShape())
-                        .border(1.dp, personalization.resolveHudBorderColor(), personalization.resolveHudShape())
-                } else {
-                    Modifier.align(Alignment.TopStart)
-                },
-            )
+            Box(modifier = pipModifier) {
+                CleanCameraPreviewBox(
+                    hasPermission = hasCameraPermission,
+                    cameraError = cameraError,
+                    retryNonce = cameraRetryNonce,
+                    onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                    onOpenAppSettings = openAppSettingsAction,
+                    onRetryCamera = {
+                        cameraError = null
+                        cameraRetryNonce++
+                    },
+                    onCameraError = { cameraError = it },
+                    onFrame = { image -> viewModel.onCameraFrame(image, mirrorHorizontal = mirrorFront) },
+                    lifecycleOwner = lifecycleOwner,
+                    environmentMode = personalization.arEnvironmentMode,
+                    cameraLens = activeLens,
+                    hiddenMinimized = !pipOpen,
+                    modifier = if (pipOpen) Modifier.fillMaxSize() else Modifier,
+                )
+                if (pipOpen && cameraError == null) {
+                    ARCubeTrackingOverlay(
+                        bounds = uiState.detectedBounds,
+                        detectedColors = uiState.liveDetectedColors,
+                        cubeLocked = uiState.cubeLocked,
+                        frameAspect = uiState.liveFrameAspect,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
         }
 
         // Only add a whisper-light readability tint in non-scanner live camera mode; wallpaper mode stays 100% pure & bright
@@ -399,6 +421,7 @@ fun CameraTimerScreen(
             FullScreenSixFaceScannerHud(
                 scan = uiState.sixFaceScan,
                 hasCameraPermission = hasCameraPermission,
+                frameAspect = uiState.liveFrameAspect,
                 onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
                 onCycleCellColor = viewModel::cycleLiveScanCellColor,
                 onCaptureNow = viewModel::captureCurrentScanFaceManual,
@@ -428,7 +451,12 @@ fun CameraTimerScreen(
         ) {
             val activeScramble = uiState.scrambleText.ifBlank { initialScramble }
             val statusBadge = when (uiState.phase) {
-                CameraSolveModePhase.SETUP -> null
+                CameraSolveModePhase.SETUP -> when {
+                    !hasCameraPermission -> null
+                    uiState.cubeLocked -> "LOCKED ${(uiState.poseConfidence * 100).toInt()}%"
+                    uiState.frameProfile.framesAnalyzed > 0L -> "SEARCHING"
+                    else -> null
+                }
                 CameraSolveModePhase.SCRAMBLE_CHECK -> "VERIFY ${uiState.scrambleMatchCount}/9"
                 CameraSolveModePhase.INSPECTION -> "INSPECTION"
                 CameraSolveModePhase.RUNNING -> uiState.recognitionState.label.uppercase()

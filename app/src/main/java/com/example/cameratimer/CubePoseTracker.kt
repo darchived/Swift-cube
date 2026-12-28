@@ -153,20 +153,30 @@ class CubePoseTracker(
 
         val targetYaw: Float
         val targetPitch: Float
+        val targetZoom: Float
         if (inManualCooldown) {
             targetYaw = currentYaw
             targetPitch = currentPitch
+            targetZoom = currentZoom
         } else {
             // Centroid offset inside [0..1] drives gentle parallax tilt so cube tracks hand movement live.
             val offsetX = (observation.centroidX - 0.5f).coerceIn(-0.45f, 0.45f)
             val offsetY = (observation.centroidY - 0.5f).coerceIn(-0.45f, 0.45f)
             targetYaw = normalizeYaw(baseYaw + offsetX * yawParallaxRangeDeg * 2f)
             targetPitch = (basePitch - offsetY * pitchParallaxRangeDeg * 2f).coerceIn(MIN_PITCH_DEG, MAX_PITCH_DEG)
+            val bounds = observation.detectedBounds
+            targetZoom = if (bounds != null && bounds.isDetected) {
+                // Map typical handheld span [0.24..0.72] -> gentle AR scale [0.80..1.25]
+                (0.80f + ((bounds.spanFraction - 0.24f) / 0.48f) * 0.45f).coerceIn(0.80f, 1.25f)
+            } else {
+                defaultCamera.zoom
+            }
         }
 
         val alpha = (1f - exp(-SMOOTH_RESPONSE_HZ * dtSec)).coerceIn(0.08f, 0.65f)
         currentYaw = normalizeYaw(currentYaw + shortestAngleDelta(currentYaw, targetYaw) * alpha)
         currentPitch = (currentPitch + (targetPitch - currentPitch) * alpha).coerceIn(MIN_PITCH_DEG, MAX_PITCH_DEG)
+        currentZoom = (currentZoom + (targetZoom - currentZoom) * (alpha * 0.65f)).coerceIn(0.75f, 1.30f)
 
         val faceLabel = confirmedCenterColor?.label?.let { "Locked ($it front)" } ?: "Cube locked"
         return CubePoseUpdate(
@@ -184,7 +194,7 @@ class CubePoseTracker(
         private const val SMOOTH_RESPONSE_HZ = 7.5f
 
         /**
-         * Maps the visible center sticker color (WCA Yellow-Top / Green-Front default)
+         * Maps the visible center sticker color (WCA White-Top / Green-Front default in CubeStateEngine)
          * to matching `InteractiveCube3D` camera angles (slight 3/4 tilt for readability).
          */
         fun canonicalAnglesForCenter(color: CubeColor): Pair<Float, Float> = when (color) {
@@ -192,8 +202,8 @@ class CubePoseTracker(
             CubeColor.RED -> 56f to 24f
             CubeColor.BLUE -> 146f to 26f
             CubeColor.ORANGE -> -124f to 24f
-            CubeColor.YELLOW -> -28f to 62f
-            CubeColor.WHITE -> -28f to -54f
+            CubeColor.WHITE -> -28f to 62f
+            CubeColor.YELLOW -> -28f to -54f
         }
 
         fun normalizeYaw(deg: Float): Float {

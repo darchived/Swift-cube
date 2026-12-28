@@ -23,8 +23,8 @@ Per Part 1 of the specification, the package name was **not** changed silently b
 
 | Package / Module | Status | Findings & Notes |
 |---|---|---|
-| `com.example.cameratimer` | Working + Upgraded | CameraX front-camera default, headless `ImageAnalysis` in `WALLPAPER_BACKDROP`, `CubeFrameAnalyzer` (square ROI + white balance auto-tune), `PhysicalCubeMoveRecognizer`, `SixFaceScannerOverlay` (live editable 3×3 grid), `CubePoseTracker` (new: real-time centroid parallax + hysteresis center orientation + occlusion hold), `CameraTimerScreen` (updated: active solve timer-LEFT/cube-RIGHT ↔ idle/report cube-LEFT/timer-RIGHT). |
-| `com.example.solver` | Working + Upgraded | `StickerColorClassifier` tuned for indoor white/red/orange bias & confidence scoring, lighting hints. |
+| `com.example.cameratimer` | Working + Upgraded | CameraX front-camera default with `display.rotation` `targetRotation` + `640×480` `ResolutionSelector`, pure-Kotlin full-frame `18×12` `CubeDetector` (cluster tracking, skin/wall suppression, 5-frame occlusion hold), `CubeFrameAnalyzer` (tracks inside detected cube bbox or fixed 6-face reticle, tightened skin bounds so red/orange stickers aren't flagged as hands), `HandMotionTracker` (selfie-safe occlusion baseline), `PhysicalCubeMoveRecognizer`, `SixFaceScannerOverlay` (live editable 3×3 grid), `CubePoseTracker` (hysteresis center orientation + centroid parallax + distance zoom scaling), `ARCubeTrackingOverlay` (live corner brackets & 3×3 sticker dots on live camera/PIP views only — `WALLPAPER_BACKDROP` preserved pure). |
+| `com.example.solver` | Working + Upgraded | `StickerColorClassifier` fixed inverted indoor `redBias`/`orangeBias` so vivid red stays `RED` and warm orange favors `ORANGE`. |
 | `com.example.playground` | Working | Interactive 3D cube (`InteractiveCube3D.kt`) supporting 2×2–7×7 cubes, orbit, turn animations, customizable appearance. |
 | `com.example.timer` | Working + Upgraded | Monotonic clock engine, hold-to-start, 15s inspection, `+2`/`DNF`, 13 WCA events (`CubeEvent`), TNoodle random-state scrambles, Room database (`SolveRepository`), JSON backup/import (`BackupManager`). **Added in this pass:** `worstSingleMs`, `currentAo50Ms`, `bestAo50Ms`, `currentAo100Ms`, `bestAo100Ms` in `TimerStats.kt` + UI rows in `HistoryAndStatsScreen.kt`; RFC-4180 `exportCsv()` in `BackupManager.kt` + **Export CSV** UI button in `TimerSettingsScreen.kt`. |
 | `com.example.personalization` | Working + Fixed | Full theme editor, live preview, image & lossless live video wallpaper host (`AppBackgroundHost`), glass/shape HUD blender, 7-role RGB + Hex unlimited custom color designer. Fixed `Theme.kt` so `accentPreset` no longer overrides custom `primaryColorHex`. |
@@ -39,9 +39,9 @@ Per Part 1 of the specification, the package name was **not** changed silently b
 ## 3. Gradle, Manifest, Permissions & Assets
 
 - **Android Manifest (`app/src/main/AndroidManifest.xml`):** Play-policy compliant — **zero** broad storage permissions (`READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`). Uses zero-permission Photo Picker for media.
-- **Signing (`app/build.gradle.kts`):** `release` signing config reads `KEYSTORE_PATH` (default `my-upload-key.jks`), `STORE_PASSWORD`, `KEY_PASSWORD`, alias `upload`. `debug` and `diagnostic` use `debug.keystore`.
+- **Signing (`app/build.gradle.kts`):** `release` signing config reads `KEYSTORE_PATH` (default `my-upload-key.jks`), `STORE_PASSWORD`, `KEY_PASSWORD`, alias `upload`. `debug` uses `debug.keystore`. The `diagnostic` variant has been completely removed.
   - **Blocker:** No production upload keystore exists in this container — only `debug.keystore`.
-- **Google Services:** `googleServices { missingGoogleServicesStrategy = WARN }`; `processDiagnosticGoogleServices` disabled cleanly for `.diagnostic` suffix builds.
+- **Google Services:** `googleServices { missingGoogleServicesStrategy = WARN }`.
 - **CI Workflow (`.github/workflows/android.yml`):** Configured for `BASE_VERSION_CODE=20`, `1.0.7-beta`. Container has **no GitHub push credentials** — remote push/CI must be triggered via AI Studio's GitHub panel.
 - **Reusable Scripts & Docs:** `scripts/generate-release-keystore.sh`, `RELEASE_SIGNING.md`, `CAMERA_SOLVE_ARCHITECTURE.md`, `TIMER_AND_SCRAMBLES.md`, `PROJECT_STATUS.md`, `ALGORITHM_SOURCES.md`, `CONTENT_VALIDATION.md`.
 

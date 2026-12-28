@@ -87,6 +87,9 @@ data class CameraTimerUiState(
     val poseConfidence: Float = 0f,
     val cubeLocked: Boolean = false,
     val poseTrackingHint: String = "Searching for cube",
+    val detectedBounds: DetectedCubeRegion? = null,
+    val liveDetectedColors: List<CubeColor> = emptyList(),
+    val liveFrameAspect: Float = 16f / 9f,
 ) {
     val faceTurnCount: Int get() = recognizedMoves.count { !it.isRotation }
     val rotationCount: Int get() = recognizedMoves.count { it.isRotation }
@@ -378,7 +381,7 @@ class CameraTimerViewModel(
 
         scanStableColors = null
         scanStableFrames = 0
-        scanCooldownUntilMs = monotonicClockMs() + 700L
+        scanCooldownUntilMs = monotonicClockMs() + 900L
 
         val nextIndex = ScanFaceStep.entries.indexOfFirst { it.face !in updatedCaptured }
         if (nextIndex == -1) {
@@ -430,7 +433,7 @@ class CameraTimerViewModel(
                     active = true,
                     currentStepIndex = nextIndex,
                     capturedFaces = updatedCaptured,
-                    liveFaceColors = colors,
+                    liveFaceColors = emptyList(),
                     stabilityProgress = 0f,
                     validationIssues = emptyList(),
                     statusMessage = "Locked ${step.title}! Now ${nextIndex + 1}/6 ${nextStep.title} — ${nextStep.instruction}",
@@ -476,6 +479,30 @@ class CameraTimerViewModel(
 
         if (observedColors.size != 9) return
 
+        val centerColor = observedColors[4]
+        val centerMatchesStep = centerColor == step.expectedCenterColor
+        val contrastOk = observation.hasGridContrast
+
+        if (!centerMatchesStep || !contrastOk) {
+            scanStableColors = null
+            scanStableFrames = 0
+            val msg = when {
+                !contrastOk -> "${scan.currentStepIndex + 1}/6 ${step.title} — Hold your cube inside the grid (flat background ignored)."
+                else -> "${scan.currentStepIndex + 1}/6 ${step.title} — Seeing ${centerColor.label.uppercase()} center. Show ${step.expectedCenterColor.label.uppercase()}."
+            }
+            _uiState.value = current.copy(
+                sixFaceScan = scan.copy(
+                    liveFaceColors = observedColors,
+                    liveRawRgb = rawRgb,
+                    liveMeanConfidence = observation.meanConfidence,
+                    liveLightingHint = lightingHint,
+                    stabilityProgress = 0f,
+                    statusMessage = msg,
+                ),
+            )
+            return
+        }
+
         // Tolerate 1-cell lighting flicker between frames while auto-locking at moderate confidence
         val prev = scanStableColors
         val matchingCells = if (prev != null && prev.size == 9) {
@@ -483,7 +510,7 @@ class CameraTimerViewModel(
         } else {
             0
         }
-        val confidentEnough = observation.meanConfidence >= 0.54f
+        val confidentEnough = observation.meanConfidence >= 0.56f
         if (confidentEnough && matchingCells >= 8) {
             scanStableFrames++
         } else if (confidentEnough) {
@@ -829,6 +856,8 @@ class CameraTimerViewModel(
             poseConfidence = 0f,
             cubeLocked = false,
             poseTrackingHint = "Searching for cube",
+            detectedBounds = null,
+            liveDetectedColors = emptyList(),
             statusNote = "Ready for next AR camera solve.",
         )
         if (generateNextScramble) {
@@ -862,8 +891,14 @@ class CameraTimerViewModel(
         }
         lastFrameAnalyzedMs = nowMs
         val elapsedSolveMs = if (phase == CameraSolveModePhase.RUNNING) currentElapsedMs() else 0L
+        val useFixedReticle = _uiState.value.sixFaceScan.active
         val bundle = try {
-            frameAnalyzer.analyzeImageProxy(image, elapsedSolveMs, mirrorHorizontal = mirrorHorizontal)
+            frameAnalyzer.analyzeImageProxy(
+                image = image,
+                timestampMs = elapsedSolveMs,
+                mirrorHorizontal = mirrorHorizontal,
+                useFixedCenterRoi = useFixedReticle,
+            )
         } finally {
             image.close()
         }
@@ -914,9 +949,16 @@ class CameraTimerViewModel(
                 poseConfidence = poseUpdate.poseConfidence,
                 cubeLocked = poseUpdate.cubeLocked,
                 poseTrackingHint = poseUpdate.trackingStatusHint,
+                detectedBounds = observation.detectedBounds,
+                liveDetectedColors = if (observation.cubePresent && observation.colors.size == 9) observation.colors else emptyList(),
+                liveFrameAspect = observation.frameAspect,
             ).also { _uiState.value = it }
         } else {
-            before
+            if (before.liveFrameAspect != observation.frameAspect) {
+                before.copy(liveFrameAspect = observation.frameAspect).also { _uiState.value = it }
+            } else {
+                before
+            }
         }
         when (current.phase) {
             CameraSolveModePhase.SETUP -> {

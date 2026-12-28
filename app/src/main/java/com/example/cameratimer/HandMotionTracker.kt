@@ -136,7 +136,9 @@ class NativeOpticalHandMotionTracker : HandMotionTracker {
         val handsCount = (if (leftSkinAvg >= 0.14f || leftMotion >= 0.20f) 1 else 0) +
             (if (rightSkinAvg >= 0.14f || rightMotion >= 0.20f) 1 else 0)
 
-        val occlusionRatio = (centerSkinAvg * 1.45f).coerceIn(0f, 1f)
+        // On front-facing selfie cameras, skin behind the cube is common — only report high
+        // occlusion when skin dominates the center ROI (>= ~45% coverage).
+        val occlusionRatio = ((centerSkinAvg - 0.18f).coerceAtLeast(0f) * 1.35f).coerceIn(0f, 1f)
         val isHolding = handsCount >= 1 && leftMotion < 0.14f && rightMotion < 0.14f && occlusionRatio < 0.36f
 
         return HandMotionSnapshot(

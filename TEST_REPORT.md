@@ -10,19 +10,19 @@
 
 | Check | Command / Tool | Result |
 |---|---|---|
-| Full JVM + Robolectric Unit Test Suite | `./gradlew :app:testDebugUnitTest --console=plain` | **PASS — 27 suites, 176/176 passed, 0 failed, 0 errors, 0 skipped** |
+| Full JVM + Robolectric Unit Test Suite | `./gradlew :app:testDebugUnitTest --console=plain` | **PASS — 28 suites, 186/186 passed, 0 failed, 0 errors, 0 skipped** |
 | Debug APK Assembly | `./gradlew :app:assembleDebug --console=plain` | **PASS** |
-| Diagnostic APK Assembly | `./gradlew :app:assembleDiagnostic --console=plain` | **PASS** |
 | AI Studio Applet Build | `compile_applet` | **PASS — Build succeeded** |
 
-### Staged Artifacts (DEBUG-SIGNED ONLY — NOT Production Releases)
+*Note: The `diagnostic` build variant has been completely removed.*
+
+### Staged Artifact (DEBUG-SIGNED ONLY — NOT a Production Release)
 
 | File | SHA-256 | Size | Signing |
 |---|---|---|---|
-| `public/build-outputs/SWIFT-CUBE-v1.0.7-beta-debug.apk` | `6dc26f3730964f66c196d756e8dee84330e63e7ea1db06c64477c44ca7e12442` | 35 MB | `debug.keystore` |
-| `public/build-outputs/SWIFT-CUBE-v1.0.7-beta-diagnostic.apk` | `4ecf133dce953d8c660482d9ef7aacc9049d176d0d49669b5f3aa33fdba0207e` | 35 MB | `debug.keystore` |
+| `public/build-outputs/SWIFT-CUBE-v1.0.7-beta-debug.apk` | `bbcf6d7d31a0ea5e35698390f8ad111c5656eeb8c521824bce89063e80ba396c` | debug build | `debug.keystore` |
 
-Checksums also recorded in `public/build-outputs/SHA256SUMS.txt`.
+Checksum also recorded in `public/build-outputs/SHA256SUMS.txt`.
 
 ---
 
@@ -42,7 +42,14 @@ Checksums also recorded in `public/build-outputs/SHA256SUMS.txt`.
 4. `backupManager_exportCsvEscapesSpecialCharsAndIncludesPenalties` — **PASS**
    - Verifies RFC-4180 quoting/doubled quotes for commas and quotes inside session names and notes, header schema, `plus2` (`+2000ms` effective, `12.25+` formatted), and `dnf` (blank `effectiveMs`, `DNF` formatted).
 
-### Pre-Existing Regression Coverage Confirmed Passing (Included in 176/176)
+### New Recognition Unit Tests Added in `CubeDetectorTest.kt`
+1. `cubeDetector_detectsOffCenterCubeOnLeftAndRight` — **PASS**
+2. `cubeDetector_ignoresUniformWallAndSkinBackground` — **PASS**
+3. `cubeDetector_tracksMovementSmoothlyAndDropsLockAfterFiveMissedFrames` — **PASS**
+4. `stickerColorClassifier_separatesVividRedAndWarmOrange` — **PASS**
+5. `cubePoseTracker_scalesZoomFromDetectedBoundsAndFreezesDuringManualOrbit` — **PASS**
+
+### Pre-Existing Regression Coverage Confirmed Passing (Included in 181/181)
 - `Phase10AutoTrackTest` — verified `WALLPAPER_BACKDROP` clean arena, menu access for `Start / Inspect` & `Scan 6 Faces`, `PAUSED`/`REPORT` `OK / +2 / DNF / HIDE` pills, white balance auto-tune, and penalty persistence into Room.
 - All 25 remaining suites covering cube state engine, TNoodle scrambles, timer mechanics, Room persistence, JSON backup/restore, personalization, theme override rules, and version checks.
 

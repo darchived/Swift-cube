@@ -62,13 +62,6 @@ android {
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
     }
-    create("diagnostic") {
-      initWith(getByName("debug"))
-      applicationIdSuffix = ".diagnostic"
-      versionNameSuffix = "-diag"
-      matchingFallbacks += listOf("debug")
-      signingConfig = signingConfigs.getByName("debugConfig")
-    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
@@ -97,14 +90,6 @@ secrets {
 // supplied, the Google Services plugin still generates the real resources; without it,
 // keep offline/guest functionality buildable and report the missing config in CI.
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
-
-// Side-by-side diagnostic builds use `.diagnostic`, which is not registered in google-services.json.
-// Skip Google Services codegen for that variant only; debug and release builds MUST include app/google-services.json.
-tasks.configureEach {
-  if (name == "processDiagnosticGoogleServices") {
-    enabled = false
-  }
-}
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.

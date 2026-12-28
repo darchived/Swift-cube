@@ -104,12 +104,12 @@ data class SolverUiState(
 
     companion object {
         val scanOrder: List<CubeFace> = listOf(
-            CubeFace.F,
-            CubeFace.R,
-            CubeFace.B,
-            CubeFace.L,
-            CubeFace.U,
-            CubeFace.D,
+            CubeFace.U, // White
+            CubeFace.F, // Green
+            CubeFace.R, // Red
+            CubeFace.L, // Orange
+            CubeFace.B, // Blue
+            CubeFace.D, // Yellow
         )
     }
 }
@@ -348,7 +348,8 @@ class SolverViewModel(
         val colors = state.pendingScanSamples.map { it.color }
         val updatedInput = state.inputState.withFaceStickers(face, colors)
         val scanned = state.scannedFaces + face
-        val nextOrderIdx = (state.scanFaceOrderIndex + 1).coerceAtMost(SolverUiState.scanOrder.lastIndex)
+        val nextUnscanned = SolverUiState.scanOrder.indexOfFirst { it !in scanned }
+        val nextOrderIdx = if (nextUnscanned >= 0) nextUnscanned else SolverUiState.scanOrder.lastIndex
         val allDone = scanned.size == 6
         val validation = CubeValidator.validate(updatedInput)
         _uiState.update {
@@ -357,6 +358,7 @@ class SolverViewModel(
                 playbackState = updatedInput,
                 scannedFaces = scanned,
                 scanFaceOrderIndex = nextOrderIdx,
+                pendingScanSamples = emptyList(),
                 validation = validation,
                 status = if (allDone && !validation.isValidForSolver) {
                     SolverStatus.Invalid(validation.summary)
@@ -368,7 +370,7 @@ class SolverViewModel(
                     if (validation.isValidForSolver) "All 6 faces scanned & validated! Ready to solve."
                     else "All 6 faces scanned. Fix validation error: ${validation.summary}"
                 } else {
-                    "Captured ${face.notationChar} face (${scanned.size}/6). Next: ${SolverUiState.scanOrder[nextOrderIdx].notationChar}."
+                    "Captured ${face.label} (${scanned.size}/6). Next: ${SolverUiState.scanOrder[nextOrderIdx].label}."
                 },
             )
         }

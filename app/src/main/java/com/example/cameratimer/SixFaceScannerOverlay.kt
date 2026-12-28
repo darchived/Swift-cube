@@ -75,11 +75,13 @@ internal fun FullScreenSixFaceScannerHud(
     onStartSolvedInstead: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    frameAspect: Float = 16f / 9f,
 ) {
+    val stepColor = scan.currentStep?.expectedCenterColor?.let(::cubeColorToCompose) ?: Color.White
     val activeAccent = when {
         scan.stabilityProgress >= 0.66f -> Color(0xFF22C55E)
-        scan.liveMeanConfidence >= 0.54f -> MaterialTheme.colorScheme.secondary
-        else -> Color.White.copy(alpha = 0.85f)
+        scan.liveMeanConfidence >= 0.56f && scan.liveFaceColors.getOrNull(4) == scan.currentStep?.expectedCenterColor -> Color(0xFF22C55E)
+        else -> stepColor
     }
 
     Box(
@@ -87,13 +89,19 @@ internal fun FullScreenSixFaceScannerHud(
             .fillMaxSize()
             .testTag("six_face_scanner_overlay"),
     ) {
-        // Centered square 3x3 alignment reticle matched to CubeFrameAnalyzer.ROI_FRACTION_OF_SHORT_SIDE
+        // Centered square 3x3 alignment reticle matched 1:1 to CubeFrameAnalyzer.ROI_FRACTION_OF_SHORT_SIDE inside the FIT_CENTER video rect
         if (hasCameraPermission) {
             BoxWithConstraints(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
-                val shortSide = min(maxWidth.value, maxHeight.value)
+                val safeAspect = frameAspect.coerceIn(0.4f, 3.0f)
+                val containerW = maxWidth.value
+                val containerH = maxHeight.value
+                val containerAspect = if (containerH > 0f) containerW / containerH else safeAspect
+                val fitVideoW = if (containerAspect > safeAspect) containerH * safeAspect else containerW
+                val fitVideoH = if (containerAspect > safeAspect) containerH else containerW / safeAspect
+                val shortSide = min(fitVideoW, fitVideoH)
                 val gridDp = (shortSide * CubeFrameAnalyzer.ROI_FRACTION_OF_SHORT_SIDE).dp
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -101,15 +109,27 @@ internal fun FullScreenSixFaceScannerHud(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = Color.Black.copy(alpha = 0.68f),
-                        border = BorderStroke(1.dp, activeAccent.copy(alpha = 0.75f)),
+                        color = Color.Black.copy(alpha = 0.72f),
+                        border = BorderStroke(1.5.dp, activeAccent.copy(alpha = 0.90f)),
                     ) {
-                        Text(
-                            text = "${scan.currentStepIndex + 1}/6 · ${scan.currentStep?.title ?: "FACE"}",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        )
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(stepColor)
+                                    .border(1.dp, Color.Black.copy(alpha = 0.65f), CircleShape),
+                            )
+                            Text(
+                                text = "${scan.currentStepIndex + 1}/6 · ${scan.currentStep?.title ?: "FACE"}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                            )
+                        }
                     }
 
                     // Exact square 3x3 capture grid
@@ -288,19 +308,20 @@ internal fun FullScreenSixFaceScannerHud(
                     ScanFaceStep.entries.forEachIndexed { idx, step ->
                         val captured = scan.capturedFaces[step.face]
                         val isCurrent = scan.currentStepIndex == idx
+                        val expectedDotColor = cubeColorToCompose(step.expectedCenterColor)
                         val borderColor = when {
-                            isCurrent -> MaterialTheme.colorScheme.secondary
+                            isCurrent -> expectedDotColor
                             captured != null -> Color(0xFF22C55E)
                             else -> Color.White.copy(alpha = 0.25f)
                         }
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = when {
-                                isCurrent -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.24f)
+                                isCurrent -> expectedDotColor.copy(alpha = 0.24f)
                                 captured != null -> Color(0xFF22C55E).copy(alpha = 0.18f)
                                 else -> Color.White.copy(alpha = 0.08f)
                             },
-                            border = BorderStroke(1.dp, borderColor),
+                            border = BorderStroke(if (isCurrent) 2.dp else 1.dp, borderColor),
                             modifier = Modifier
                                 .weight(1f)
                                 .minimumInteractiveComponentSize()
@@ -313,21 +334,25 @@ internal fun FullScreenSixFaceScannerHud(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center,
                             ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (captured != null && captured.size == 9) {
+                                                cubeColorToCompose(captured[4])
+                                            } else {
+                                                expectedDotColor
+                                            },
+                                        )
+                                        .border(0.75.dp, Color.Black.copy(alpha = 0.65f), CircleShape),
+                                )
+                                Spacer(Modifier.width(3.dp))
                                 Text(
-                                    text = step.face.notationChar.toString(),
+                                    text = step.expectedCenterColor.code.toString(),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     color = Color.White,
                                 )
-                                if (captured != null && captured.size == 9) {
-                                    Spacer(Modifier.width(3.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .size(10.dp)
-                                            .clip(RoundedCornerShape(2.dp))
-                                            .background(cubeColorToCompose(captured[4]))
-                                            .border(0.5.dp, Color.Black.copy(alpha = 0.6f), RoundedCornerShape(2.dp)),
-                                    )
-                                }
                             }
                         }
                     }

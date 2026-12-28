@@ -28,11 +28,15 @@ data class AnalyzedFrameBundle(
  */
 class CubeFrameAnalyzer(
     private val handTracker: HandMotionTracker = NativeOpticalHandMotionTracker(),
-    private val gridCols: Int = 12,
+    private val cubeDetector: CubeDetector = CubeDetector(gridCols = 18, gridRows = 12),
+    private val gridCols: Int = 18,
     private val gridRows: Int = 12,
 ) {
     private val lumaGrid = FloatArray(gridCols * gridRows)
     private val skinGrid = FloatArray(gridCols * gridRows)
+    private val rGrid = IntArray(gridCols * gridRows)
+    private val gGrid = IntArray(gridCols * gridRows)
+    private val bGrid = IntArray(gridCols * gridRows)
     private val cellSampleR = IntArray(9)
     private val cellSampleG = IntArray(9)
     private val cellSampleB = IntArray(9)
@@ -56,14 +60,14 @@ class CubeFrameAnalyzer(
         val minC = min(r, min(g, b))
         val sat = if (maxC <= 0) 1f else (maxC - minC).toFloat() / maxC.toFloat()
         val lum = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
-        if (lum < 0.45f || sat > 0.28f) return
+        if (lum < 0.55f || sat > 0.26f) return
         val avg = (r + g + b) / 3f
-        val targetR = (avg / max(1f, r.toFloat())).coerceIn(0.72f, 1.38f)
-        val targetG = (avg / max(1f, g.toFloat())).coerceIn(0.72f, 1.38f)
-        val targetB = (avg / max(1f, b.toFloat())).coerceIn(0.72f, 1.38f)
-        gainR = gainR * 0.45f + targetR * 0.55f
-        gainG = gainG * 0.45f + targetG * 0.55f
-        gainB = gainB * 0.45f + targetB * 0.55f
+        val targetR = (avg / max(1f, r.toFloat())).coerceIn(0.84f, 1.18f)
+        val targetG = (avg / max(1f, g.toFloat())).coerceIn(0.84f, 1.18f)
+        val targetB = (avg / max(1f, b.toFloat())).coerceIn(0.84f, 1.18f)
+        gainR = gainR * 0.55f + targetR * 0.45f
+        gainG = gainG * 0.55f + targetG * 0.45f
+        gainB = gainB * 0.55f + targetB * 0.45f
         isCustomCalibrated = true
     }
 
@@ -78,6 +82,7 @@ class CubeFrameAnalyzer(
         image: ImageProxy,
         timestampMs: Long,
         mirrorHorizontal: Boolean = false,
+        useFixedCenterRoi: Boolean = false,
     ): AnalyzedFrameBundle {
         val startNs = System.nanoTime()
         if (image.format != ImageFormat.YUV_420_888 || image.planes.size < 3) {
@@ -139,7 +144,7 @@ class CubeFrameAnalyzer(
             return (r shl 16) or (g shl 8) or b
         }
 
-        // 1) Populate downsampled luma & skin-ratio grid for invisible hand & occlusion tracking.
+        // 1) Populate downsampled RGB, luma & skin-ratio grid across the ENTIRE frame.
         for (gy in 0 until gridRows) {
             val ny = (gy + 0.5f) / gridRows
             for (gx in 0 until gridCols) {
@@ -148,35 +153,73 @@ class CubeFrameAnalyzer(
                 val r = (rgb ushr 16) and 0xFF
                 val g = (rgb ushr 8) and 0xFF
                 val b = rgb and 0xFF
-                val luma = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
+                val wbR = (r * gainR).toInt().coerceIn(0, 255)
+                val wbG = (g * gainG).toInt().coerceIn(0, 255)
+                val wbB = (b * gainB).toInt().coerceIn(0, 255)
+                val luma = (0.299f * wbR + 0.587f * wbG + 0.114f * wbB) / 255f
                 val idx = gy * gridCols + gx
+                rGrid[idx] = wbR
+                gGrid[idx] = wbG
+                bGrid[idx] = wbB
                 lumaGrid[idx] = luma
-                skinGrid[idx] = if (isLikelySkinPixel(r, g, b)) 1f else 0f
+                skinGrid[idx] = if (isLikelySkinPixel(wbR, wbG, wbB)) 1f else 0f
             }
         }
 
-        val handMotion = handTracker.analyzeFrame(
+        val isRotated = rotation == 90 || rotation == 270
+        val logicalW = (if (isRotated) height else width).toFloat().coerceAtLeast(1f)
+        val logicalH = (if (isRotated) width else height).toFloat().coerceAtLeast(1f)
+        val logicalAspect = (logicalW / logicalH).coerceIn(0.4f, 3.0f)
+
+        val detectedBounds = cubeDetector.detectFromRgbGrid(
+            rGrid = rGrid,
+            gGrid = gGrid,
+            bGrid = bGrid,
+            logicalAspect = logicalAspect,
+        )
+
+        val rawHandMotion = handTracker.analyzeFrame(
             lumaGrid = lumaGrid,
             skinRatioGrid = skinGrid,
             gridWidth = gridCols,
             gridHeight = gridRows,
             timestampMs = timestampMs,
         )
+        // On a front selfie camera, the user's face sits behind the cube — never falsely lock out
+        // occlusion when CubeDetector has a real, confident chromatic cube cluster!
+        val handMotion = if (detectedBounds.isDetected && detectedBounds.detectionScore >= 0.36f) {
+            rawHandMotion.copy(cubeRegionOcclusion = rawHandMotion.cubeRegionOcclusion.coerceAtMost(0.24f))
+        } else {
+            rawHandMotion
+        }
 
-        // 2) Sample centered aspect-correct SQUARE ROI as a 3x3 facelet grid with glare outlier filtering.
-        // In upright preview coordinates, width and height differ on landscape phones (e.g. 16:9 / 4:3).
-        // Sizing the ROI from the logical short side guarantees the 3x3 sample cells are true squares
-        // matching the visual alignment grid drawn by SixFaceScannerOverlay.
-        val isRotated = rotation == 90 || rotation == 270
-        val logicalW = (if (isRotated) height else width).toFloat().coerceAtLeast(1f)
-        val logicalH = (if (isRotated) width else height).toFloat().coerceAtLeast(1f)
+        // 2) Sample 3x3 facelet grid:
+        //    - During manual 6-face scanner (useFixedCenterRoi = true): match the visible square reticle 1:1.
+        //    - During live AR tracking: dynamically follow detectedBounds anywhere inside the frame!
         val shortSide = min(logicalW, logicalH)
-        val roiHalfX = (shortSide * ROI_HALF_OF_SHORT_SIDE) / logicalW
-        val roiHalfY = (shortSide * ROI_HALF_OF_SHORT_SIDE) / logicalH
-        val roiLeft = 0.5f - roiHalfX
-        val roiTop = 0.5f - roiHalfY
-        val cellSizeX = (roiHalfX * 2f) / 3f
-        val cellSizeY = (roiHalfY * 2f) / 3f
+        val fixedHalfX = (shortSide * ROI_HALF_OF_SHORT_SIDE) / logicalW
+        val fixedHalfY = (shortSide * ROI_HALF_OF_SHORT_SIDE) / logicalH
+
+        val roiLeft: Float
+        val roiTop: Float
+        val roiWidth: Float
+        val roiHeight: Float
+        if (!useFixedCenterRoi && detectedBounds.isDetected) {
+            // Slight 8% inset so we sample cleanly inside stickers rather than black edge bevels.
+            val insetX = detectedBounds.width * 0.08f
+            val insetY = detectedBounds.height * 0.08f
+            roiLeft = (detectedBounds.left + insetX).coerceIn(0.01f, 0.90f)
+            roiTop = (detectedBounds.top + insetY).coerceIn(0.01f, 0.90f)
+            roiWidth = (detectedBounds.width - insetX * 2f).coerceIn(0.08f, 0.96f)
+            roiHeight = (detectedBounds.height - insetY * 2f).coerceIn(0.08f, 0.96f)
+        } else {
+            roiLeft = 0.5f - fixedHalfX
+            roiTop = 0.5f - fixedHalfY
+            roiWidth = fixedHalfX * 2f
+            roiHeight = fixedHalfY * 2f
+        }
+        val cellSizeX = roiWidth / 3f
+        val cellSizeY = roiHeight / 3f
 
         var weightedX = 0f
         var weightedY = 0f
@@ -271,14 +314,51 @@ class CubeFrameAnalyzer(
         val meanBrightness = brightnessTotal / 9f
         val meanConfidence = confidenceTotal / 9f
         val distinctColors = stickers.map { it.color }.toSet().size
-        val cubePresent = nonDarkCells >= 6 &&
-            meanBrightness > 0.15f &&
-            meanConfidence >= 0.38f &&
-            !handMotion.isOccluded &&
-            (distinctColors >= 1)
+        // Compute real spatial contrast across the 3x3 cells so flat blank walls/ceilings never masquerade as a White cube face.
+        var lumaSpread = 0f
+        var colorSpreadSum = 0f
+        var pairs = 0
+        for (i in 0 until 9) {
+            val dL = kotlin.math.abs(stickerMeanLuma[i] - meanBrightness)
+            if (dL > lumaSpread) lumaSpread = dL
+            for (j in i + 1 until 9) {
+                colorSpreadSum += kotlin.math.abs(stickerAvgR[i] - stickerAvgR[j]) +
+                    kotlin.math.abs(stickerAvgG[i] - stickerAvgG[j]) +
+                    kotlin.math.abs(stickerAvgB[i] - stickerAvgB[j])
+                pairs++
+            }
+        }
+        val avgColorDiff = if (pairs > 0) (colorSpreadSum / (pairs * 765f)) else 0f
+        val avgIntraCellVar = (varianceAccum / 9f)
+        val hasGridContrast = distinctColors >= 2 ||
+            avgColorDiff >= 0.055f ||
+            lumaSpread >= 0.11f ||
+            avgIntraCellVar >= 0.0045f
 
-        val centroidX = if (weightTotal > 0f) weightedX / weightTotal else 0.5f
-        val centroidY = if (weightTotal > 0f) weightedY / weightTotal else 0.5f
+        val cubePresent = if (useFixedCenterRoi) {
+            nonDarkCells >= 6 &&
+                meanBrightness > 0.15f &&
+                meanConfidence >= 0.36f &&
+                (hasGridContrast || distinctColors >= 2)
+        } else {
+            (detectedBounds.isDetected && nonDarkCells >= 5 && meanBrightness > 0.14f) ||
+                (nonDarkCells >= 6 && meanBrightness > 0.18f && meanConfidence >= 0.52f && distinctColors >= 2 && !handMotion.isOccluded)
+        }
+
+        val centroidX = if (!useFixedCenterRoi && detectedBounds.isDetected) {
+            detectedBounds.centerX
+        } else if (weightTotal > 0f) {
+            weightedX / weightTotal
+        } else {
+            0.5f
+        }
+        val centroidY = if (!useFixedCenterRoi && detectedBounds.isDetected) {
+            detectedBounds.centerY
+        } else if (weightTotal > 0f) {
+            weightedY / weightTotal
+        } else {
+            0.5f
+        }
         val sharpness = (1f - (varianceAccum / 9f) * 4f).coerceIn(0.1f, 1f)
 
         val processingMs = (System.nanoTime() - startNs) / 1_000_000f
@@ -292,6 +372,9 @@ class CubeFrameAnalyzer(
                 cubePresent = cubePresent,
                 faceSharpness = sharpness,
                 timestampMs = timestampMs,
+                detectedBounds = if (useFixedCenterRoi) null else detectedBounds,
+                frameAspect = logicalAspect,
+                hasGridContrast = hasGridContrast,
             ),
             handMotion = handMotion,
             processingTimeMs = processingMs,
@@ -305,7 +388,7 @@ class CubeFrameAnalyzer(
     fun autoTuneWhiteBalance(snapshot: ObservedFaceSnapshot) {
         if (snapshot.stickers.size != 9 || !snapshot.cubePresent) return
         val whiteSticker = snapshot.stickers.firstOrNull {
-            it.color == CubeColor.WHITE && it.confidence >= 0.68f && !it.isUncertain
+            it.color == CubeColor.WHITE && it.confidence >= 0.78f && !it.isUncertain
         } ?: return
         val rgb = whiteSticker.sampledRgb
         val r = (rgb ushr 16) and 0xFF
@@ -316,6 +399,7 @@ class CubeFrameAnalyzer(
 
     fun reset() {
         handTracker.reset()
+        cubeDetector.reset()
     }
 
     companion object {
@@ -330,15 +414,16 @@ class CubeFrameAnalyzer(
         return if (maxC <= 0) 0f else (maxC - minC).toFloat() / maxC.toFloat()
     }
 
-    /** Simple YCbCr skin-tone heuristic for offline hand-region occlusion estimation. */
+    /** Tightened YCbCr skin heuristic that avoids misclassifying vivid red/orange cube stickers as hands. */
     private fun isLikelySkinPixel(r: Int, g: Int, b: Int): Boolean {
-        if (r < 70 || g < 40 || b < 20) return false
+        if (r < 85 || g < 45 || b < 30 || r < g || g < b) return false
         val maxC = max(r, max(g, b))
         val minC = min(r, min(g, b))
-        if (maxC - minC < 15) return false
+        val sat = if (maxC <= 0) 0f else (maxC - minC).toFloat() / maxC.toFloat()
+        if (sat < 0.16f || sat > 0.56f) return false
         val cb = 128 - 0.168736f * r - 0.331264f * g + 0.5f * b
         val cr = 128 + 0.5f * r - 0.418688f * g - 0.081312f * b
-        return cb in 77f..127f && cr in 133f..173f
+        return cb in 85f..125f && cr in 135f..168f
     }
 }
 

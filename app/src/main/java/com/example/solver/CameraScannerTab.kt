@@ -6,12 +6,17 @@ import android.graphics.Bitmap
 import android.graphics.Matrix
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.view.Surface
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -137,6 +142,22 @@ fun CameraScannerTab(
             SolverUiState.scanOrder.forEachIndexed { idx, face ->
                 val isCurrent = idx == uiState.scanFaceOrderIndex
                 val isDone = face in uiState.scannedFaces
+                val chipLetter = when (face) {
+                    com.example.timer.cube.CubeFace.U -> "W"
+                    com.example.timer.cube.CubeFace.F -> "G"
+                    com.example.timer.cube.CubeFace.R -> "R"
+                    com.example.timer.cube.CubeFace.L -> "O"
+                    com.example.timer.cube.CubeFace.B -> "B"
+                    com.example.timer.cube.CubeFace.D -> "Y"
+                }
+                val swatchColor = when (face) {
+                    com.example.timer.cube.CubeFace.U -> Color(0xFFF8FAFC)
+                    com.example.timer.cube.CubeFace.F -> Color(0xFF16A34A)
+                    com.example.timer.cube.CubeFace.R -> Color(0xFFDC2626)
+                    com.example.timer.cube.CubeFace.L -> Color(0xFFF97316)
+                    com.example.timer.cube.CubeFace.B -> Color(0xFF2563EB)
+                    com.example.timer.cube.CubeFace.D -> Color(0xFFFACC15)
+                }
                 Surface(
                     onClick = { onSelectScanFaceIndex(idx) },
                     shape = MaterialTheme.shapes.small,
@@ -146,17 +167,26 @@ fun CameraScannerTab(
                         else -> MaterialTheme.colorScheme.surfaceContainerLow
                     },
                     border = BorderStroke(
-                        1.dp,
-                        if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        if (isCurrent) 2.dp else 1.dp,
+                        if (isCurrent) swatchColor else MaterialTheme.colorScheme.outlineVariant,
                     ),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
                         .testTag("scan_face_${face.notationChar}"),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .background(swatchColor, CircleShape)
+                                .border(0.75.dp, Color.Black.copy(alpha = 0.55f), CircleShape),
+                        )
                         Text(
-                            text = if (isDone) "${face.notationChar}✓" else face.notationChar.toString(),
+                            text = if (isDone) "$chipLetter✓" else chipLetter,
                             style = MaterialTheme.typography.labelMedium,
                             color = if (isCurrent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                         )
@@ -360,25 +390,39 @@ private fun CameraXCubePreview(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val displayRotation = LocalView.current.display?.rotation ?: Surface.ROTATION_0
     val executor = remember { Executors.newSingleThreadExecutor() }
     val previewView = remember { PreviewView(context) }
 
-    DisposableEffect(cubeSize, lifecycleOwner) {
+    DisposableEffect(cubeSize, lifecycleOwner, displayRotation) {
         val future = ProcessCameraProvider.getInstance(context)
         val listener = Runnable {
             runCatching {
                 val cameraProvider = future.get()
-                val preview = Preview.Builder().build().also {
-                    it.surfaceProvider = previewView.surfaceProvider
-                }
+                val resolutionSelector = ResolutionSelector.Builder()
+                    .setResolutionStrategy(
+                        ResolutionStrategy(
+                            android.util.Size(640, 480),
+                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+                        ),
+                    )
+                    .build()
+                val preview = Preview.Builder()
+                    .setTargetRotation(displayRotation)
+                    .build()
+                    .also {
+                        it.surfaceProvider = previewView.surfaceProvider
+                    }
                 val analysis = ImageAnalysis.Builder()
+                    .setResolutionSelector(resolutionSelector)
+                    .setTargetRotation(displayRotation)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                     .build()
                 var lastSampleMs = 0L
                 analysis.setAnalyzer(executor) { imageProxy ->
                     val now = System.currentTimeMillis()
-                    if (now - lastSampleMs >= 260L) {
+                    if (now - lastSampleMs >= 220L) {
                         lastSampleMs = now
                         val samples = sampleCubeFace(imageProxy, cubeSize)
                         if (samples.isNotEmpty()) {

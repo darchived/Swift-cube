@@ -40,9 +40,14 @@ object StickerColorClassifier {
 
         val packedRgb = (0xFF shl 24) or (r.coerceIn(0, 255) shl 16) or (g.coerceIn(0, 255) shl 8) or b.coerceIn(0, 255)
 
-        // Low saturation + reasonably bright value -> White (handles cool LED & mildly warm indoor bulbs)
-        if (sat < 0.28f && maxC > 0.36f) {
-            val conf = (0.96f - sat * 1.15f).coerceIn(0.50f, 0.96f)
+        // Neutral bright low-saturation pixel -> White.
+        // Guard against washed-out yellow (high red+green, low blue) and glare-lit orange/blue collapsing into WHITE.
+        val rbSpread = abs(rf - bf)
+        val rgSpread = abs(rf - gf)
+        val isNeutralWhite = (sat < 0.17f && maxC > 0.42f) ||
+            (sat < 0.23f && maxC > 0.60f && rbSpread < 0.12f && rgSpread < 0.10f)
+        if (isNeutralWhite) {
+            val conf = (0.94f - sat * 1.35f).coerceIn(0.55f, 0.94f)
             return ClassifiedSticker(CubeColor.WHITE, conf, packedRgb, conf < UNCERTAIN_THRESHOLD)
         }
         // Very dark pixel -> uncertain (likely shadow or black cube plastic border)
@@ -50,12 +55,12 @@ object StickerColorClassifier {
             return ClassifiedSticker(CubeColor.BLUE, 0.22f, packedRgb, isUncertain = true)
         }
 
-        // Rank chromatic cube colors by circular hue distance + brightness/saturation tiebreakers
-        val redBias = if (maxC > 0.80f && sat > 0.52f && hue in 10f..22f) 5f else 0f
-        val orangeBias = if (hue in 0f..14f && maxC < 0.72f) 6f else 0f
+        // Rank chromatic cube colors by circular hue distance + indoor lighting tiebreakers
+        val redBias = if (hue in 15f..36f && maxC > 0.65f) 4f else 0f
+        val orangeBias = if ((hue < 11f || hue > 348f) && sat > 0.50f) 5f else 0f
         val candidates = listOf(
             CubeColor.RED to minHueDist(hue, 0f) + redBias,
-            CubeColor.ORANGE to minHueDist(hue, 25f) + orangeBias,
+            CubeColor.ORANGE to minHueDist(hue, 24f) + orangeBias,
             CubeColor.YELLOW to minHueDist(hue, 56f),
             CubeColor.GREEN to minHueDist(hue, 128f),
             CubeColor.BLUE to minHueDist(hue, 218f),
@@ -65,10 +70,10 @@ object StickerColorClassifier {
         val second = sorted[1]
         val separation = (second.second - best.second).coerceAtLeast(0f)
 
-        val baseConf = (1f - best.second / 48f).coerceIn(0.28f, 0.95f)
+        val baseConf = (1f - best.second / 48f).coerceIn(0.32f, 0.95f)
         val sepBonus = (separation / 28f).coerceIn(0f, 0.16f)
-        val satFactor = ((sat - 0.12f) / 0.45f).coerceIn(0.48f, 1.0f)
-        val conf = ((baseConf * 0.84f + sepBonus) * satFactor).coerceIn(0.28f, 0.97f)
+        val satFactor = ((sat - 0.10f) / 0.42f).coerceIn(0.52f, 1.0f)
+        val conf = ((baseConf * 0.84f + sepBonus) * satFactor).coerceIn(0.32f, 0.97f)
 
         return ClassifiedSticker(
             color = best.first,
