@@ -83,12 +83,13 @@ class PhysicalCubeMoveRecognizer(
 
     /**
      * Dynamically tightens or relaxes turn gating based on detected solver TPS style.
-     * High-TPS / Aggressive users drop to 65ms spacing & 1-frame confirm for zero-delay tracking;
-     * Chill / Lookahead users keep 2-frame smoothing for rock-solid glare rejection.
+     * High-TPS / Aggressive users may reduce move spacing, but recognition always
+     * requires at least two stable observations. A single frame is never enough
+     * to commit a physical cube move, regardless of the selected speed profile.
      */
     fun applyAdaptiveProfile(minIntervalMs: Long, requiredStableFrames: Int) {
         adaptiveMinMoveIntervalMs = minIntervalMs.coerceIn(50L, 260L)
-        adaptiveStableFrames = requiredStableFrames.coerceIn(1, 3)
+        adaptiveStableFrames = requiredStableFrames.coerceIn(2, 3)
     }
 
     fun startTracking(initialVerifiedState: CubeState, initialFaceColors: List<CubeColor>? = null) {
