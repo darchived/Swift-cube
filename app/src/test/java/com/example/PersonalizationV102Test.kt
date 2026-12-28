@@ -377,6 +377,7 @@ class PersonalizationV102Test {
             )
         }
         awaitConfig(repo) { it.isUsingCustomWallpaper }
+        withTimeout(10_000L) { vm.uiState.first { it.config.isUsingCustomWallpaper } }
         assertTrue(vm.uiState.value.config.isUsingCustomWallpaper)
 
         vm.recoverMissingWallpaper()
