@@ -78,15 +78,15 @@ jobs:
       - name: Compute monotonic version metadata
         id: versioning
         run: |
-          BASE_VERSION_CODE=20
+          BASE_VERSION_CODE=21
           RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
           CI_VERSION_CODE=$((BASE_VERSION_CODE + RUN_NUM))
           if [ "$CI_VERSION_CODE" -lt 20 ] || [ "$CI_VERSION_CODE" -ge 2100000000 ]; then
             echo "Computed versionCode out of allowed monotonic range (>= 20): ($CI_VERSION_CODE)" >&2
             exit 1
           fi
-          CI_VERSION_NAME="1.0.7-beta"
-          CI_DISPLAY_VERSION="v1.0.7-beta"
+          CI_VERSION_NAME="1.0.0"
+          CI_DISPLAY_VERSION="v1.0.0"
           BUILD_DATE_UTC="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
 
           echo "CI_VERSION_CODE=${CI_VERSION_CODE}" >> "$GITHUB_ENV"
