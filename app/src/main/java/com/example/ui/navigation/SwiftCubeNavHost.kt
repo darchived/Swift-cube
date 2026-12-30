@@ -261,19 +261,23 @@ fun SwiftCubeAppShell(
         }
     }
 
-    val isCameraTimerRoute = currentRoute == PlatformModules.ROUTE_TIMER_CAMERA
+    val isSmartCubeRoute = currentRoute == PlatformModules.ROUTE_SMART_CUBE ||
+        currentRoute == PlatformModules.ROUTE_TIMER_CAMERA ||
+        currentRoute == PlatformModules.ROUTE_AUTO_TRACK_SETTINGS
     val activeThemeCfg = themeUiState?.effectiveConfig ?: com.example.personalization.AppThemeConfig()
     val hasActiveWallpaper = activeThemeCfg.isUsingCustomWallpaper ||
         activeThemeCfg.isUsingLiveWallpaper ||
         activeThemeCfg.hasBuiltInWallpaperOverride ||
         activeThemeCfg.backgroundType != AppBackgroundType.THEME_DEFAULT
-    val rootSurfaceColor = if (isCameraTimerRoute || hasActiveWallpaper) {
+    val rootSurfaceColor = if (isSmartCubeRoute) {
+        Color(0xFF0A0A0A)
+    } else if (hasActiveWallpaper) {
         Color.Transparent
     } else {
         MaterialTheme.colorScheme.background
     }
-    androidx.compose.runtime.LaunchedEffect(isCameraTimerRoute) {
-        onImmersiveArChanged(false)
+    androidx.compose.runtime.LaunchedEffect(isSmartCubeRoute) {
+        onImmersiveArChanged(isSmartCubeRoute)
     }
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose { onImmersiveArChanged(false) }
@@ -446,7 +450,7 @@ fun SwiftCubeAppShell(
         } else {
             Scaffold(
                 containerColor = rootSurfaceColor,
-                contentWindowInsets = if (isCameraTimerRoute) WindowInsets(0, 0, 0, 0) else WindowInsets.statusBars,
+                contentWindowInsets = WindowInsets.statusBars,
                 bottomBar = {
                     if (!hideChrome) {
                         val activeCfg = activeThemeCfg
