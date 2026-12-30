@@ -16,6 +16,10 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Bluetooth
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -62,6 +66,9 @@ object PlatformModules {
     const val ROUTE_PLAYGROUND_APPEARANCE = "playground/appearance"
     const val ROUTE_SOLVER = "solver"
     const val ROUTE_TRAINING = "training"
+    const val ROUTE_MUSIC_PLAYER = "music_player"
+    const val ROUTE_CHANGELOG = "changelog"
+    const val ROUTE_CONFIG_ARCHIVE = "config_archive"
     const val ROUTE_MODULE_PREFIX = "module/"
 
     fun moduleRoute(moduleId: String): String = "$ROUTE_MODULE_PREFIX$moduleId"
@@ -269,19 +276,78 @@ object PlatformModules {
             ),
         ),
         ModuleSpec(
+            id = "smart_cube",
+            title = "Smart Cube AR",
+            shortDescription = "Connect GAN, GoCube, Giiker, QiYi or MoYu BLE cubes, or continue without a cube.",
+            targetPhase = "V1.0.0 · Active",
+            isImplemented = true,
+            group = ModuleGroup.PLAY,
+            icon = Icons.Outlined.Bluetooth,
+            route = ROUTE_SMART_CUBE,
+            plannedCapabilities = listOf(
+                "Real BLE GATT scanning and connection for major smart cubes",
+                "3D virtual cube stays hidden until a real cube connects",
+                "Continue Anyway mode with timer, scrambler, 2D preview, and 3-dots menu",
+            ),
+        ),
+        ModuleSpec(
+            id = "music_player",
+            title = "Music Player",
+            shortDescription = "Play local MP3 files with an independent in-app volume control.",
+            targetPhase = "V1.0.0 · Active",
+            isImplemented = true,
+            group = ModuleGroup.SYSTEM,
+            icon = Icons.Outlined.MusicNote,
+            route = ROUTE_MUSIC_PLAYER,
+            plannedCapabilities = listOf(
+                "Import local MP3 audio via zero-permission Android document picker",
+                "Independent in-app − / + volume controls separate from phone volume",
+                "Tracks and preferences saved locally on device",
+            ),
+        ),
+        ModuleSpec(
+            id = "changelog",
+            title = "Changelog",
+            shortDescription = "See what is new and jump directly to each feature.",
+            targetPhase = "V1.0.0 · Active",
+            isImplemented = true,
+            group = ModuleGroup.SYSTEM,
+            icon = Icons.Outlined.History,
+            route = ROUTE_CHANGELOG,
+            plannedCapabilities = listOf(
+                "Version, description, additions, and fixes for each release",
+                "Check it out buttons teleport straight to every updated feature",
+            ),
+        ),
+        ModuleSpec(
+            id = "config_archive",
+            title = "Config & Archive",
+            shortDescription = "Selectively export, download, share, or import your local data and configs.",
+            targetPhase = "V1.0.0 · Active",
+            isImplemented = true,
+            group = ModuleGroup.SYSTEM,
+            icon = Icons.Outlined.Archive,
+            route = ROUTE_CONFIG_ARCHIVE,
+            plannedCapabilities = listOf(
+                "Selective checkboxes for All, Personalization, Times, Timer Settings, and Music",
+                "Download .json archive and reload after reinstalling",
+                "Share config files with other cubers",
+            ),
+        ),
+        ModuleSpec(
             id = "settings",
             title = "Settings",
-            shortDescription = "Appearance, cubing defaults, privacy, data, and account controls.",
-            targetPhase = "Phase 1 · Active (expanded in Phase 8)",
+            shortDescription = "Appearance, cubing defaults, local archive, music, changelog, and timer controls.",
+            targetPhase = "V1.0.0 · Active",
             isImplemented = true,
             group = ModuleGroup.SYSTEM,
             icon = Icons.Outlined.Settings,
             route = ROUTE_SETTINGS,
             plannedCapabilities = listOf(
-                "Light, Dark, and System theme switching (active)",
-                "Preferred event and method defaults (active)",
-                "Timer, cube, notifications, privacy, security, and data export (Phase 8)",
-                "Logout and reauthenticated account deletion (Phase 8)",
+                "Light, Dark, System themes and global personalization editor",
+                "Preferred event and method defaults saved locally",
+                "Selective Config & Archive export, import, and sharing",
+                "Changelog with clickable feature links and local Music Player",
             ),
         ),
     )

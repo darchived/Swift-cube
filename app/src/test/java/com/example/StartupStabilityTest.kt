@@ -297,7 +297,7 @@ class StartupStabilityTest {
         )
         val authVm = AppViewModel(authEntryPrefs, UnconfiguredAuthRepository())
         advanceUntilIdle()
-        assertEquals(AppFlowState.AuthenticationEntry, authVm.uiState.first { it.isLoaded }.flowState)
+        assertEquals(AppFlowState.Guest, authVm.uiState.first { it.isLoaded }.flowState)
 
         val guestPrefs = InMemoryPrefsRepo(
             UserPreferences(onboardingCompleted = true, sessionMode = SessionMode.GUEST),

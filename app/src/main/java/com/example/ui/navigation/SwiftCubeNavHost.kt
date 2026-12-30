@@ -30,12 +30,10 @@ import androidx.compose.ui.unit.sp
 import com.example.personalization.AppBackgroundType
 import com.example.personalization.applyUiStyleBlend
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.ViewInAr
-import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timer
@@ -73,6 +71,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.R
+import com.example.archive.ConfigArchiveScreen
+import com.example.archive.ConfigArchiveViewModel
 import com.example.assistant.AssistantContextSnapshot
 import com.example.assistant.AssistantScreen
 import com.example.assistant.AssistantUiState
@@ -82,6 +82,7 @@ import com.example.cameratimer.ArTimerEntryWarningDialog
 import com.example.cameratimer.CameraTimerScreen
 import com.example.cameratimer.CameraTimerUiState
 import com.example.cameratimer.CameraTimerViewModel
+import com.example.changelog.ChangelogScreen
 import com.example.core.AppVersion
 import com.example.externaltimer.ExternalTimerScreen
 import com.example.externaltimer.ExternalTimerUiState
@@ -94,6 +95,8 @@ import com.example.methodbook.MethodBookUiState
 import com.example.methodbook.MethodBookViewModel
 import com.example.model.PlatformModules
 import com.example.model.ThemeMode
+import com.example.music.MusicPlayerScreen
+import com.example.music.MusicPlayerViewModel
 import com.example.personalization.HudBarFillStyle
 import com.example.personalization.ThemeEditorScreen
 import com.example.personalization.ThemeUiState
@@ -106,7 +109,6 @@ import com.example.smartcube.SmartCubeViewModel
 import com.example.playground.PlaygroundUiState
 import com.example.playground.PlaygroundViewModel
 import com.example.social.CommunityProfileViewModel
-import com.example.social.CommunityScreen
 import com.example.solver.SolverScreen
 import com.example.solver.SolverUiState
 import com.example.solver.SolverViewModel
@@ -124,14 +126,12 @@ import com.example.training.TrainingScreen
 import com.example.training.TrainingUiState
 import com.example.training.TrainingViewModel
 import com.example.ui.AppUiState
-import com.example.ui.auth.AccountManagementScreen
 import com.example.ui.components.SwiftCubeBrandMark
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ModuleStatusScreen
 import com.example.ui.screens.PlayHubScreen
 import com.example.ui.screens.RoadmapScreen
 import com.example.ui.screens.SettingsScreen
-import com.example.ui.screens.SocialHubScreen
 import com.example.ui.theme.SwiftCubeSpacing
 
 private data class TopLevelItem(
@@ -163,13 +163,6 @@ private val topLevelItems = listOf(
         icon = Icons.Outlined.ViewInAr,
         selectedIcon = Icons.Filled.ViewInAr,
         testTag = "nav_item_play",
-    ),
-    TopLevelItem(
-        route = PlatformModules.ROUTE_COMMUNITY,
-        labelRes = R.string.nav_community,
-        icon = Icons.Outlined.Group,
-        selectedIcon = Icons.Filled.Group,
-        testTag = "nav_item_community",
     ),
     TopLevelItem(
         route = PlatformModules.ROUTE_SETTINGS,
@@ -216,6 +209,8 @@ fun SwiftCubeAppShell(
     cameraTimerViewModel: CameraTimerViewModel? = null,
     externalTimerViewModel: ExternalTimerViewModel? = null,
     smartCubeViewModel: SmartCubeViewModel? = null,
+    musicPlayerViewModel: MusicPlayerViewModel? = null,
+    configArchiveViewModel: ConfigArchiveViewModel? = null,
     communityViewModel: CommunityProfileViewModel? = null,
     onImmersiveArChanged: (Boolean) -> Unit = {},
     navController: NavHostController = rememberNavController(),
@@ -234,6 +229,8 @@ fun SwiftCubeAppShell(
     val cameraTimerUiState: CameraTimerUiState? = cameraTimerViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val externalTimerUiState: ExternalTimerUiState? = externalTimerViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val smartCubeUiState = smartCubeViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+    val musicPlayerUiState = musicPlayerViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+    val configArchiveUiState = configArchiveViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val hideChrome = (timerFullscreen && currentRoute == PlatformModules.ROUTE_TIMER) ||
         currentRoute == PlatformModules.ROUTE_TIMER_CUSTOMIZE ||
         currentRoute == PlatformModules.ROUTE_TIMER_HISTORY ||
@@ -249,6 +246,9 @@ fun SwiftCubeAppShell(
         currentRoute == PlatformModules.ROUTE_PLAYGROUND_APPEARANCE ||
         currentRoute == PlatformModules.ROUTE_SOLVER ||
         currentRoute == PlatformModules.ROUTE_TRAINING ||
+        currentRoute == PlatformModules.ROUTE_MUSIC_PLAYER ||
+        currentRoute == PlatformModules.ROUTE_CHANGELOG ||
+        currentRoute == PlatformModules.ROUTE_CONFIG_ARCHIVE ||
         currentRoute == PlatformModules.ROUTE_ACCOUNT
 
     fun navigateTopLevel(route: String) {
@@ -407,6 +407,10 @@ fun SwiftCubeAppShell(
                     externalTimerViewModel = externalTimerViewModel,
                     smartCubeUiState = smartCubeUiState,
                     smartCubeViewModel = smartCubeViewModel,
+                    musicPlayerUiState = musicPlayerUiState,
+                    musicPlayerViewModel = musicPlayerViewModel,
+                    configArchiveUiState = configArchiveUiState,
+                    configArchiveViewModel = configArchiveViewModel,
                     communityViewModel = communityViewModel,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectPreferredEvent = onSelectPreferredEvent,
@@ -449,7 +453,7 @@ fun SwiftCubeAppShell(
                         val navBarBase = if (activeCfg.useDefaultPalette) {
                             MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (hasActiveWallpaper) 0.72f else 0.94f)
                         } else {
-                            Color(activeCfg.navBarColorHex.toInt())
+                            MaterialTheme.colorScheme.surfaceContainerLow
                         }
                         val navSelectedBg = if (activeCfg.useDefaultPalette) {
                             MaterialTheme.colorScheme.primary
@@ -567,6 +571,10 @@ fun SwiftCubeAppShell(
                     externalTimerViewModel = externalTimerViewModel,
                     smartCubeUiState = smartCubeUiState,
                     smartCubeViewModel = smartCubeViewModel,
+                    musicPlayerUiState = musicPlayerUiState,
+                    musicPlayerViewModel = musicPlayerViewModel,
+                    configArchiveUiState = configArchiveUiState,
+                    configArchiveViewModel = configArchiveViewModel,
                     communityViewModel = communityViewModel,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectPreferredEvent = onSelectPreferredEvent,
@@ -627,6 +635,10 @@ private fun SwiftCubeNavHost(
     externalTimerViewModel: ExternalTimerViewModel?,
     smartCubeUiState: com.example.smartcube.SmartCubeUiState?,
     smartCubeViewModel: SmartCubeViewModel?,
+    musicPlayerUiState: com.example.music.MusicPlayerUiState?,
+    musicPlayerViewModel: MusicPlayerViewModel?,
+    configArchiveUiState: com.example.archive.ConfigArchiveUiState?,
+    configArchiveViewModel: ConfigArchiveViewModel?,
     communityViewModel: CommunityProfileViewModel?,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectPreferredEvent: (String) -> Unit,
@@ -705,6 +717,9 @@ private fun SwiftCubeNavHost(
                     onOpenExternalTimer = if (externalTimerViewModel != null) {
                         { navController.navigate(PlatformModules.ROUTE_TIMER_EXTERNAL) }
                     } else null,
+                    onOpenMusicPlayer = { navController.navigate(PlatformModules.ROUTE_MUSIC_PLAYER) },
+                    onOpenConfigArchive = { navController.navigate(PlatformModules.ROUTE_CONFIG_ARCHIVE) },
+                    onOpenChangelog = { navController.navigate(PlatformModules.ROUTE_CHANGELOG) },
                     externalTimerStatusLabel = externalTimerUiState?.shortBadge,
                     onExternalKeyEvent = if (externalTimerViewModel != null) {
                         { event -> externalTimerViewModel.handleHidKeyEvent(event) }
@@ -803,6 +818,10 @@ private fun SwiftCubeNavHost(
                     appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
                     timerPrecision = timerUiState?.settings?.precision ?: TimePrecision.CENTISECONDS,
                     onBack = { navController.popBackStack() },
+                    onOpenSettings = { navController.navigate(PlatformModules.ROUTE_SETTINGS) },
+                    onOpenConfigArchive = { navController.navigate(PlatformModules.ROUTE_CONFIG_ARCHIVE) },
+                    onOpenMusicPlayer = { navController.navigate(PlatformModules.ROUTE_MUSIC_PLAYER) },
+                    onOpenChangelog = { navController.navigate(PlatformModules.ROUTE_CHANGELOG) },
                 )
             }
         }
@@ -821,6 +840,10 @@ private fun SwiftCubeNavHost(
                     appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
                     timerPrecision = timerUiState?.settings?.precision ?: TimePrecision.CENTISECONDS,
                     onBack = { navController.popBackStack() },
+                    onOpenSettings = { navController.navigate(PlatformModules.ROUTE_SETTINGS) },
+                    onOpenConfigArchive = { navController.navigate(PlatformModules.ROUTE_CONFIG_ARCHIVE) },
+                    onOpenMusicPlayer = { navController.navigate(PlatformModules.ROUTE_MUSIC_PLAYER) },
+                    onOpenChangelog = { navController.navigate(PlatformModules.ROUTE_CHANGELOG) },
                 )
             }
         }
@@ -837,6 +860,46 @@ private fun SwiftCubeNavHost(
                     initialScramble = active3x3Scramble,
                     appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
                     timerPrecision = timerUiState?.settings?.precision ?: TimePrecision.CENTISECONDS,
+                    onBack = { navController.popBackStack() },
+                    onOpenSettings = { navController.navigate(PlatformModules.ROUTE_SETTINGS) },
+                    onOpenConfigArchive = { navController.navigate(PlatformModules.ROUTE_CONFIG_ARCHIVE) },
+                    onOpenMusicPlayer = { navController.navigate(PlatformModules.ROUTE_MUSIC_PLAYER) },
+                    onOpenChangelog = { navController.navigate(PlatformModules.ROUTE_CHANGELOG) },
+                )
+            }
+        }
+        composable(PlatformModules.ROUTE_MUSIC_PLAYER) {
+            if (musicPlayerViewModel != null && musicPlayerUiState != null) {
+                MusicPlayerScreen(
+                    uiState = musicPlayerUiState,
+                    viewModel = musicPlayerViewModel,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
+        composable(PlatformModules.ROUTE_CHANGELOG) {
+            ChangelogScreen(
+                onBack = { navController.popBackStack() },
+                onCheckItOut = { targetRoute ->
+                    if (targetRoute in topLevelItems.map { it.route }) {
+                        navController.navigate(targetRoute) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    } else if (targetRoute != PlatformModules.ROUTE_CHANGELOG) {
+                        navController.navigate(targetRoute)
+                    }
+                },
+            )
+        }
+        composable(PlatformModules.ROUTE_CONFIG_ARCHIVE) {
+            if (configArchiveViewModel != null && configArchiveUiState != null) {
+                ConfigArchiveScreen(
+                    uiState = configArchiveUiState,
+                    viewModel = configArchiveViewModel,
                     onBack = { navController.popBackStack() },
                 )
             }
@@ -1045,19 +1108,22 @@ private fun SwiftCubeNavHost(
             )
         }
         composable(PlatformModules.ROUTE_COMMUNITY) {
-            CommunityScreen(
-                viewModel = communityViewModel,
-                onOpenSignIn = onOpenSignIn,
-                onOpenTimer = {
-                    navController.navigate(PlatformModules.ROUTE_TIMER) {
-                        popUpTo(navController.graph.findStartDestination().id) {
-                            saveState = true
+            // Accounts and Community are removed in V1.0.0; redirect legacy deep links to Changelog.
+            ChangelogScreen(
+                onBack = { navController.popBackStack() },
+                onCheckItOut = { targetRoute ->
+                    if (targetRoute in topLevelItems.map { it.route }) {
+                        navController.navigate(targetRoute) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
                         }
-                        launchSingleTop = true
-                        restoreState = true
+                    } else if (targetRoute != PlatformModules.ROUTE_CHANGELOG) {
+                        navController.navigate(targetRoute)
                     }
                 },
-                onOpenAutoTrack = { requestOpenSmartCubeAr() },
             )
         }
         composable(PlatformModules.ROUTE_SETTINGS) {
@@ -1102,34 +1168,24 @@ private fun SwiftCubeNavHost(
             )
         }
         composable(PlatformModules.ROUTE_ACCOUNT) {
-            AccountManagementScreen(
-                uiState = uiState,
-                displayName = uiState.profileDisplayName,
-                notificationsEnabled = uiState.notificationsEnabled,
-                guestDataSummary = uiState.guestDataSummary,
-                isCloudOnline = uiState.isCloudOnline,
-                isSyncing = uiState.isSyncing,
-                syncStatusMessage = uiState.syncStatusMessage,
-                onRefreshSummary = onRefreshGuestSummary,
-                onSaveDisplayName = onSaveDisplayName,
-                onChangeUsername = onChangeUsername,
-                onToggleNotifications = onToggleNotifications,
-                onSyncNow = onSyncNow,
-                onMigrateGuestData = onMigrateGuestData,
-                onSignOut = onSignOut,
-                onDeleteAccount = onDeleteAccount,
-                onClearMessages = onClearAuthMessages,
-                onPickAvatar = onPickAvatar,
-                onRemoveAvatar = onRemoveAvatar,
-                onToggleCloudSync = onToggleCloudSync,
-                onToggleOfflineOnlyAi = onToggleOfflineOnlyAi,
-                onBack = { navController.popBackStack() },
-            )
+            // Accounts/profiles removed in V1.0.0; route legacy links to local Config & Archive.
+            if (configArchiveViewModel != null && configArchiveUiState != null) {
+                ConfigArchiveScreen(
+                    uiState = configArchiveUiState,
+                    viewModel = configArchiveViewModel,
+                    onBack = { navController.popBackStack() },
+                )
+            } else {
+                ChangelogScreen(
+                    onBack = { navController.popBackStack() },
+                    onCheckItOut = { targetRoute -> navController.navigate(targetRoute) },
+                )
+            }
         }
         composable(PlatformModules.ROUTE_SOCIAL) {
-            SocialHubScreen(
-                onOpenModule = { spec -> navController.navigate(spec.route) },
+            ChangelogScreen(
                 onBack = { navController.popBackStack() },
+                onCheckItOut = { targetRoute -> navController.navigate(targetRoute) },
             )
         }
         composable(PlatformModules.ROUTE_ROADMAP) {

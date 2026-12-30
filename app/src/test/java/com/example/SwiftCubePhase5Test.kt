@@ -337,7 +337,8 @@ class SwiftCubePhase5Test {
 
         val statusReply = provider.respond("App status & backup", inChallengeCtx)
         assertTrue(statusReply.text.contains("Training & Performance Lab (Phase 6)"))
-        assertTrue(statusReply.actions.any { it.label == "Open Community" })
+        assertTrue(statusReply.actions.any { it.label == "What's New" })
+        assertTrue(statusReply.actions.any { it.label == "Config & Archive" })
     }
 
     @Test
@@ -437,10 +438,10 @@ class SwiftCubePhase5Test {
         }
 
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("nav_item_community").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("nav_item_home").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("nav_item_timer").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("nav_item_play").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("nav_item_settings").assertIsDisplayed()
         composeTestRule.onNodeWithTag("home_row_training").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("nav_item_community").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Community ready").assertIsDisplayed()
     }
 }

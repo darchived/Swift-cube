@@ -62,8 +62,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.personalization.applyUiStyleBlend
 import com.example.timer.cube.ScramblePreviewMode
 import com.example.timer.cube.ScramblePreviewPanel
+import com.example.ui.theme.LocalAppThemeConfig
 import com.example.timer.engine.TouchActivationEvent
 import com.example.timer.engine.TwoFingerTouchTracker
 import com.example.timer.model.ChartPoint
@@ -288,6 +290,9 @@ fun TimerVisualPreviewSurface(
     bottomOverlayInset: Dp = 0.dp,
 ) {
     val colors = resolveTimerColors(style)
+    val themeCfg = LocalAppThemeConfig.current
+    val blendBase = if (themeCfg.useDefaultPalette) colors.panel else MaterialTheme.colorScheme.surfaceContainerLow
+    val blendBorder = if (themeCfg.useDefaultPalette) colors.border else MaterialTheme.colorScheme.outlineVariant
     val scaleFactor = if (isMiniPreview) 0.54f else 1f
     val pad = when (style.density) {
         TimerDensity.COMPACT -> 8.dp
@@ -388,10 +393,15 @@ fun TimerVisualPreviewSurface(
                         horizontalArrangement = Arrangement.spacedBy(panelSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Surface(
-                            color = colors.panel,
-                            border = panelBorder,
-                            shape = RoundedCornerShape((style.panelCornerRadiusDp * 0.7f).coerceAtLeast(2f).dp),
+                        Box(
+                            modifier = Modifier.applyUiStyleBlend(
+                                config = themeCfg,
+                                baseColor = blendBase,
+                                primaryColor = MaterialTheme.colorScheme.primary,
+                                secondaryColor = MaterialTheme.colorScheme.secondary,
+                                borderColor = blendBorder,
+                                maxCornerDp = 20f,
+                            ),
                         ) {
                             Text(
                                 text = "$eventLabel · $sessionName",
@@ -399,21 +409,26 @@ fun TimerVisualPreviewSurface(
                                 color = colors.secondaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             )
                         }
                         if (!externalTimerStatusLabel.isNullOrBlank() && !isMiniPreview) {
-                            Surface(
-                                color = colors.panel,
-                                border = panelBorder,
-                                shape = RoundedCornerShape((style.panelCornerRadiusDp * 0.7f).coerceAtLeast(2f).dp),
+                            Box(
+                                modifier = Modifier.applyUiStyleBlend(
+                                    config = themeCfg,
+                                    baseColor = blendBase,
+                                    primaryColor = MaterialTheme.colorScheme.primary,
+                                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                                    borderColor = blendBorder,
+                                    maxCornerDp = 20f,
+                                ),
                             ) {
                                 Text(
                                     text = externalTimerStatusLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.timerText,
                                     maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                 )
                             }
                         }
@@ -429,14 +444,20 @@ fun TimerVisualPreviewSurface(
 
             val scrambleBlock: @Composable () -> Unit = {
                 if (!isTimingOrHolding && style.isPanelVisible(TimerDashboardPanel.SCRAMBLE) && scrambleText.isNotBlank()) {
-                    Surface(
-                        color = colors.panel,
-                        border = panelBorder,
-                        shape = RoundedCornerShape(panelRadius),
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .applyUiStyleBlend(
+                                config = themeCfg,
+                                baseColor = blendBase,
+                                primaryColor = MaterialTheme.colorScheme.primary,
+                                secondaryColor = MaterialTheme.colorScheme.secondary,
+                                borderColor = blendBorder,
+                                maxCornerDp = 22f,
+                            )
                             .then(consumeNonTimerTouch)
                             .testTag("timer_scramble_panel"),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = scrambleText,
@@ -450,7 +471,7 @@ fun TimerVisualPreviewSurface(
                             ),
                             maxLines = if (isMiniPreview) 2 else 4,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp * scaleFactor),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp * scaleFactor),
                         )
                     }
                 }
@@ -477,21 +498,29 @@ fun TimerVisualPreviewSurface(
 
             val statsStrip: @Composable () -> Unit = {
                 if (!isTimingOrHolding && style.isPanelVisible(TimerDashboardPanel.STATS)) {
-                    Surface(
-                        color = colors.panel,
-                        border = panelBorder,
-                        shape = RoundedCornerShape(panelRadius),
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp * scaleFactor)
+                            .applyUiStyleBlend(
+                                config = themeCfg,
+                                baseColor = blendBase,
+                                primaryColor = MaterialTheme.colorScheme.primary,
+                                secondaryColor = MaterialTheme.colorScheme.secondary,
+                                borderColor = blendBorder,
+                                maxCornerDp = 22f,
+                            )
                             .then(consumeNonTimerTouch)
                             .testTag("timer_stats_panel"),
+                        contentAlignment = Alignment.CenterStart,
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 12.dp, vertical = 8.dp * scaleFactor),
-                            horizontalArrangement = Arrangement.spacedBy(18.dp),
+                                .padding(horizontal = 14.dp, vertical = 10.dp * scaleFactor),
+                            horizontalArrangement = Arrangement.spacedBy(20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             MiniStat("N", "${stats.totalCount}", colors.secondaryText, colors.timerText)
                             MiniStat("Best", TimeFormatter.formatNullable(stats.bestSingleMs, precision), colors.secondaryText, colors.timerText)
@@ -508,22 +537,29 @@ fun TimerVisualPreviewSurface(
                     style.isPanelVisible(TimerDashboardPanel.RECENT_SOLVES) &&
                     recentLabels.isNotEmpty()
                 ) {
-                    Surface(
-                        color = colors.panel,
-                        border = panelBorder,
-                        shape = RoundedCornerShape(panelRadius),
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 44.dp * scaleFactor)
+                            .applyUiStyleBlend(
+                                config = themeCfg,
+                                baseColor = blendBase,
+                                primaryColor = MaterialTheme.colorScheme.primary,
+                                secondaryColor = MaterialTheme.colorScheme.secondary,
+                                borderColor = blendBorder,
+                                maxCornerDp = 22f,
+                            )
                             .then(consumeNonTimerTouch)
                             .testTag("timer_recent_solves_panel"),
+                        contentAlignment = Alignment.CenterStart,
                     ) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 12.dp, vertical = 6.dp * scaleFactor),
+                                .padding(horizontal = 14.dp, vertical = 8.dp * scaleFactor),
                         ) {
                             Text(
                                 text = "RECENT",
@@ -535,14 +571,14 @@ fun TimerVisualPreviewSurface(
                                 Surface(
                                     color = Color.Transparent,
                                     border = panelBorder,
-                                    shape = RoundedCornerShape((style.panelCornerRadiusDp * 0.5f).coerceAtLeast(2f).dp),
+                                    shape = RoundedCornerShape((style.panelCornerRadiusDp * 0.5f).coerceAtLeast(4f).dp),
                                 ) {
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.timerText,
                                         maxLines = 1,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                     )
                                 }
                             }
@@ -844,12 +880,18 @@ private fun GoalsDashboardPanel(
     val bestMs = stats.bestSingleMs
     val targetMet = bestMs != null && bestMs <= targetMs
 
-    Surface(
-        color = colors.panel,
-        border = border,
-        shape = RoundedCornerShape(cornerRadius),
+    val themeCfg = LocalAppThemeConfig.current
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .applyUiStyleBlend(
+                config = themeCfg,
+                baseColor = if (themeCfg.useDefaultPalette) colors.panel else MaterialTheme.colorScheme.surfaceContainerLow,
+                primaryColor = MaterialTheme.colorScheme.primary,
+                secondaryColor = MaterialTheme.colorScheme.secondary,
+                borderColor = if (themeCfg.useDefaultPalette) colors.border else MaterialTheme.colorScheme.outlineVariant,
+                maxCornerDp = 22f,
+            )
             .testTag("timer_goals_panel"),
     ) {
         Column(
@@ -904,12 +946,18 @@ private fun TrendAndDistributionPanel(
     cornerRadius: Dp,
     scaleFactor: Float,
 ) {
-    Surface(
-        color = colors.panel,
-        border = border,
-        shape = RoundedCornerShape(cornerRadius),
+    val themeCfg = LocalAppThemeConfig.current
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .applyUiStyleBlend(
+                config = themeCfg,
+                baseColor = if (themeCfg.useDefaultPalette) colors.panel else MaterialTheme.colorScheme.surfaceContainerLow,
+                primaryColor = MaterialTheme.colorScheme.primary,
+                secondaryColor = MaterialTheme.colorScheme.secondary,
+                borderColor = if (themeCfg.useDefaultPalette) colors.border else MaterialTheme.colorScheme.outlineVariant,
+                maxCornerDp = 22f,
+            )
             .testTag("timer_chart_panel"),
     ) {
         Column(

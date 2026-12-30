@@ -37,6 +37,9 @@ data class SmartCubeUiState(
     val hasBlePermissions: Boolean = false,
     val bleSupported: Boolean = true,
     val bluetoothEnabled: Boolean = true,
+    val continueWithoutCube: Boolean = false,
+    val noCubeTimerRunning: Boolean = false,
+    val noCubeElapsedMs: Long = 0L,
 ) {
     /**
      * Strict CubePulse rule: NEVER reveal the virtual 3D AR cube unless a real BLE
@@ -144,6 +147,87 @@ class SmartCubeViewModel(
             )
         }
         bleManager.connect(device)
+    }
+
+    fun enterNoCubeMode() {
+        bleManager.stopScan()
+        _uiState.update {
+            it.copy(
+                continueWithoutCube = true,
+                statusNote = null,
+            )
+        }
+        if (_uiState.value.scrambleText.isBlank()) {
+            generateNewScramble()
+        }
+    }
+
+    fun exitNoCubeMode() {
+        stopNoCubeTimerLoop()
+        _uiState.update {
+            it.copy(
+                continueWithoutCube = false,
+                noCubeTimerRunning = false,
+            )
+        }
+    }
+
+    fun toggleNoCubeTimer() {
+        val current = _uiState.value
+        if (current.noCubeTimerRunning) {
+            stopNoCubeTimerLoop()
+            val finalMs = (monotonicClockMs() - noCubeStartMs).coerceAtLeast(1L)
+            _uiState.update {
+                it.copy(
+                    noCubeTimerRunning = false,
+                    noCubeElapsedMs = finalMs,
+                )
+            }
+        } else {
+            noCubeStartMs = monotonicClockMs()
+            _uiState.update {
+                it.copy(
+                    noCubeTimerRunning = true,
+                    noCubeElapsedMs = 0L,
+                )
+            }
+            startNoCubeTimerLoop()
+        }
+    }
+
+    fun resetNoCubeTimer() {
+        stopNoCubeTimerLoop()
+        _uiState.update {
+            it.copy(
+                noCubeTimerRunning = false,
+                noCubeElapsedMs = 0L,
+            )
+        }
+    }
+
+    private var noCubeTimerJob: Job? = null
+    private var noCubeStartMs: Long = 0L
+
+    private fun startNoCubeTimerLoop() {
+        noCubeTimerJob?.cancel()
+        noCubeTimerJob = viewModelScope.launch {
+            while (true) {
+                delay(33L)
+                val now = monotonicClockMs()
+                _uiState.update { st ->
+                    if (st.noCubeTimerRunning) {
+                        st.copy(noCubeElapsedMs = (now - noCubeStartMs).coerceAtLeast(0L))
+                    } else {
+                        st
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopNoCubeTimerLoop() {
+        noCubeTimerJob?.cancel()
+        noCubeTimerJob = null
     }
 
     fun disconnect() {
@@ -353,6 +437,7 @@ class SmartCubeViewModel(
 
     override fun onCleared() {
         stopTimerLoop()
+        stopNoCubeTimerLoop()
         bleManager.stopScan()
         super.onCleared()
     }

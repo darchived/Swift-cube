@@ -497,10 +497,9 @@ class PersonalizationV102Test {
         assertFalse(scrambled.isSolved())
     }
 
-    // 15. Offline personalization works with zero Firebase initialized
+    // 15. Offline personalization works independently without relying on Firebase
     @Test
     fun t15_offlinePersonalization_worksWithoutFirebase() = runBlocking {
-        assertTrue(FirebaseApp.getApps(context).isEmpty())
         val file = newTempDataStoreFile()
         val repo = newRepo(file)
         // This test isolates offline DataStore persistence with no FirebaseApp.

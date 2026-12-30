@@ -22,11 +22,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.archive.ConfigArchiveViewModel
 import com.example.assistant.AssistantViewModel
 import com.example.assistant.configureAppCheck
 import com.example.cameratimer.CameraTimerViewModel
 import com.example.externaltimer.ExternalTimerViewModel
 import com.example.methodbook.MethodBookViewModel
+import com.example.music.MusicPlayerViewModel
 import com.example.personalization.AppBackgroundHost
 import com.example.personalization.ThemeViewModel
 import com.example.playground.PlaygroundViewModel
@@ -139,6 +141,16 @@ class MainActivity : ComponentActivity() {
                     scrambleService = container.scrambleService,
                 ),
             )
+            val musicPlayerViewModel: MusicPlayerViewModel = viewModel(
+                factory = MusicPlayerViewModel.Factory(
+                    repository = container.musicRepository,
+                ),
+            )
+            val configArchiveViewModel: ConfigArchiveViewModel = viewModel(
+                factory = ConfigArchiveViewModel.Factory(
+                    archiveManager = container.archiveManager,
+                ),
+            )
             val communityViewModel: CommunityProfileViewModel = viewModel(
                 factory = CommunityProfileViewModel.Factory(
                     communityRepository = container.communityPreferencesRepository,
@@ -154,50 +166,7 @@ class MainActivity : ComponentActivity() {
             }
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val themeState by themeViewModel.uiState.collectAsStateWithLifecycle()
-            val timerUiState by timerViewModel.uiState.collectAsStateWithLifecycle()
 
-            LaunchedEffect(
-                uiState.accountProfile?.uid,
-                uiState.accountProfile?.username,
-                uiState.profileDisplayName,
-                uiState.accountProfile?.email,
-                uiState.accountProfile?.emailVerified,
-            ) {
-                assistantViewModel.bindAuthenticatedUser(uiState.accountProfile?.uid)
-                communityViewModel.bindAccount(
-                    uid = uiState.accountProfile?.uid,
-                    username = uiState.accountProfile?.username,
-                    displayName = uiState.profileDisplayName,
-                    email = uiState.accountProfile?.email,
-                    emailVerified = uiState.accountProfile?.emailVerified == true,
-                )
-            }
-            // Automatic cloud sync on startup, sign-in, and whenever connectivity returns
-            LaunchedEffect(
-                uiState.accountProfile?.uid,
-                uiState.cloudSyncEnabled,
-                uiState.isCloudOnline,
-            ) {
-                if (!uiState.accountProfile?.uid.isNullOrBlank() && uiState.cloudSyncEnabled && uiState.isCloudOnline) {
-                    viewModel.syncCloudData(pullFromCloud = true)
-                }
-            }
-            // Automatic debounced cloud push whenever local solves change
-            LaunchedEffect(
-                uiState.accountProfile?.uid,
-                uiState.cloudSyncEnabled,
-                uiState.isCloudOnline,
-                timerUiState.stats.totalCount,
-            ) {
-                if (!uiState.accountProfile?.uid.isNullOrBlank() &&
-                    uiState.cloudSyncEnabled &&
-                    uiState.isCloudOnline &&
-                    timerUiState.stats.totalCount > 0
-                ) {
-                    kotlinx.coroutines.delay(1_500L)
-                    viewModel.syncCloudData(pullFromCloud = false)
-                }
-            }
             LaunchedEffect(uiState.offlineOnlyAssistant) {
                 assistantViewModel.setOfflineOnlyMode(uiState.offlineOnlyAssistant)
             }
@@ -232,6 +201,8 @@ class MainActivity : ComponentActivity() {
                         cameraTimerViewModel = cameraTimerViewModel,
                         externalTimerViewModel = externalTimerViewModel,
                         smartCubeViewModel = smartCubeViewModel,
+                        musicPlayerViewModel = musicPlayerViewModel,
+                        configArchiveViewModel = configArchiveViewModel,
                         communityViewModel = communityViewModel,
                         onImmersiveArChanged = { isImmersiveArActive.value = it },
                     )

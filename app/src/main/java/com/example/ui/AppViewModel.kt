@@ -244,12 +244,8 @@ class AppViewModel(
         transientState,
     ) { prefs: UserPreferences, transient: TransientAuthState ->
         val activeProfile = transient.verifiedProfile ?: safeCurrentUser()
-        val effectiveSessionMode = when {
-            activeProfile != null -> SessionMode.AUTHENTICATED
-            prefs.sessionMode == SessionMode.GUEST -> SessionMode.GUEST
-            else -> SessionMode.LOGGED_OUT
-        }
-
+        // V1.0.0 local-first mode: Welcome -> Onboarding -> Local Workspace (no accounts, passwords, or Google Sign-In).
+        val effectiveSessionMode = SessionMode.GUEST
         val flowState: AppFlowState = when {
             transient.replayOnboarding -> AppFlowState.Onboarding(isReplay = true)
             !prefs.onboardingCompleted -> {
@@ -259,20 +255,7 @@ class AppViewModel(
                     AppFlowState.FirstLaunch
                 }
             }
-            transient.step == AuthScreenStep.SIGN_IN -> AppFlowState.SigningIn
-            transient.step == AuthScreenStep.SIGN_UP -> AppFlowState.Registering
-            transient.step == AuthScreenStep.FORGOT_PASSWORD -> AppFlowState.ForgotPassword
-            transient.step == AuthScreenStep.GOOGLE_REGISTRATION && transient.pendingGoogleIdentity != null ->
-                AppFlowState.GoogleRegistration(transient.pendingGoogleIdentity)
-            transient.step == AuthScreenStep.ACTIVATION_PENDING -> AppFlowState.EmailVerificationPending(
-                email = transient.pendingActivationEmail.orEmpty(),
-                status = transient.activationStatus,
-                message = transient.errorMessage ?: transient.infoMessage,
-            )
-            transient.step == AuthScreenStep.AUTH_ENTRY -> AppFlowState.AuthenticationEntry
-            activeProfile != null -> AppFlowState.Authenticated(activeProfile)
-            effectiveSessionMode == SessionMode.GUEST -> AppFlowState.Guest
-            else -> AppFlowState.AuthenticationEntry
+            else -> AppFlowState.Guest
         }
 
         AppUiState(
@@ -432,9 +415,10 @@ class AppViewModel(
                 preferredEvent = preferredEvent,
                 preferredMethod = preferredMethod,
             )
+            preferencesRepository.setSessionMode(SessionMode.GUEST)
             transientState.value = transientState.value.copy(
                 replayOnboarding = false,
-                step = if (wasReplay) AuthScreenStep.NONE else AuthScreenStep.AUTH_ENTRY,
+                step = AuthScreenStep.NONE,
                 errorMessage = null,
                 infoMessage = null,
             )
@@ -442,12 +426,12 @@ class AppViewModel(
     }
 
     fun skipOnboarding() {
-        val wasReplay = transientState.value.replayOnboarding
         viewModelScope.launch {
             preferencesRepository.setOnboardingCompleted(true)
+            preferencesRepository.setSessionMode(SessionMode.GUEST)
             transientState.value = transientState.value.copy(
                 replayOnboarding = false,
-                step = if (wasReplay) AuthScreenStep.NONE else AuthScreenStep.AUTH_ENTRY,
+                step = AuthScreenStep.NONE,
                 errorMessage = null,
                 infoMessage = null,
             )

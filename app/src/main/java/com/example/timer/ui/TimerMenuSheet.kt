@@ -20,11 +20,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
@@ -95,6 +97,9 @@ fun TimerMenuSheet(
     onOpenCameraTimer: (() -> Unit)? = null,
     onOpenAutoTrackSettings: (() -> Unit)? = null,
     onOpenExternalTimer: (() -> Unit)? = null,
+    onOpenMusicPlayer: () -> Unit = {},
+    onOpenConfigArchive: () -> Unit = {},
+    onOpenChangelog: () -> Unit = {},
     externalTimerStatusLabel: String? = null,
     onToggleFullscreen: () -> Unit,
     onUpdateStyle: ((com.example.timer.model.TimerStyleConfig) -> com.example.timer.model.TimerStyleConfig) -> Unit,
@@ -392,10 +397,43 @@ fun TimerMenuSheet(
                                 onDismiss()
                                 onOpenExternalTimer()
                             },
-                            showDivider = false,
+                            showDivider = true,
                             testTag = "menu_open_external_timer",
                         )
                     }
+                    MenuNavRow(
+                        icon = Icons.Outlined.MusicNote,
+                        title = "Music Player",
+                        trailing = "Local MP3",
+                        onClick = {
+                            onDismiss()
+                            onOpenMusicPlayer()
+                        },
+                        showDivider = true,
+                        testTag = "menu_open_music_player",
+                    )
+                    MenuNavRow(
+                        icon = Icons.Outlined.Archive,
+                        title = "Config & Archive",
+                        trailing = "Export / Import",
+                        onClick = {
+                            onDismiss()
+                            onOpenConfigArchive()
+                        },
+                        showDivider = true,
+                        testTag = "menu_open_config_archive",
+                    )
+                    MenuNavRow(
+                        icon = Icons.Outlined.History,
+                        title = "What's New (Changelog)",
+                        trailing = "Releases",
+                        onClick = {
+                            onDismiss()
+                            onOpenChangelog()
+                        },
+                        showDivider = false,
+                        testTag = "menu_open_changelog",
+                    )
                 }
             }
 

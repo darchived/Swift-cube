@@ -2,6 +2,7 @@ package com.example.core
 
 import android.content.Context
 import android.util.Log
+import com.example.archive.ArchiveManager
 import com.example.assistant.AssistantHistoryRepository
 import com.example.assistant.AssistantProvider
 import com.example.assistant.DataStoreAssistantHistoryRepository
@@ -22,6 +23,8 @@ import com.example.externaltimer.ExternalTimerManager
 import com.example.externaltimer.ExternalTimerRepository
 import com.example.methodbook.DataStoreMethodBookPreferencesRepository
 import com.example.methodbook.MethodBookPreferencesRepository
+import com.example.music.DataStoreMusicRepository
+import com.example.music.MusicRepository
 import com.example.personalization.AppThemePreferencesRepository
 import com.example.personalization.DataStoreAppThemePreferencesRepository
 import com.example.playground.DataStorePlaygroundPreferencesRepository
@@ -77,6 +80,8 @@ interface AppContainer {
     val solveRepository: SolveRepository
     val scrambleService: ScrambleService
     val backupManager: BackupManager
+    val musicRepository: MusicRepository
+    val archiveManager: ArchiveManager
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -253,5 +258,18 @@ class DefaultAppContainer(context: Context) : AppContainer {
 
     override val backupManager: BackupManager by lazy {
         BackupManager(solveRepository)
+    }
+
+    override val musicRepository: MusicRepository by lazy {
+        DataStoreMusicRepository.create(appContext)
+    }
+
+    override val archiveManager: ArchiveManager by lazy {
+        ArchiveManager(
+            themeRepository = themePreferencesRepository,
+            timerPreferencesRepository = timerPreferencesRepository,
+            backupManager = backupManager,
+            musicRepository = musicRepository,
+        )
     }
 }

@@ -129,11 +129,10 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
                         "• Cube Solver (Phase 4): Active for 2×2 (optimal BFS <= 11 HTM) and 3×3 (Kociemba Two-Phase), with strict mathematical validation, mandatory move-verification, manual sticker editor, CameraX guided 6-face scanner, step-by-step playback, and saved history.\n" +
                         "• Interactive Method Book (Phase 5): Active with 4-stage learning, verified Algorithm Library, Daily Challenges, Skill Achievements, and evidence-gated Mastery tracking (${context.methodBookMasteredCount}/${context.methodBookTotalLessons.coerceAtLeast(1)} mastered).\n" +
                         "• Training & Performance Lab (Phase 6): Active with Training Dashboard, optimal Cross Trainer (<= 8 HTM BFS), F2L/OLL/PLL Recognition & Practice Trainers, Algorithm Execution Timing Lab, Inspection & Planning Trainer (isolated from Timer DB), personalized adaptive training plans, and Statistics & Progress tracking (${context.trainingTotalSessions} drills logged, today ${context.trainingTodaySessions}/${context.trainingDailyGoal}).\n" +
-                        "• Local storage: Room DB for Timer solves/sessions, DataStore for theme, playground, solver, method book, training & assistant history.\n" +
-                        "• Cloud & AI: Firebase Authentication (Google Sign-In), Cloud Firestore sync, and Firebase AI Logic Gemini assistant with automatic offline fallback.",
+                        "• Local storage: Room DB for Timer solves/sessions and DataStore for personalization, music, playground, solver, method book, training & assistant history. Export selective .json archives in Settings.",
                     actions = listOf(
-                        AssistantAction("Open Training Lab", PlatformModules.ROUTE_TRAINING),
-                        AssistantAction("Open Community", PlatformModules.ROUTE_COMMUNITY),
+                        AssistantAction("What's New", PlatformModules.ROUTE_CHANGELOG),
+                        AssistantAction("Config & Archive", PlatformModules.ROUTE_CONFIG_ARCHIVE),
                         AssistantAction("Open 3D Playground", PlatformModules.ROUTE_PLAYGROUND),
                     ),
                 )
@@ -506,7 +505,7 @@ class OfflineSpeedcubingAssistantProvider : AssistantProvider {
             text = "$summaryLine$weakLine\n\n$tipBlock",
             actions = listOf(
                 AssistantAction("Open Training Lab", PlatformModules.ROUTE_TRAINING),
-                AssistantAction("Open Community", PlatformModules.ROUTE_COMMUNITY),
+                AssistantAction("Open Timer", PlatformModules.ROUTE_TIMER),
             ),
         )
     }

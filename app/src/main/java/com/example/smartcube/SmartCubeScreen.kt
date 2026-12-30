@@ -33,12 +33,19 @@ import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.BluetoothConnected
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SignalCellularAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +55,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.widthIn
+import com.example.timer.cube.CubeState
+import com.example.timer.cube.ScrambleDiagram2D
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,9 +100,14 @@ fun SmartCubeScreen(
     appearance: CubeAppearanceConfig = CubeAppearanceConfig(),
     timerPrecision: TimePrecision = TimePrecision.CENTISECONDS,
     onBack: () -> Unit,
+    onOpenSettings: () -> Unit = {},
+    onOpenConfigArchive: () -> Unit = {},
+    onOpenMusicPlayer: () -> Unit = {},
+    onOpenChangelog: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val themeCfg = LocalAppThemeConfig.current
+    var showOverflowMenu by remember { mutableStateOf(false) }
     val hasActiveWallpaper = themeCfg.isUsingCustomWallpaper ||
         themeCfg.isUsingLiveWallpaper ||
         themeCfg.hasBuiltInWallpaperOverride ||
@@ -163,12 +183,17 @@ fun SmartCubeScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val sub = when (val cs = uiState.connectionState) {
-                    is SmartCubeConnectionState.Connected -> "${cs.device.name} · Connected"
-                    is SmartCubeConnectionState.Connecting -> "Connecting to ${cs.device.name}..."
-                    SmartCubeConnectionState.Scanning -> "Scanning nearby BLE smart cubes..."
-                    is SmartCubeConnectionState.Error -> "Connection attention needed"
-                    SmartCubeConnectionState.Disconnected -> "Disconnected · Connect cube to unlock 3D AR"
+                val sub = when {
+                    uiState.isVirtualCubeVisible -> {
+                        val cs = uiState.connectionState as SmartCubeConnectionState.Connected
+                        "${cs.device.name} · Connected"
+                    }
+                    uiState.continueWithoutCube -> "No cube connected · Timer & 2D preview only"
+                    uiState.connectionState is SmartCubeConnectionState.Connecting ->
+                        "Connecting to ${(uiState.connectionState as SmartCubeConnectionState.Connecting).device.name}..."
+                    uiState.connectionState is SmartCubeConnectionState.Scanning -> "Scanning nearby BLE smart cubes..."
+                    uiState.connectionState is SmartCubeConnectionState.Error -> "Connection attention needed"
+                    else -> "Disconnected · Connect cube to unlock 3D AR"
                 }
                 Text(
                     text = sub,
@@ -189,6 +214,67 @@ fun SmartCubeScreen(
                         imageVector = Icons.Outlined.LinkOff,
                         contentDescription = "Disconnect smart cube",
                         tint = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+            Box {
+                IconButton(
+                    onClick = { showOverflowMenu = true },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("smart_cube_more_menu_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.MoreVert,
+                        contentDescription = "More options",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                DropdownMenu(
+                    expanded = showOverflowMenu,
+                    onDismissRequest = { showOverflowMenu = false },
+                ) {
+                    if (uiState.continueWithoutCube && !uiState.isVirtualCubeVisible) {
+                        DropdownMenuItem(
+                            text = { Text("Connect Smart Cube") },
+                            leadingIcon = { Icon(Icons.Outlined.Bluetooth, contentDescription = null) },
+                            onClick = {
+                                showOverflowMenu = false
+                                viewModel.exitNoCubeMode()
+                            },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Music Player") },
+                        leadingIcon = { Icon(Icons.Outlined.MusicNote, contentDescription = null) },
+                        onClick = {
+                            showOverflowMenu = false
+                            onOpenMusicPlayer()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Config & Archive") },
+                        leadingIcon = { Icon(Icons.Outlined.Archive, contentDescription = null) },
+                        onClick = {
+                            showOverflowMenu = false
+                            onOpenConfigArchive()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("What's New") },
+                        leadingIcon = { Icon(Icons.Outlined.History, contentDescription = null) },
+                        onClick = {
+                            showOverflowMenu = false
+                            onOpenChangelog()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Settings") },
+                        leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                        onClick = {
+                            showOverflowMenu = false
+                            onOpenSettings()
+                        },
                     )
                 }
             }
@@ -252,6 +338,17 @@ fun SmartCubeScreen(
                 timerPrecision = timerPrecision,
                 modifier = Modifier.weight(1f),
             )
+        } else if (uiState.continueWithoutCube) {
+            NoCubeTimerWorkspace(
+                uiState = uiState,
+                themeCfg = themeCfg,
+                timerPrecision = timerPrecision,
+                onToggleTimer = viewModel::toggleNoCubeTimer,
+                onResetTimer = viewModel::resetNoCubeTimer,
+                onNewScramble = viewModel::generateNewScramble,
+                onConnectCube = viewModel::exitNoCubeMode,
+                modifier = Modifier.weight(1f),
+            )
         } else {
             DisconnectedSmartCubeContent(
                 uiState = uiState,
@@ -266,6 +363,7 @@ fun SmartCubeScreen(
                     }
                 },
                 onConnect = viewModel::connect,
+                onContinueAnyway = viewModel::enterNoCubeMode,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -278,6 +376,7 @@ private fun DisconnectedSmartCubeContent(
     themeCfg: AppThemeConfig,
     onRequestScan: () -> Unit,
     onConnect: (DiscoveredSmartCube) -> Unit,
+    onContinueAnyway: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isScanning = uiState.connectionState is SmartCubeConnectionState.Scanning
@@ -343,9 +442,10 @@ private fun DisconnectedSmartCubeContent(
                     textAlign = TextAlign.Center,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Button(
                         onClick = onRequestScan,
@@ -361,6 +461,14 @@ private fun DisconnectedSmartCubeContent(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(if (isScanning) "Stop scanning" else "Scan for smart cubes")
+                    }
+                    OutlinedButton(
+                        onClick = onContinueAnyway,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("smart_cube_continue_anyway_button"),
+                    ) {
+                        Text("Continue Anyway")
                     }
                 }
                 if (!uiState.bleSupported) {
@@ -469,6 +577,184 @@ private fun DisconnectedSmartCubeContent(
         }
         item {
             Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+/**
+ * V1.0.0 "Continue Anyway" workspace when no real BLE smart cube is connected.
+ * Strictly renders NO 3D virtual cube — ONLY:
+ * - Timer (tap to start/stop)
+ * - Scrambler
+ * - Small 2D scramble preview
+ * - Vertical 3-dots menu in top header (Settings, Configs, Music, Changelog, Connect Cube)
+ */
+@Composable
+private fun NoCubeTimerWorkspace(
+    uiState: SmartCubeUiState,
+    themeCfg: AppThemeConfig,
+    timerPrecision: TimePrecision,
+    onToggleTimer: () -> Unit,
+    onResetTimer: () -> Unit,
+    onNewScramble: () -> Unit,
+    onConnectCube: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val previewCubeState = remember(uiState.scrambleText) {
+        if (uiState.scrambleText.isBlank()) {
+            CubeState.solved(3)
+        } else {
+            runCatching { CubeState.solved(3).applyScramble(uiState.scrambleText) }
+                .getOrElse { CubeState.solved(3) }
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Sm)
+            .testTag("smart_cube_no_cube_workspace"),
+        verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
+    ) {
+        // Scrambler card
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .applyUiStyleBlend(
+                    config = themeCfg,
+                    baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    maxCornerDp = 22f,
+                )
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .testTag("smart_cube_no_cube_scrambler"),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "3×3 SCRAMBLE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "No cube connected",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Text(
+                text = uiState.scrambleText.ifBlank { "Generating scramble..." },
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontFeatureSettings = "tnum",
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                OutlinedButton(
+                    onClick = onNewScramble,
+                    enabled = !uiState.scrambleLoading,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("smart_cube_no_cube_new_scramble"),
+                ) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("New Scramble")
+                }
+                OutlinedButton(
+                    onClick = onConnectCube,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("smart_cube_no_cube_troubleshoot"),
+                ) {
+                    Icon(Icons.Outlined.Bluetooth, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Connect")
+                }
+            }
+        }
+
+        // Main Timer pad (NO 3D virtual cube rendered here)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .applyUiStyleBlend(
+                    config = themeCfg,
+                    baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    maxCornerDp = 28f,
+                )
+                .clickable(onClick = onToggleTimer)
+                .testTag("smart_cube_no_cube_timer"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = TimeFormatter.format(uiState.noCubeElapsedMs, timerPrecision),
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum",
+                        letterSpacing = 0.5.sp,
+                    ),
+                    color = if (uiState.noCubeTimerRunning) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    maxLines = 1,
+                )
+                Text(
+                    text = if (uiState.noCubeTimerRunning) "Tap anywhere to stop" else "Tap to start timer",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!uiState.noCubeTimerRunning && uiState.noCubeElapsedMs > 0L) {
+                    OutlinedButton(
+                        onClick = onResetTimer,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text("Reset")
+                    }
+                }
+            }
+        }
+
+        // Small 2D scramble preview (explicitly NO 3D virtual cube)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = SwiftCubeSpacing.Sm),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(min = 148.dp, max = 188.dp)
+                    .height(112.dp)
+                    .applyUiStyleBlend(
+                        config = themeCfg,
+                        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        maxCornerDp = 18f,
+                    )
+                    .padding(8.dp)
+                    .testTag("smart_cube_no_cube_2d_preview"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ScrambleDiagram2D(
+                    cubeState = previewCubeState,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 }

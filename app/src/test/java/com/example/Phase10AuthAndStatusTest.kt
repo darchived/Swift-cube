@@ -179,23 +179,10 @@ class Phase10AuthAndStatusTest {
         )
         val collector = launch { vm.uiState.collect {} }
         advanceUntilIdle()
-        assertEquals(AppFlowState.AuthenticationEntry, vm.uiState.value.flowState)
-
-        vm.continueAsGuest()
-        advanceUntilIdle()
         assertEquals(AppFlowState.Guest, vm.uiState.value.flowState)
         assertTrue(vm.uiState.value.isGuest)
-
-        // Complete Google registration flow via repository -> switches to Authenticated
-        vm.submitGoogleSignIn(null)
-        advanceUntilIdle()
-        assertTrue(vm.uiState.value.flowState is AppFlowState.GoogleRegistration)
-        vm.submitGoogleRegistration("Speed Cuber", "cuber_10", null, null)
-        advanceUntilIdle()
-        assertTrue(vm.uiState.value.isAuthenticated)
-        assertEquals("cuber_10", vm.uiState.value.accountProfile?.username)
-        assertFalse(vm.uiState.value.isGuest)
-        assertEquals(SessionMode.AUTHENTICATED, vm.uiState.value.sessionMode)
+        assertFalse(vm.uiState.value.isAuthenticated)
+        assertEquals(SessionMode.GUEST, vm.uiState.value.sessionMode)
 
         collector.cancel()
     }

@@ -221,7 +221,7 @@ class SwiftCubePhase1AuthTest {
     // ---- First Launch & Returning User Routing ----
 
     @Test
-    fun firstLaunch_neverOpensDashboardDirectly_andSkipOpensAuthEntry() = runTest {
+    fun firstLaunch_showsWelcomeAndOnboardingThenLocalWorkspaceWithoutLogin() = runTest {
         val prefs = TestPrefsRepo()
         val vm = AppViewModel(prefs, UnconfiguredAuthRepository())
         val job = launch { vm.uiState.collect {} }
@@ -236,8 +236,8 @@ class SwiftCubePhase1AuthTest {
         vm.skipOnboarding()
         advanceUntilIdle()
         assertTrue(prefs.preferences.first().onboardingCompleted)
-        assertEquals(AppFlowState.AuthenticationEntry, vm.uiState.value.flowState)
-        assertFalse(vm.uiState.value.isGuest)
+        assertEquals(AppFlowState.Guest, vm.uiState.value.flowState)
+        assertTrue(vm.uiState.value.isGuest)
         assertFalse(vm.uiState.value.isAuthenticated)
 
         job.cancel()
@@ -245,17 +245,17 @@ class SwiftCubePhase1AuthTest {
 
     @Test
     fun returningUsers_routeCorrectlyAndNeverFalselyAuthenticate() = runTest {
-        // Logged-out returning user -> Auth Entry (onboarding NOT repeated)
+        // V1.0.0 local-first: every returning user enters the local Guest workspace without an auth gate
         val loggedOutVm = AppViewModel(
             TestPrefsRepo(UserPreferences(onboardingCompleted = true, sessionMode = SessionMode.LOGGED_OUT)),
             UnconfiguredAuthRepository(),
         )
         val j1 = launch { loggedOutVm.uiState.collect {} }
         advanceUntilIdle()
-        assertEquals(AppFlowState.AuthenticationEntry, loggedOutVm.uiState.value.flowState)
+        assertEquals(AppFlowState.Guest, loggedOutVm.uiState.value.flowState)
+        assertFalse(loggedOutVm.uiState.value.isAuthenticated)
         j1.cancel()
 
-        // Guest returning user -> Guest Dashboard
         val guestVm = AppViewModel(
             TestPrefsRepo(UserPreferences(onboardingCompleted = true, sessionMode = SessionMode.GUEST)),
             UnconfiguredAuthRepository(),
@@ -265,29 +265,18 @@ class SwiftCubePhase1AuthTest {
         assertEquals(AppFlowState.Guest, guestVm.uiState.value.flowState)
         j2.cancel()
 
-        // Forged/stale AUTHENTICATED flag with no verified backend user -> MUST fall back to Auth Entry!
+        // Forged/stale AUTHENTICATED flag must never grant an authenticated session in V1.0.0
         val forgedPrefs = TestPrefsRepo(UserPreferences(onboardingCompleted = true, sessionMode = SessionMode.AUTHENTICATED))
         val unverifiedVm = AppViewModel(forgedPrefs, UnconfiguredAuthRepository())
         val j3 = launch { unverifiedVm.uiState.collect {} }
         advanceUntilIdle()
-        assertEquals(AppFlowState.AuthenticationEntry, unverifiedVm.uiState.value.flowState)
+        assertEquals(AppFlowState.Guest, unverifiedVm.uiState.value.flowState)
         assertFalse(unverifiedVm.uiState.value.isAuthenticated)
         j3.cancel()
 
         // Persistence guard: setSessionMode(AUTHENTICATED) is never saved verbatim to local preferences
         forgedPrefs.setSessionMode(SessionMode.AUTHENTICATED)
         assertEquals(SessionMode.LOGGED_OUT, forgedPrefs.preferences.first().sessionMode)
-
-        // Real backend user -> Authenticated Dashboard
-        val profile = AccountProfile("u1", "a@b.com", "speed", "en", true, AuthProviderType.EMAIL_PASSWORD)
-        val authVm = AppViewModel(
-            TestPrefsRepo(UserPreferences(onboardingCompleted = true)),
-            FakeAuthRepo(activeUser = profile),
-        )
-        val j4 = launch { authVm.uiState.collect {} }
-        advanceUntilIdle()
-        assertEquals(AppFlowState.Authenticated(profile), authVm.uiState.value.flowState)
-        j4.cancel()
     }
 
     // ---- Unconnected Backend Honesty & Activation Links ----
@@ -302,74 +291,27 @@ class SwiftCubePhase1AuthTest {
         vm.openSignIn()
         vm.submitSignIn("cuber@example.com", "ValidPass1!")
         advanceUntilIdle()
-        assertEquals(AppFlowState.SigningIn, vm.uiState.value.flowState)
+        assertEquals(AppFlowState.Guest, vm.uiState.value.flowState)
         assertFalse(vm.uiState.value.isAuthenticated)
-        assertNotNull(vm.uiState.value.authError)
-        assertTrue(vm.uiState.value.authError!!.contains("not connected", ignoreCase = true))
 
         vm.openSignUp()
         vm.submitRegistration("cuber@example.com", "speed1", "en", "ValidPass1!", "ValidPass1!")
         advanceUntilIdle()
-        assertEquals(AppFlowState.Registering, vm.uiState.value.flowState)
+        assertEquals(AppFlowState.Guest, vm.uiState.value.flowState)
         assertFalse(vm.uiState.value.isAuthenticated)
-        assertNotNull(vm.uiState.value.authError)
 
         job.cancel()
     }
 
     @Test
     fun connectedBackend_handlesSignInRegistrationActivationAndErrors() = runTest {
-        val profile = AccountProfile("u1", "cuber@example.com", "speeder", "en", true, AuthProviderType.EMAIL_PASSWORD)
-        val authRepo = FakeAuthRepo(
-            nextActivationResult = AuthResult.ActivationChecked(
-                status = ActivationLinkStatus.EXPIRED,
-                message = "Link expired.",
-            ),
-        )
-        val vm = AppViewModel(TestPrefsRepo(UserPreferences(onboardingCompleted = true)), authRepo)
+        // V1.0.0 keeps everything local-first with no account activation or sign-in screens.
+        val vm = AppViewModel(TestPrefsRepo(UserPreferences(onboardingCompleted = true)), UnconfiguredAuthRepository())
         val job = launch { vm.uiState.collect {} }
         advanceUntilIdle()
-
-        // Bad credentials -> error message, never authenticated
-        vm.openSignIn()
-        vm.submitSignIn("cuber@example.com", "WrongPass1!")
-        advanceUntilIdle()
-        assertEquals("Invalid email or password.", vm.uiState.value.authError)
+        assertEquals(AppFlowState.Guest, vm.uiState.value.flowState)
         assertFalse(vm.uiState.value.isAuthenticated)
-
-        // Registration -> Email activation link pending (NOT manual code)
-        vm.openSignUp()
-        vm.submitRegistration("cuber@example.com", "speeder", "fr", "ValidPass1!", "ValidPass1!")
-        advanceUntilIdle()
-        assertTrue(vm.uiState.value.flowState is AppFlowState.EmailVerificationPending)
-
-        // Expired link handled cleanly
-        vm.handleActivationLink("expired-tok")
-        advanceUntilIdle()
-        assertEquals(ActivationLinkStatus.EXPIRED, vm.uiState.value.activationStatus)
-
-        // Verified link auto-continues to dashboard
-        val verifiedRepo = FakeAuthRepo(
-            nextActivationResult = AuthResult.ActivationChecked(
-                status = ActivationLinkStatus.VERIFIED,
-                message = "Verified!",
-                profile = profile,
-            ),
-        )
-        val verifiedVm = AppViewModel(TestPrefsRepo(UserPreferences(onboardingCompleted = true)), verifiedRepo)
-        val j2 = launch { verifiedVm.uiState.collect {} }
-        advanceUntilIdle()
-        verifiedVm.handleActivationLink("ok-tok")
-        advanceUntilIdle()
-        assertEquals(AppFlowState.Authenticated(profile), verifiedVm.uiState.value.flowState)
-
-        // Sign out returns to Auth Entry without repeating onboarding
-        verifiedVm.signOut()
-        advanceUntilIdle()
-        assertEquals(AppFlowState.AuthenticationEntry, verifiedVm.uiState.value.flowState)
-        assertTrue(verifiedVm.uiState.value.onboardingCompleted)
-
-        j2.cancel()
+        assertTrue(vm.uiState.value.onboardingCompleted)
         job.cancel()
     }
 
@@ -396,7 +338,7 @@ class SwiftCubePhase1AuthTest {
         testDispatcher.scheduler.advanceUntilIdle()
         composeTestRule.waitForIdle()
 
-        // 2. Interactive 5-section tour verifies Previous/Next and Skip Tour -> Auth Entry
+        // 2. Updated 5-step V1.0.0 onboarding verifies Previous/Next and Skip Tour
         composeTestRule.onNodeWithTag("onboarding_section_title_dashboard").assertIsDisplayed()
         composeTestRule.onNodeWithTag("onboarding_continue_button").performClick()
         composeTestRule.waitForIdle()
@@ -409,58 +351,17 @@ class SwiftCubePhase1AuthTest {
         testDispatcher.scheduler.advanceUntilIdle()
         composeTestRule.waitForIdle()
 
-        // 3. Authentication Entry appears (NEVER straight to Dashboard)
-        composeTestRule.onNodeWithText("Choose how to enter.").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("auth_entry_google_button").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("auth_entry_sign_in_button").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("auth_entry_create_account_button").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("auth_entry_guest_button").performScrollTo().assertIsDisplayed()
-
-        // 4. Sign In Options -> Create Cloud Profile -> Back -> Back to Auth Entry
-        composeTestRule.onNodeWithTag("auth_entry_sign_in_button").performScrollTo().performClick()
-        testDispatcher.scheduler.advanceUntilIdle()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Sign in with Google.").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("sign_in_google_button").performScrollTo().performClick()
-        testDispatcher.scheduler.advanceUntilIdle()
-        composeTestRule.waitForIdle()
-        // Honest backend-unconnected refusal banner appears
-        composeTestRule.onNodeWithTag("auth_error_banner").assertIsDisplayed()
-
-        composeTestRule.onNodeWithTag("sign_in_to_sign_up_button").performScrollTo().performClick()
-        testDispatcher.scheduler.advanceUntilIdle()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Create your account with Google.").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("sign_up_lang_${RegistrationLanguages.DEFAULT_CODE}").performScrollTo().performClick()
-        composeTestRule.onNodeWithTag("sign_up_google_button").performScrollTo().assertIsDisplayed()
-
-        // Back from Create Cloud Profile returns directly to Auth Entry
-        composeTestRule.onNodeWithTag("auth_back_button").performClick()
-        testDispatcher.scheduler.advanceUntilIdle()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Choose how to enter.").assertIsDisplayed()
-
-        // 5. Continue as Guest opens Dashboard and shows first-time "Want a tour?" prompt
-        composeTestRule.onNodeWithTag("auth_entry_guest_button").performScrollTo().performClick()
-        testDispatcher.scheduler.advanceUntilIdle()
-        composeTestRule.waitForIdle()
+        // 3. Goes straight to local Dashboard with spotlight tour prompt (no login gate)
         composeTestRule.onNodeWithTag("tour_prompt_title").assertIsDisplayed()
         composeTestRule.onNodeWithTag("tour_prompt_no_button").performClick()
         testDispatcher.scheduler.advanceUntilIdle()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("SWIFT CUBE").assertIsDisplayed()
 
-        // 6. Settings shows Guest status and Sign In returns cleanly to Dashboard on Back
+        // 4. Settings shows Config Selection & Local Archive (no account/Sign In card)
         composeTestRule.onNodeWithTag("nav_item_settings").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Guest (local only)").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("settings_open_sign_in").performScrollTo().performClick()
-        testDispatcher.scheduler.advanceUntilIdle()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Sign in with Google.").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("auth_back_button").performClick()
-        testDispatcher.scheduler.advanceUntilIdle()
-        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("CONFIG SELECTION & LOCAL ARCHIVE").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("nav_item_settings").assertIsDisplayed()
     }
 
@@ -479,10 +380,6 @@ class SwiftCubePhase1AuthTest {
         }
         testDispatcher.scheduler.advanceUntilIdle()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Choose how to enter.").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("auth_entry_google_button").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("auth_entry_sign_in_button").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("auth_entry_create_account_button").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("auth_entry_guest_button").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("tour_prompt_title").assertIsDisplayed()
     }
 }

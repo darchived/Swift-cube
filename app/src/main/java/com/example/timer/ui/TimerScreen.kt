@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.Close
@@ -28,10 +29,14 @@ import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,9 +72,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import com.example.personalization.PersonalizationColorMath
+import com.example.personalization.applyUiStyleBlend
 import com.example.timer.model.SolvePenalty
 import com.example.timer.model.TimeFormatter
 import com.example.timer.model.TimerPhase
+import com.example.ui.theme.LocalAppThemeConfig
 import com.example.ui.theme.SwiftCubeSpacing
 
 @Composable
@@ -87,11 +97,15 @@ fun TimerScreen(
     onOpenCameraTimer: (() -> Unit)? = null,
     onOpenAutoTrackSettings: (() -> Unit)? = null,
     onOpenExternalTimer: (() -> Unit)? = null,
+    onOpenMusicPlayer: () -> Unit = {},
+    onOpenConfigArchive: () -> Unit = {},
+    onOpenChangelog: () -> Unit = {},
     externalTimerStatusLabel: String? = null,
     onExternalKeyEvent: ((android.view.KeyEvent) -> Boolean)? = null,
 ) {
     val style = uiState.settings.style
     val colors = resolveTimerColors(style)
+    val themeCfg = LocalAppThemeConfig.current
     val phase = uiState.snapshot.phase
     val isTimingOrHolding = phase == TimerPhase.RUNNING || phase == TimerPhase.READY
     val clipboard = LocalClipboardManager.current
@@ -102,9 +116,10 @@ fun TimerScreen(
     var showEventDialog by remember { mutableStateOf(false) }
     var showSessionDialog by remember { mutableStateOf(false) }
     var showMenuSheet by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
     var confirmDeleteLast by remember { mutableStateOf(false) }
     var confirmUndoLast by remember { mutableStateOf(false) }
-    val isModalOpen = showEventDialog || showSessionDialog || showMenuSheet || confirmDeleteLast || confirmUndoLast
+    val isModalOpen = showEventDialog || showSessionDialog || showMenuSheet || showOverflowMenu || confirmDeleteLast || confirmUndoLast
 
     LaunchedEffect(isModalOpen) {
         if (isModalOpen && phase == TimerPhase.READY) {
@@ -197,124 +212,182 @@ fun TimerScreen(
                 }
             },
     ) {
-        // Top control bar (hidden while running/ready or fullscreen; responsive so pills never clip on narrow phones)
+        // Top control bar (hidden while running/ready; frosted glass pill matching Smart Cube AR)
         if (!isTimingOrHolding) {
-            Surface(
-                color = colors.controlBar,
-                border = if (style.toolbarOutlined && style.borderWidthDp > 0.05f) {
-                    BorderStroke(style.borderWidthDp.dp, colors.border)
-                } else {
-                    null
-                },
-                modifier = Modifier.fillMaxWidth(),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SwiftCubeSpacing.Md, vertical = SwiftCubeSpacing.Xs)
+                    .applyUiStyleBlend(
+                        config = themeCfg,
+                        baseColor = if (themeCfg.useDefaultPalette) colors.controlBar else MaterialTheme.colorScheme.surfaceContainerLow,
+                        primaryColor = MaterialTheme.colorScheme.primary,
+                        secondaryColor = MaterialTheme.colorScheme.secondary,
+                        borderColor = if (themeCfg.useDefaultPalette) colors.border else MaterialTheme.colorScheme.outlineVariant,
+                        maxCornerDp = 24f,
+                    ),
             ) {
-                androidx.compose.foundation.layout.BoxWithConstraints(
-                    modifier = Modifier.fillMaxWidth(),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = SwiftCubeSpacing.Sm, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xs),
                 ) {
-                    val isNarrow = maxWidth < 520.dp
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = SwiftCubeSpacing.Sm, vertical = SwiftCubeSpacing.Xs),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xs),
+                    Surface(
+                        onClick = { showEventDialog = true },
+                        color = colors.panel,
+                        border = BorderStroke(style.borderWidthDp.coerceAtLeast(0.5f).dp, colors.border),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("timer_event_button"),
                     ) {
-                        Surface(
-                            onClick = { showEventDialog = true },
-                            color = colors.panel,
-                            border = BorderStroke(style.borderWidthDp.coerceAtLeast(0.5f).dp, colors.border),
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("timer_event_button"),
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
-                                Text(
-                                    text = uiState.activeEvent.shortLabel,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = colors.timerText,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                            Text(
+                                text = uiState.activeEvent.shortLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.timerText,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
                         }
-                        Surface(
-                            onClick = { showSessionDialog = true },
-                            color = colors.panel,
-                            border = BorderStroke(style.borderWidthDp.coerceAtLeast(0.5f).dp, colors.border),
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.weight(1f, fill = false).heightIn(min = 48.dp).testTag("timer_session_button"),
-                        ) {
-                            Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.padding(horizontal = 12.dp)) {
-                                Text(
-                                    text = uiState.activeSession?.name ?: "Session",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = colors.timerText,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                    }
+                    Surface(
+                        onClick = { showSessionDialog = true },
+                        color = colors.panel,
+                        border = BorderStroke(style.borderWidthDp.coerceAtLeast(0.5f).dp, colors.border),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.weight(1f, fill = false).heightIn(min = 48.dp).testTag("timer_session_button"),
+                    ) {
+                        Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.padding(horizontal = 12.dp)) {
+                            Text(
+                                text = uiState.activeSession?.name ?: "Session",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.timerText,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                        Spacer(modifier = Modifier.weight(1f))
-                        if (!uiState.settings.fullscreenMode && onOpenCameraTimer != null && uiState.settings.arTimerEnabled) {
-                            IconButton(
-                                onClick = onOpenCameraTimer,
-                                modifier = Modifier.heightIn(min = 48.dp).testTag("timer_smart_cube_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Bluetooth,
-                                    contentDescription = "Open Smart Cube AR",
-                                    tint = colors.icon,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    if (!uiState.settings.fullscreenMode && onOpenCameraTimer != null && uiState.settings.arTimerEnabled) {
                         IconButton(
-                            onClick = {
-                                viewModel.updateSettings { it.copy(fullscreenMode = !it.fullscreenMode) }
-                            },
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("timer_fullscreen_button"),
+                            onClick = onOpenCameraTimer,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("timer_smart_cube_button"),
                         ) {
                             Icon(
-                                imageVector = if (uiState.settings.fullscreenMode) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
-                                contentDescription = "Toggle fullscreen timer",
+                                imageVector = Icons.Outlined.Bluetooth,
+                                contentDescription = "Open Smart Cube AR",
                                 tint = colors.icon,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
-                        if (!uiState.settings.fullscreenMode) {
-                            if (!isNarrow) {
-                                IconButton(onClick = { onOpenHistory(0) }, modifier = Modifier.heightIn(min = 48.dp).testTag("timer_history_button")) {
-                                    Icon(Icons.Outlined.History, contentDescription = "Solve history", tint = colors.icon, modifier = Modifier.size(20.dp))
-                                }
-                            }
-                            IconButton(onClick = { onOpenHistory(1) }, modifier = Modifier.heightIn(min = 48.dp).testTag("timer_stats_button")) {
-                                Icon(Icons.Outlined.BarChart, contentDescription = "Statistics", tint = colors.icon, modifier = Modifier.size(20.dp))
-                            }
-                            if (!isNarrow) {
-                                IconButton(onClick = onOpenCustomize, modifier = Modifier.heightIn(min = 48.dp).testTag("timer_customize_button")) {
-                                    Icon(Icons.Outlined.Palette, contentDescription = "Customize timer", tint = colors.icon, modifier = Modifier.size(20.dp))
-                                }
-                                IconButton(onClick = onOpenSettings, modifier = Modifier.heightIn(min = 48.dp).testTag("timer_settings_button")) {
-                                    Icon(Icons.Outlined.Settings, contentDescription = "Timer settings", tint = colors.icon, modifier = Modifier.size(20.dp))
-                                }
-                            }
-                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            viewModel.updateSettings { it.copy(fullscreenMode = !it.fullscreenMode) }
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("timer_fullscreen_button"),
+                    ) {
+                        Icon(
+                            imageVector = if (uiState.settings.fullscreenMode) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
+                            contentDescription = "Toggle fullscreen timer",
+                            tint = colors.icon,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Box {
                         IconButton(
-                            onClick = { showMenuSheet = true },
+                            onClick = { showOverflowMenu = true },
                             modifier = Modifier.heightIn(min = 48.dp).testTag("timer_menu_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Menu,
-                                contentDescription = "Open timer menu",
+                                imageVector = Icons.Outlined.MoreVert,
+                                contentDescription = "More timer options",
                                 tint = colors.icon,
                                 modifier = Modifier.size(22.dp),
                             )
                         }
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Music Player") },
+                                leadingIcon = { Icon(Icons.Outlined.MusicNote, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onOpenMusicPlayer()
+                                },
+                                modifier = Modifier.testTag("timer_overflow_music"),
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Config & Archive") },
+                                leadingIcon = { Icon(Icons.Outlined.Archive, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onOpenConfigArchive()
+                                },
+                                modifier = Modifier.testTag("timer_overflow_config"),
+                            )
+                            DropdownMenuItem(
+                                text = { Text("What's New") },
+                                leadingIcon = { Icon(Icons.Outlined.History, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onOpenChangelog()
+                                },
+                                modifier = Modifier.testTag("timer_overflow_changelog"),
+                            )
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Statistics") },
+                                leadingIcon = { Icon(Icons.Outlined.BarChart, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onOpenHistory(1)
+                                },
+                                modifier = Modifier.testTag("timer_stats_button"),
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Solve History") },
+                                leadingIcon = { Icon(Icons.Outlined.History, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onOpenHistory(0)
+                                },
+                                modifier = Modifier.testTag("timer_history_button"),
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Customize Timer") },
+                                leadingIcon = { Icon(Icons.Outlined.Palette, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onOpenCustomize()
+                                },
+                                modifier = Modifier.testTag("timer_customize_button"),
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Timer Settings") },
+                                leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onOpenSettings()
+                                },
+                                modifier = Modifier.testTag("timer_settings_button"),
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Full Timer Menu") },
+                                leadingIcon = { Icon(Icons.Outlined.Menu, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showMenuSheet = true
+                                },
+                                modifier = Modifier.testTag("timer_overflow_full_menu"),
+                            )
+                        }
                     }
                 }
-            }
-            if (style.borderWidthDp > 0.05f) {
-                HorizontalDivider(thickness = style.borderWidthDp.coerceIn(0.5f, 2f).dp, color = colors.border)
             }
         }
 
@@ -390,10 +463,21 @@ fun TimerScreen(
             )
         }
 
-        // Bottom quick-action control bar (scramble controls + last-solve penalties)
+        // Bottom quick-action control bar (frosted glass card matching Smart Cube AR)
         if (!isTimingOrHolding) {
-            HorizontalDivider(thickness = 1.dp, color = colors.border)
-            Surface(color = colors.controlBar, modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SwiftCubeSpacing.Md, vertical = SwiftCubeSpacing.Xs)
+                    .applyUiStyleBlend(
+                        config = themeCfg,
+                        baseColor = if (themeCfg.useDefaultPalette) colors.controlBar else MaterialTheme.colorScheme.surfaceContainerLow,
+                        primaryColor = MaterialTheme.colorScheme.primary,
+                        secondaryColor = MaterialTheme.colorScheme.secondary,
+                        borderColor = if (themeCfg.useDefaultPalette) colors.border else MaterialTheme.colorScheme.outlineVariant,
+                        maxCornerDp = 24f,
+                    ),
+            ) {
                 val scrambleControls: @Composable () -> Unit = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
@@ -605,6 +689,9 @@ fun TimerScreen(
             onOpenCameraTimer = onOpenCameraTimer,
             onOpenAutoTrackSettings = onOpenAutoTrackSettings,
             onOpenExternalTimer = onOpenExternalTimer,
+            onOpenMusicPlayer = onOpenMusicPlayer,
+            onOpenConfigArchive = onOpenConfigArchive,
+            onOpenChangelog = onOpenChangelog,
             externalTimerStatusLabel = externalTimerStatusLabel,
             onToggleFullscreen = {
                 viewModel.updateSettings { it.copy(fullscreenMode = !it.fullscreenMode) }
@@ -621,6 +708,9 @@ private fun PenaltyQuickButton(
     colors: ResolvedTimerColors,
     onClick: () -> Unit,
 ) {
+    val selectedTextColor = remember(colors.accent) {
+        Color(PersonalizationColorMath.computeOnAccentArgb(colors.accent.toArgb().toLong()).toInt())
+    }
     Surface(
         onClick = onClick,
         color = if (selected) colors.accent else colors.panel,
@@ -632,7 +722,7 @@ private fun PenaltyQuickButton(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (selected) colors.background else colors.timerText,
+                color = if (selected) selectedTextColor else colors.timerText,
             )
         }
     }

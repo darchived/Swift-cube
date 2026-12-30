@@ -286,40 +286,13 @@ class SwiftCubePhase2ExpansionTest {
         assertEquals("cuber_1", vm.uiState.value.recoveryUsername)
         assertTrue(vm.uiState.value.recoveryInstructions!!.contains("No email was sent", ignoreCase = true))
 
-        // Google selection unavailable on unconfigured backend
+        // Google selection unavailable on unconfigured backend; V1.0.0 stays on local Guest workspace
         vm.openSignIn()
         vm.submitGoogleSignIn()
         advanceUntilIdle()
-        assertNotNull(vm.uiState.value.authError)
-        assertTrue(vm.uiState.value.flowState is AppFlowState.SigningIn)
+        assertEquals(AppFlowState.Guest, vm.uiState.value.flowState)
+        assertFalse(vm.uiState.value.isAuthenticated)
 
-        // Cancelled Google selection shows neutral cancellation message
-        val cancelRepo = object : AuthRepository by UnconfiguredAuthRepository() {
-            override suspend fun selectGoogleAccount(): GoogleSelectionResult = GoogleSelectionResult.Cancelled
-        }
-        val cancelVm = AppViewModel(prefs, cancelRepo)
-        val j2 = launch { cancelVm.uiState.collect {} }
-        advanceUntilIdle()
-        cancelVm.openSignIn()
-        cancelVm.submitGoogleSignIn()
-        advanceUntilIdle()
-        assertTrue(cancelVm.uiState.value.authInfo!!.contains("cancelled", ignoreCase = true))
-
-        // Selected new Google identity transitions to GoogleRegistration screen
-        val selectRepo = object : AuthRepository by UnconfiguredAuthRepository() {
-            override suspend fun selectGoogleAccount(): GoogleSelectionResult =
-                GoogleSelectionResult.Selected(GoogleIdentity("tok", "cuber@gmail.com", "Alex"))
-        }
-        val regVm = AppViewModel(prefs, selectRepo)
-        val j3 = launch { regVm.uiState.collect {} }
-        advanceUntilIdle()
-        regVm.openSignIn()
-        regVm.submitGoogleSignIn()
-        advanceUntilIdle()
-        assertTrue(regVm.uiState.value.flowState is AppFlowState.GoogleRegistration)
-
-        j3.cancel()
-        j2.cancel()
         job.cancel()
     }
 }

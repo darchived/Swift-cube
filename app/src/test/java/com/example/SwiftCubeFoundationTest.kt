@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -121,26 +122,26 @@ class SwiftCubeFoundationTest {
         assertEquals("com.stardevs.swiftcube", AppVersion.applicationId)
 
         val expectedVersionCode = System.getenv("CI_VERSION_CODE")?.toIntOrNull()
-            ?.takeIf { it in 20..2_100_000_000 } ?: 20
+            ?.takeIf { it in 21..2_100_000_000 } ?: 21
         val expectedVersionName = System.getenv("CI_VERSION_NAME")?.takeIf { it.isNotBlank() }
-            ?: "1.0.7-beta"
+            ?: "1.0.0"
         val expectedDisplayVersion = System.getenv("CI_DISPLAY_VERSION")?.takeIf { it.isNotBlank() }
-            ?.replace("\"", "") ?: "v1.0.7-beta"
+            ?.replace("\"", "") ?: "v1.0.0"
 
         assertEquals(expectedVersionCode, AppVersion.versionCode)
         assertEquals(expectedVersionName, AppVersion.versionName)
         assertEquals(expectedDisplayVersion, AppVersion.displayVersion)
-        assertTrue(AppVersion.versionCode >= 20)
-        assertTrue(AppVersion.versionName.startsWith("1.0.7-beta"))
+        assertTrue(AppVersion.versionCode >= 21)
+        assertTrue(AppVersion.versionName.startsWith("1.0.0"))
         assertFalse(AppVersion.versionName.contains("0.9") || AppVersion.versionName.contains("0.10"))
-        assertTrue(AppVersion.displayVersion.startsWith("v1.0.7-beta"))
+        assertTrue(AppVersion.displayVersion.startsWith("v1.0.0"))
     }
 
     @Test
     fun platformModules_containsAll15UniqueDestinations() {
         val ids = PlatformModules.all.map { it.id }
-        assertEquals(14, ids.size)
-        assertEquals(14, ids.distinct().size)
+        assertEquals(18, ids.size)
+        assertEquals(18, ids.distinct().size)
 
         val expectedIds = setOf(
             "home",
@@ -156,6 +157,10 @@ class SwiftCubeFoundationTest {
             "community",
             "leaderboards",
             "achievements",
+            "smart_cube",
+            "music_player",
+            "changelog",
+            "config_archive",
             "settings",
         )
         assertEquals(expectedIds, ids.toSet())
@@ -167,8 +172,10 @@ class SwiftCubeFoundationTest {
         assertTrue(PlatformModules.findById("playground_3d")!!.isImplemented)
         assertTrue(PlatformModules.findById("solver")!!.isImplemented)
         assertTrue(PlatformModules.findById("training")!!.isImplemented)
-        assertTrue(PlatformModules.findById("community")!!.isImplemented)
-        assertTrue(PlatformModules.findById("profile")!!.isImplemented)
+        assertTrue(PlatformModules.findById("smart_cube")!!.isImplemented)
+        assertTrue(PlatformModules.findById("music_player")!!.isImplemented)
+        assertTrue(PlatformModules.findById("changelog")!!.isImplemented)
+        assertTrue(PlatformModules.findById("config_archive")!!.isImplemented)
     }
 
     @Test
@@ -207,11 +214,6 @@ class SwiftCubeFoundationTest {
         assertEquals("CFOP", saved.preferredMethod)
         assertTrue(saved.onboardingCompleted)
         assertFalse(viewModel.uiState.value.shouldShowOnboarding)
-        // Must go to AuthenticationEntry, NOT directly to Dashboard
-        assertEquals(AppFlowState.AuthenticationEntry, viewModel.uiState.value.flowState)
-
-        viewModel.continueAsGuest()
-        advanceUntilIdle()
         assertEquals(AppFlowState.Guest, viewModel.uiState.value.flowState)
 
         viewModel.openOnboardingReplay()
@@ -221,14 +223,13 @@ class SwiftCubeFoundationTest {
         viewModel.skipOnboarding()
         advanceUntilIdle()
         assertFalse(viewModel.uiState.value.shouldShowOnboarding)
-        // Replay returns to existing Guest session
         assertEquals(AppFlowState.Guest, viewModel.uiState.value.flowState)
 
         collectJob.cancel()
     }
 
     @Test
-    fun onboardingScreen_stepsThroughAndCompletesWithSelectedDefaults() {
+    fun onboardingScreen_stepsThroughV100SectionsAndCompletesWithSelectedDefaults() {
         var capturedTheme: ThemeMode? = null
         var capturedEvent: String? = null
         var capturedMethod: String? = null
@@ -250,7 +251,7 @@ class SwiftCubeFoundationTest {
             }
         }
 
-        // Exactly 5 unified sections: Dashboard, Timer, Play, Learn, Settings
+        // 5 updated V1.0.0 sections: Dashboard, Timer, Play & Solve, AI & Local Tools, Settings & Setup
         composeTestRule.onNodeWithTag("onboarding_section_title_dashboard").assertIsDisplayed()
         composeTestRule.onNodeWithTag("onboarding_continue_button").performClick()
         composeTestRule.waitForIdle()
@@ -260,7 +261,7 @@ class SwiftCubeFoundationTest {
         composeTestRule.onNodeWithTag("onboarding_section_title_play").assertIsDisplayed()
         composeTestRule.onNodeWithTag("onboarding_continue_button").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("onboarding_section_title_community").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("onboarding_section_title_tools").assertIsDisplayed()
         composeTestRule.onNodeWithTag("onboarding_continue_button").performClick()
         composeTestRule.waitForIdle()
 
@@ -310,16 +311,16 @@ class SwiftCubeFoundationTest {
         composeTestRule.onNodeWithText("3D Playground").assertIsDisplayed()
         composeTestRule.onNodeWithText("Solver").assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("nav_item_community").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Community ready").assertIsDisplayed()
-
         composeTestRule.onNodeWithTag("nav_item_settings").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("settings_theme_dark").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertEquals(ThemeMode.DARK, selectedTheme)
-        composeTestRule.onNodeWithText(AppVersion.displayVersion).performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_open_changelog").performScrollTo().assertIsDisplayed()
+        assertTrue(
+            composeTestRule.onAllNodesWithText(AppVersion.displayVersion, substring = true)
+                .fetchSemanticsNodes().isNotEmpty(),
+        )
     }
 
     @Test

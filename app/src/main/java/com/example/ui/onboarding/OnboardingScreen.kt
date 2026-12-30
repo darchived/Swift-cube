@@ -29,9 +29,15 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Bluetooth
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.ModelTraining
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material3.Button
@@ -59,10 +65,12 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.CubingDefaults
 import com.example.model.ThemeMode
+import com.example.personalization.applyUiStyleBlend
 import com.example.ui.components.ArchitecturalWireframe
-import com.example.ui.components.HairlinePanel
+import com.example.ui.components.SelectionChip
 import com.example.ui.components.StatusTag
 import com.example.ui.components.SwiftCubeBrandMark
+import com.example.ui.theme.LocalAppThemeConfig
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.SwiftCubeSpacing
@@ -71,6 +79,7 @@ data class TourHighlightItem(
     val icon: ImageVector,
     val title: String,
     val description: String,
+    val badge: String = "Local",
 )
 
 data class TourSectionSpec(
@@ -86,8 +95,9 @@ data class TourSectionSpec(
 )
 
 /**
- * Unified 5-section product tour covering exactly:
- * Dashboard, Timer, Play, Learn, Settings.
+ * Updated V1.0.0 5-section onboarding walkthrough aligned with the actual local-first app:
+ * Dashboard, Timer, Play, Tools (AI, Music, Archive), and Settings.
+ * Zero accounts, zero Google Sign-In, zero cloud database, zero Community tab.
  */
 object SwiftTourSections {
     val all: List<TourSectionSpec> = listOf(
@@ -96,15 +106,22 @@ object SwiftTourSections {
             indexLabel = "01 / DASHBOARD",
             sectionName = "Dashboard",
             title = "Dashboard",
-            body = "Your monochrome command center tracks real session metrics, quick launchers, and recent recorded solves.",
-            previewHeader = "WORKSPACE OVERVIEW",
+            body = "Your frosted-glass command center tracks real local metrics, quick launchers, and recent solves with zero accounts required.",
+            previewHeader = "LOCAL WORKSPACE",
             previewMetric = "Ao5",
-            previewNote = "Best single, averages, active event, and recent solves",
+            previewNote = "Best single, averages, active event, and recent solves on device",
             items = listOf(
                 TourHighlightItem(
                     icon = Icons.Outlined.Home,
                     title = "Live Metrics & Quick Launch",
-                    description = "Jump straight into Timer, Front-Cam Auto Track, 3D Playground, Solver, Training Lab, Community, and SWIFT AI Assistant with zero fabricated numbers.",
+                    description = "Jump straight into Timer, Play & Solve, Training Lab, Smart Cube AR, Music Player, Archive, and SWIFT AI Assistant.",
+                    badge = "On Device",
+                ),
+                TourHighlightItem(
+                    icon = Icons.Outlined.History,
+                    title = "What's New (Changelog)",
+                    description = "Review every V1.0.0 addition and fix, and tap Check it out on any item to jump straight to that feature.",
+                    badge = "New",
                 ),
             ),
         ),
@@ -113,15 +130,22 @@ object SwiftTourSections {
             indexLabel = "02 / TIMER",
             sectionName = "Timer",
             title = "Timer",
-            body = "Competition-ready monotonic timing with WCA TNoodle scrambles, 2D/3D preview, penalties, sessions, and statistics.",
-            previewHeader = "WCA TIMING",
+            body = "Precision monotonic timing with WCA TNoodle scrambles, 2D default preview, penalties, and a clean vertical ⋮ menu.",
+            previewHeader = "PRECISION TIMING",
             previewMetric = "0.00",
-            previewNote = "1-finger or 2-finger hold-to-start, inspection, +2 / DNF",
+            previewNote = "1-finger or 2-finger hold, inspection, OK / +2 / DNF & ⋮ menu",
             items = listOf(
                 TourHighlightItem(
                     icon = Icons.Outlined.Timer,
-                    title = "Precision Timing & Analytics",
-                    description = "Optional WCA inspection, 1-finger or 2-finger activation, 2D default scramble preview, Camera Solve mode, external BLE timers, and Ao5/Ao12/Ao100 charts.",
+                    title = "Hold-to-Start & Penalties",
+                    description = "Reliable hold-to-start with crisp OK, +2, and DNF buttons, customizable HUD bars, and session statistics.",
+                    badge = "Active",
+                ),
+                TourHighlightItem(
+                    icon = Icons.Outlined.Bluetooth,
+                    title = "Smart Cube AR & Continue Anyway",
+                    description = "Pair GAN, GoCube, Giiker, QiYi or MoYu BLE cubes. The 3D cube stays hidden unless connected — tap Continue Anyway for a clean timer + 2D scramble.",
+                    badge = "BLE",
                 ),
             ),
         ),
@@ -129,33 +153,53 @@ object SwiftTourSections {
             id = "play",
             indexLabel = "03 / PLAY",
             sectionName = "Play",
-            title = "Play",
-            body = "Hands-on 3D cube manipulation and mathematical solving tools ready for every WCA cube size.",
-            previewHeader = "3D PLAYGROUND & SOLVER",
+            title = "Play & Solve",
+            body = "Hands-on 3D cube manipulation, mathematical solving, and guided drills for every WCA cube size.",
+            previewHeader = "PLAYGROUND & SOLVER",
             previewMetric = "2×2–7×7",
             previewNote = "Interactive orbit/turns, optimal 2×2 BFS & 3×3 Kociemba",
             items = listOf(
                 TourHighlightItem(
                     icon = Icons.Outlined.ViewInAr,
-                    title = "3D Playground & Cube Solver",
-                    description = "Turn 2×2–7×7 cubes with undo/redo, algorithm playback, and presets — or scan/edit states and solve 2×2 and 3×3 cubes step by step.",
+                    title = "3D Playground",
+                    description = "Turn 2×2–7×7 cubes with undo/redo, algorithm playback, and custom sticker presets.",
+                    badge = "Active",
+                ),
+                TourHighlightItem(
+                    icon = Icons.Outlined.Extension,
+                    title = "Cube Solver & Training Lab",
+                    description = "Solve scrambled 2×2 and 3×3 cubes step by step, or drill Cross, F2L, OLL, and PLL cases.",
+                    badge = "Active",
                 ),
             ),
         ),
         TourSectionSpec(
-            id = "community",
-            indexLabel = "04 / COMMUNITY",
-            sectionName = "Community",
-            title = "Community",
-            body = "Build your cuber profile, equip display roles, share real PBs, and compete on live event leaderboards.",
-            previewHeader = "PROFILES & ROLES",
-            previewMetric = "LIVE",
-            previewNote = "Display roles, real Room PBs, 3×3 / Auto Track / 2×2 rankings",
+            id = "tools",
+            indexLabel = "04 / TOOLS",
+            sectionName = "Tools",
+            title = "AI & Local Tools",
+            body = "Everything you asked for stays on your device — smart coaching, local MP3 playback, and selective backups you control.",
+            previewHeader = "LOCAL UTILITIES",
+            previewMetric = "MP3 · JSON",
+            previewNote = "SWIFT AI Assistant, independent music volume & shareable config",
             items = listOf(
                 TourHighlightItem(
-                    icon = Icons.Outlined.Group,
-                    title = "Community, Roles & Training Lab",
-                    description = "Customize your display name, handle, bio, and role badges. Compare real times when signed in with Google, or save local drafts offline.",
+                    icon = Icons.Outlined.AutoAwesome,
+                    title = "SWIFT AI Assistant",
+                    description = "Get speedcubing coaching online or switch to Offline-only mode in Settings anytime.",
+                    badge = "AI",
+                ),
+                TourHighlightItem(
+                    icon = Icons.Outlined.MusicNote,
+                    title = "Local MP3 Music Player",
+                    description = "Import MP3 tracks locally from the vertical ⋮ menu and dial your own in-app volume with − and + controls.",
+                    badge = "New",
+                ),
+                TourHighlightItem(
+                    icon = Icons.Outlined.Archive,
+                    title = "Selective Config & Archive",
+                    description = "Pick All, Personalization, Times, Timer or Music settings to download, share, or import before reinstalling.",
+                    badge = "New",
                 ),
             ),
         ),
@@ -163,16 +207,23 @@ object SwiftTourSections {
             id = "settings",
             indexLabel = "05 / SETTINGS",
             sectionName = "Settings",
-            title = "Settings",
-            body = "Personalize your theme, defaults, timer controls, Firebase account sync, privacy, and backup preferences.",
-            previewHeader = "ACCOUNT & PREFERENCES",
-            previewMetric = "SYNC",
-            previewNote = "Google Sign-In, Cloud Firestore, Global Theme Editor, backups",
+            title = "Settings & Setup",
+            body = "Match your frosted-glass look across the entire app, manage local backups, pick your defaults, and replay this tour anytime.",
+            previewHeader = "PERSONALIZE",
+            previewMetric = "THEME",
+            previewNote = "Global Theme Editor, accessibility, defaults & tour replay",
             items = listOf(
                 TourHighlightItem(
-                    icon = Icons.Outlined.Settings,
-                    title = "Workspace Controls & Cloud Account",
-                    description = "Manage light/dark monochrome themes, Google Sign-In, Cloud Firestore sync, AI Assistant privacy mode, JSON export/import, and tour replay.",
+                    icon = Icons.Outlined.Palette,
+                    title = "Personalization & Controls",
+                    description = "Edit colors, glass opacity, corners, fonts, text scale, reduced motion, and timer behavior — all saved locally.",
+                    badge = "Local",
+                ),
+                TourHighlightItem(
+                    icon = Icons.Outlined.ModelTraining,
+                    title = "Pick Your Starting Focus",
+                    description = "Choose your preferred appearance, event, and solving method below. You can change them anytime in Settings.",
+                    badge = "Setup",
                 ),
             ),
         ),
@@ -264,7 +315,7 @@ fun OnboardingScreen(
                     }
                 }
 
-                // Minimal progress indicator bars (exactly 5 sections)
+                // Minimal progress indicator bars (5 sections)
                 Spacer(modifier = Modifier.height(SwiftCubeSpacing.Sm))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -274,12 +325,13 @@ fun OnboardingScreen(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(2.dp),
+                                .height(3.dp),
                             color = if (index <= safeStep) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.outlineVariant
                             },
+                            shape = MaterialTheme.shapes.extraSmall,
                             content = {},
                         )
                     }
@@ -381,6 +433,8 @@ fun OnboardingScreen(
 
 @Composable
 private fun OnboardingTourSectionCard(spec: TourSectionSpec) {
+    val cfg = LocalAppThemeConfig.current
+
     Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Base)) {
         Text(
             text = spec.indexLabel,
@@ -399,19 +453,18 @@ private fun OnboardingTourSectionCard(spec: TourSectionSpec) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        // Restrained architectural preview frame
+        // Frosted-glass architectural preview card matching Smart Cube AR
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(112.dp)
-                .background(
-                    MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = MaterialTheme.shapes.medium,
-                )
-                .border(
-                    1.dp,
-                    MaterialTheme.colorScheme.outlineVariant,
-                    shape = MaterialTheme.shapes.medium,
+                .height(116.dp)
+                .applyUiStyleBlend(
+                    config = cfg,
+                    baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                    borderColor = MaterialTheme.colorScheme.outlineVariant,
+                    maxCornerDp = 22f,
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -420,7 +473,10 @@ private fun OnboardingTourSectionCard(spec: TourSectionSpec) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .background(
+                        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+                        shape = MaterialTheme.shapes.small,
+                    )
                     .padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Xs),
             ) {
                 Text(
@@ -441,62 +497,75 @@ private fun OnboardingTourSectionCard(spec: TourSectionSpec) {
             }
         }
 
-        HairlinePanel {
-            spec.items.forEachIndexed { idx, item ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(SwiftCubeSpacing.Base),
-                    horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Box(
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .applyUiStyleBlend(
+                    config = cfg,
+                    baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                    borderColor = MaterialTheme.colorScheme.outlineVariant,
+                    maxCornerDp = 22f,
+                ),
+        ) {
+            Column {
+                spec.items.forEachIndexed { idx, item ->
+                    Row(
                         modifier = Modifier
-                            .size(34.dp)
-                            .background(
-                                MaterialTheme.colorScheme.surfaceContainer,
-                                shape = MaterialTheme.shapes.small,
-                            )
-                            .border(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant,
-                                shape = MaterialTheme.shapes.small,
-                            ),
-                        contentAlignment = Alignment.Center,
+                            .fillMaxWidth()
+                            .padding(SwiftCubeSpacing.Base),
+                        horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
+                        verticalAlignment = Alignment.Top,
                     ) {
-                        Icon(
-                            imageVector = item.icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xs),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.surfaceContainer,
+                                    shape = MaterialTheme.shapes.small,
+                                )
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant,
+                                    shape = MaterialTheme.shapes.small,
+                                ),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = item.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f),
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(18.dp),
                             )
-                            StatusTag(label = "Active", active = true)
                         }
-                        Text(
-                            text = item.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xs),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = item.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                StatusTag(label = item.badge, active = true)
+                            }
+                            Text(
+                                text = item.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
-                }
-                if (idx < spec.items.lastIndex) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    if (idx < spec.items.lastIndex) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
                 }
             }
         }
@@ -513,7 +582,20 @@ private fun InlineDefaultsPanel(
     onSelectMethod: (String) -> Unit,
     onSelectTheme: (ThemeMode) -> Unit,
 ) {
-    HairlinePanel {
+    val cfg = LocalAppThemeConfig.current
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .applyUiStyleBlend(
+                config = cfg,
+                baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                primaryColor = MaterialTheme.colorScheme.primary,
+                secondaryColor = MaterialTheme.colorScheme.secondary,
+                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                maxCornerDp = 22f,
+            ),
+    ) {
         Column(
             modifier = Modifier.padding(SwiftCubeSpacing.Base),
             verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
@@ -581,52 +663,6 @@ private fun InlineDefaultsPanel(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun SelectionChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    testTag: String? = null,
-) {
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.small,
-        color = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            },
-        ),
-        modifier = modifier
-            .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
-            .let { if (testTag != null) it.testTag(testTag) else it },
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Sm),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-                maxLines = 1,
-            )
         }
     }
 }

@@ -26,7 +26,7 @@
     <!-- Welcome -->
     <string name="welcome_eyebrow">WELCOME TO SWIFT CUBE</string>
     <string name="welcome_title">Built for real cubers.</string>
-    <string name="welcome_body">A focused, monochrome Android speedcubing platform covering timing, scrambles, learning, solving, and competition—built step by step with zero fake data.</string>
+    <string name="welcome_body">A fast, local-first speedcubing workspace with precision timing, Smart Cube AR, 3D Playground, AI coaching, local MP3 music, and selective backups — zero accounts required.</string>
 
     <!-- Onboarding -->
     <string name="onboarding_step_1_label">01 / PLATFORM</string>
@@ -48,7 +48,7 @@
     <string name="home_section_recent">Recent activity</string>
     <string name="home_empty_solves_title">No solves recorded yet</string>
     <string name="home_empty_solves_body">Open the Timer tab to start your first solve. Recorded solves are saved locally on your device.</string>
-    <string name="home_guest_note">Local guest workspace · Sign in anytime to sync</string>
+    <string name="home_guest_note">100% local on this device · Export archive anytime in Settings</string>
     <string name="home_card_timer_label">Timer</string>
     <string name="home_card_pb_label">Best single</string>
     <string name="home_card_ao5_label">Current Ao5</string>
@@ -59,8 +59,13 @@
     <string name="home_quick_play_sub">3D Playground &amp; Solver active</string>
     <string name="home_quick_learn_title">Training Lab</string>
     <string name="home_quick_learn_sub">Cross · F2L · OLL/PLL active</string>
+    <string name="home_quick_smart_cube_title">Smart Cube AR</string>
+    <string name="home_quick_smart_cube_sub">BLE cube sync &amp; Continue Anyway</string>
     <string name="home_quick_social_title">Community</string>
     <string name="home_quick_social_sub">Profiles, Roles &amp; Leaderboards</string>
+    <string name="action_music_player">Music Player</string>
+    <string name="action_changelog">What\'s New</string>
+    <string name="action_config_archive">Config &amp; Archive</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>

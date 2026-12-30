@@ -24,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.cloud.BackendStatus
 import com.example.core.AppVersion
 import com.example.model.CubingDefaults
 import com.example.model.PlatformModules
@@ -33,7 +32,7 @@ import com.example.ui.AppUiState
 import com.example.ui.components.HairlinePanel
 import com.example.ui.components.KeyValueRow
 import com.example.ui.components.SectionHeader
-import com.example.ui.onboarding.SelectionChip
+import com.example.ui.components.SelectionChip
 import com.example.ui.theme.SwiftCubeSpacing
 import kotlin.math.abs
 
@@ -88,91 +87,45 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = "Organized controls across your workspace, account, privacy, and device.",
+                    text = "Organized controls across your local workspace, Smart Cube AR, music, archive, and appearance.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
-            // 1. Account
+            // 1. Local Data, Config Selection & Archive
             Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
-                SectionHeader(title = "Account")
+                SectionHeader(title = "Config Selection & Local Archive")
                 HairlinePanel {
-                    val profile = uiState.accountProfile
-                    val statusLabel = when (uiState.backendStatus) {
-                        BackendStatus.CONNECTED -> "Google Sign-In · Connected"
-                        BackendStatus.CONNECTING -> "Connecting…"
-                        BackendStatus.OFFLINE -> "Google Sign-In · Offline"
-                        BackendStatus.CONFIGURATION_MISSING -> "Configuration missing"
-                        BackendStatus.AUTHENTICATION_REQUIRED -> "Sign in required"
-                        BackendStatus.AUTHENTICATION_FAILED -> "Authentication failed"
-                    }
-                    if (profile != null) {
-                        KeyValueRow(
-                            label = "Status",
-                            value = when (uiState.backendStatus) {
-                                BackendStatus.OFFLINE -> "Signed in · Offline"
-                                BackendStatus.CONNECTING -> "Syncing…"
-                                BackendStatus.AUTHENTICATION_FAILED -> "Signed in · Attention needed"
-                                else -> "Signed in · Connected"
-                            },
-                            monoValue = false,
-                        )
-                        KeyValueRow(label = "Username", value = "@${profile.username}")
-                        KeyValueRow(label = "Email", value = profile.email, monoValue = false)
-                        SettingsActionRow(
-                            title = "Manage Profile & Account",
-                            trailing = if (uiState.backendStatus == BackendStatus.OFFLINE) "Cached" else "Cloud",
-                            onClick = { onNavigate(PlatformModules.ROUTE_ACCOUNT) },
-                            testTag = "settings_open_account",
-                            showDivider = true,
-                        )
-                        SettingsActionRow(
-                            title = "Sign out",
-                            trailing = "Google",
-                            onClick = onSignOut,
-                            testTag = "settings_sign_out_button",
-                            showDivider = false,
-                        )
-                    } else {
-                        KeyValueRow(
-                            label = "Session",
-                            value = if (uiState.isGuest) "Guest (local only)" else "Signed out",
-                            monoValue = false,
-                        )
-                        KeyValueRow(
-                            label = "Backend status",
-                            value = statusLabel,
-                            monoValue = false,
-                        )
-                        if (uiState.backendStatus != BackendStatus.CONNECTED) {
-                            Text(
-                                text = uiState.backendStatusDetail,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Xs),
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        }
-                        SettingsActionRow(
-                            title = "Sign In",
-                            trailing = if (uiState.backendStatus == BackendStatus.AUTHENTICATION_REQUIRED ||
-                                uiState.backendStatus == BackendStatus.CONNECTED
-                            ) "Google" else uiState.backendStatus.label,
-                            onClick = onOpenSignIn,
-                            testTag = "settings_open_sign_in",
-                            showDivider = true,
-                        )
-                        SettingsActionRow(
-                            title = "Create Cloud Profile",
-                            trailing = if (uiState.backendStatus == BackendStatus.AUTHENTICATION_REQUIRED ||
-                                uiState.backendStatus == BackendStatus.CONNECTED
-                            ) "Google" else "Guest ready",
-                            onClick = onOpenSignUp,
-                            testTag = "settings_open_sign_up",
-                            showDivider = false,
-                        )
-                    }
+                    KeyValueRow(
+                        label = "Storage mode",
+                        value = "100% Local on device (no accounts)",
+                        monoValue = false,
+                    )
+                    SettingsActionRow(
+                        title = "Config & Archive",
+                        subtitle = "Selectively export, download, share, or import your design, times, timer & music settings.",
+                        trailing = "Select",
+                        onClick = { onNavigate(PlatformModules.ROUTE_CONFIG_ARCHIVE) },
+                        testTag = "settings_open_config_archive",
+                        showDivider = true,
+                    )
+                    SettingsActionRow(
+                        title = "Music Player",
+                        subtitle = "Play local MP3 files with independent in-app volume (− / +).",
+                        trailing = "MP3",
+                        onClick = { onNavigate(PlatformModules.ROUTE_MUSIC_PLAYER) },
+                        testTag = "settings_open_music_player",
+                        showDivider = true,
+                    )
+                    SettingsActionRow(
+                        title = "What's New (Changelog)",
+                        subtitle = "See every addition and fix, and jump straight to each feature.",
+                        trailing = AppVersion.displayVersion,
+                        onClick = { onNavigate(PlatformModules.ROUTE_CHANGELOG) },
+                        testTag = "settings_open_changelog",
+                        showDivider = false,
+                    )
                 }
             }
 
@@ -256,7 +209,7 @@ fun SettingsScreen(
                     )
                     SettingsActionRow(
                         title = stringResource(R.string.action_replay_onboarding),
-                        trailing = "Setup flow",
+                        trailing = "V1.0.0 setup",
                         onClick = onReplayOnboarding,
                         testTag = "settings_replay_onboarding",
                         showDivider = false,
@@ -406,30 +359,19 @@ fun SettingsScreen(
                 }
             }
 
-            // 11. Notifications, 12. Cloud Sync, 13. Privacy
+            // 11. Notifications & Privacy (local-only)
             Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
-                SectionHeader(title = "Notifications, Cloud Sync & Privacy")
+                SectionHeader(title = "Preferences & Privacy")
                 HairlinePanel {
                     SettingsSwitchRow(
                         title = "Notifications preference",
-                        subtitle = "Persisted locally and synced when signed in. Push delivery (FCM) is not enabled in this build.",
+                        subtitle = "Saved locally on this device.",
                         checked = uiState.notificationsEnabled,
                         onCheckedChange = onToggleNotifications,
                         testTag = "settings_notifications_switch",
                     )
-                    SettingsSwitchRow(
-                        title = "Cloud sync enabled",
-                        subtitle = if (uiState.isCloudOnline) {
-                            "Sync sessions and solves with your Google account when signed in."
-                        } else {
-                            "Currently offline — changes stay queued on this device."
-                        },
-                        checked = uiState.cloudSyncEnabled,
-                        onCheckedChange = onToggleCloudSync,
-                        testTag = "settings_cloud_sync_switch",
-                    )
                     Text(
-                        text = "Privacy: Your profile, sessions, solves, snapshots, and AI history are strictly scoped to your account UID via zero-trust Firestore rules. Profile photos use the zero-permission Android Photo Picker.",
+                        text = "Privacy: All solves, sessions, personalization themes, and music tracks are stored strictly locally on this device. No account, password, or cloud database is required.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(SwiftCubeSpacing.Base),
@@ -484,10 +426,10 @@ fun SettingsScreen(
                     KeyValueRow(label = "Local solves", value = solveCount.toString())
                     KeyValueRow(label = "AI messages cached", value = assistantMessageCount.toString())
                     SettingsActionRow(
-                        title = "Backup & restore JSON",
-                        subtitle = "Export solves before uninstalling a testing APK.",
-                        trailing = "Open",
-                        onClick = { onNavigate(PlatformModules.ROUTE_TIMER_SETTINGS) },
+                        title = "Export / Import Archive & Config",
+                        subtitle = "Download your full or selective .json backup before reinstalling.",
+                        trailing = "Archive",
+                        onClick = { onNavigate(PlatformModules.ROUTE_CONFIG_ARCHIVE) },
                         testTag = "settings_open_backup_restore",
                         showDivider = true,
                     )
@@ -512,10 +454,10 @@ fun SettingsScreen(
                     KeyValueRow(label = "Team", value = AppVersion.TEAM, monoValue = false)
                     KeyValueRow(label = stringResource(R.string.settings_phase), value = AppVersion.CURRENT_PHASE, monoValue = false)
                     SettingsActionRow(
-                        title = stringResource(R.string.dest_social_hub_title),
-                        trailing = "Live & Local",
-                        onClick = { onNavigate(PlatformModules.ROUTE_COMMUNITY) },
-                        testTag = "settings_open_social",
+                        title = "What's New (Changelog)",
+                        trailing = AppVersion.displayVersion,
+                        onClick = { onNavigate(PlatformModules.ROUTE_CHANGELOG) },
+                        testTag = "settings_open_changelog_about",
                         showDivider = true,
                     )
                     SettingsActionRow(

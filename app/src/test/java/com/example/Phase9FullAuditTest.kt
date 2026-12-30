@@ -177,10 +177,15 @@ class Phase9FullAuditTest {
     }
 
     @Test
-    fun unifiedTour_hasExactlyFiveSectionsWithZeroStaleClaims() {
-        val expectedTitles = listOf("Dashboard", "Timer", "Play", "Community", "Settings")
-        assertEquals(expectedTitles, SwiftTourSections.all.map { it.title })
-        assertEquals(expectedTitles, HomeTourCatalog.steps.map { it.title })
+    fun unifiedTour_v100HasFiveSectionsWithZeroStaleClaims() {
+        assertEquals(
+            listOf("Dashboard", "Timer", "Play & Solve", "AI & Local Tools", "Settings & Setup"),
+            SwiftTourSections.all.map { it.title },
+        )
+        assertEquals(
+            listOf("Dashboard", "Timer", "Play & Solve", "Smart Cube AR", "Tools & Settings"),
+            HomeTourCatalog.steps.map { it.title },
+        )
 
         val allCopy = buildString {
             SwiftTourSections.all.forEach {
@@ -191,9 +196,11 @@ class Phase9FullAuditTest {
                 append(it.title).append(' ').append(it.description).append(' ').append(it.tip).append(' ')
             }
         }
+        assertFalse("Tour must not mention Community", allCopy.contains("Community", ignoreCase = true))
+        assertFalse("Tour must not mention Google Sign-In", allCopy.contains("Google Sign-In", ignoreCase = true))
+        assertFalse("Tour must not mention Cloud Firestore", allCopy.contains("Firestore", ignoreCase = true))
+        assertFalse("Tour must not mention old Auto Track", allCopy.contains("Auto Track", ignoreCase = true))
         assertFalse("Tour must not mention Upcoming", allCopy.contains("Upcoming", ignoreCase = true))
-        assertFalse("Tour must not mention Planned — not implemented", allCopy.contains("not implemented", ignoreCase = true))
-        assertFalse("Tour must not mention not connected yet", allCopy.contains("not connected yet", ignoreCase = true))
     }
 
     @Test

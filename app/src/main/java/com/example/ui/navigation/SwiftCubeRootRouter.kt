@@ -5,16 +5,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import com.example.archive.ConfigArchiveViewModel
 import com.example.assistant.AssistantViewModel
 import com.example.auth.AppFlowState
-import com.example.auth.findActivity
 import com.example.cameratimer.CameraTimerViewModel
 import com.example.externaltimer.ExternalTimerViewModel
 import com.example.methodbook.MethodBookViewModel
+import com.example.music.MusicPlayerViewModel
 import com.example.personalization.ThemeViewModel
 import com.example.playground.PlaygroundViewModel
 import com.example.smartcube.SmartCubeViewModel
@@ -24,19 +23,13 @@ import com.example.timer.ui.TimerViewModel
 import com.example.training.TrainingViewModel
 import com.example.ui.AppUiState
 import com.example.ui.AppViewModel
-import com.example.ui.auth.ActivationLinkScreen
-import com.example.ui.auth.AuthEntryScreen
-import com.example.ui.auth.ForgotPasswordScreen
-import com.example.ui.auth.GoogleRegistrationScreen
-import com.example.ui.auth.SignInScreen
-import com.example.ui.auth.SignUpScreen
 import com.example.ui.onboarding.OnboardingScreen
 import com.example.ui.onboarding.WelcomeScreen
 
 /**
- * Top-level state-driven router strictly separating:
- * FirstLaunch (Welcome) -> Onboarding (Tour) -> AuthenticationEntry ->
- * Google Sign-In / Sign In / Create Account / Forgot Password / Activation Link / Guest -> Dashboard.
+ * Top-level state-driven router for V1.0.0 local-first experience:
+ * FirstLaunch (Welcome) -> Onboarding (5-step V1.0.0 tour) -> Local Dashboard (with spotlight tour).
+ * Zero accounts, profiles, passwords, or Google Sign-In.
  */
 @Composable
 fun SwiftCubeRootRouter(
@@ -52,12 +45,11 @@ fun SwiftCubeRootRouter(
     cameraTimerViewModel: CameraTimerViewModel? = null,
     externalTimerViewModel: ExternalTimerViewModel? = null,
     smartCubeViewModel: SmartCubeViewModel? = null,
+    musicPlayerViewModel: MusicPlayerViewModel? = null,
+    configArchiveViewModel: ConfigArchiveViewModel? = null,
     communityViewModel: CommunityProfileViewModel? = null,
     onImmersiveArChanged: (Boolean) -> Unit = {},
 ) {
-    val context = LocalContext.current
-    val activity = context.findActivity()
-
     when (val flow = uiState.flowState) {
         AppFlowState.Loading -> {
             Box(
@@ -68,7 +60,10 @@ fun SwiftCubeRootRouter(
         }
 
         AppFlowState.FirstLaunch -> {
-            WelcomeScreen(onContinue = viewModel::continueFromWelcome)
+            WelcomeScreen(
+                onContinue = viewModel::continueFromWelcome,
+                onSkip = viewModel::skipOnboarding,
+            )
         }
 
         is AppFlowState.Onboarding -> {
@@ -83,111 +78,8 @@ fun SwiftCubeRootRouter(
             )
         }
 
-        AppFlowState.AuthenticationEntry,
-        AppFlowState.LoggedOut,
-        -> {
-            LaunchedEffect(uiState.isAuthBackendConfigured) {
-                if (uiState.isAuthBackendConfigured) {
-                    viewModel.attemptSilentSignIn(activity)
-                }
-            }
-            AuthEntryScreen(
-                isBackendConfigured = uiState.isAuthBackendConfigured,
-                backendNotice = uiState.backendStatusDetail,
-                backendStatus = uiState.backendStatus,
-                onSignIn = { viewModel.openSignIn(fromDashboard = false) },
-                onCreateAccount = { viewModel.openSignUp(fromDashboard = false) },
-                onContinueAsGuest = viewModel::continueAsGuest,
-                onGoogleSignIn = { host -> viewModel.submitGoogleSignIn(host) },
-                isLoading = uiState.isAuthLoading,
-                errorMessage = uiState.authError,
-                infoMessage = uiState.authInfo,
-            )
-        }
-
-        AppFlowState.SigningIn -> {
-            SignInScreen(
-                isBackendConfigured = uiState.isAuthBackendConfigured,
-                backendNotice = uiState.backendStatusDetail,
-                backendStatus = uiState.backendStatus,
-                isLoading = uiState.isAuthLoading,
-                errorMessage = uiState.authError,
-                infoMessage = uiState.authInfo,
-                onSignIn = viewModel::submitSignIn,
-                onGoogleSignIn = { viewModel.submitGoogleSignIn(activity) },
-                onContinueAsGuest = viewModel::continueAsGuest,
-                onForgotPassword = viewModel::openForgotPassword,
-                onNavigateToSignUp = { viewModel.openSignUp() },
-                onClearMessages = viewModel::clearAuthMessages,
-                onBack = viewModel::backFromAuthSubScreen,
-            )
-        }
-
-        AppFlowState.Registering -> {
-            SignUpScreen(
-                initialLanguageCode = uiState.preferredLanguage,
-                isBackendConfigured = uiState.isAuthBackendConfigured,
-                backendNotice = uiState.backendStatusDetail,
-                backendStatus = uiState.backendStatus,
-                isLoading = uiState.isAuthLoading,
-                errorMessage = uiState.authError,
-                infoMessage = uiState.authInfo,
-                onCreateAccount = viewModel::submitRegistration,
-                onSelectLanguage = viewModel::setPreferredLanguage,
-                onGoogleSignIn = { viewModel.submitGoogleSignIn(activity) },
-                onContinueAsGuest = viewModel::continueAsGuest,
-                onClearMessages = viewModel::clearAuthMessages,
-                onBack = viewModel::backFromAuthSubScreen,
-            )
-        }
-
-        AppFlowState.ForgotPassword -> {
-            ForgotPasswordScreen(
-                isBackendConfigured = uiState.isAuthBackendConfigured,
-                backendNotice = uiState.backendStatusDetail,
-                backendStatus = uiState.backendStatus,
-                isLoading = uiState.isAuthLoading,
-                errorMessage = uiState.authError,
-                infoMessage = uiState.authInfo,
-                recoveryInstructions = uiState.recoveryInstructions,
-                submittedUsername = uiState.recoveryUsername,
-                onSubmitReset = viewModel::submitPasswordReset,
-                onClearInstructions = viewModel::clearRecoveryInstructions,
-                onClearMessages = viewModel::clearAuthMessages,
-                onBack = viewModel::backFromAuthSubScreen,
-            )
-        }
-
-        is AppFlowState.GoogleRegistration -> {
-            GoogleRegistrationScreen(
-                identity = flow.identity,
-                isBackendConfigured = uiState.isAuthBackendConfigured,
-                backendNotice = uiState.backendStatusDetail,
-                backendStatus = uiState.backendStatus,
-                isLoading = uiState.isAuthLoading,
-                errorMessage = uiState.authError,
-                onCompleteRegistration = viewModel::submitGoogleRegistration,
-                onClearMessages = viewModel::clearAuthMessages,
-                onBack = viewModel::backFromAuthSubScreen,
-            )
-        }
-
-        is AppFlowState.EmailVerificationPending -> {
-            ActivationLinkScreen(
-                email = flow.email,
-                status = flow.status,
-                message = flow.message,
-                isLoading = uiState.isAuthLoading,
-                onResendLink = viewModel::resendActivationLink,
-                onBackToAuthEntry = viewModel::backFromAuthSubScreen,
-            )
-        }
-
-        AppFlowState.Guest,
-        is AppFlowState.Authenticated,
-        -> {
-            val scopeKey = (flow as? AppFlowState.Authenticated)?.profile?.uid ?: "guest"
-            key(scopeKey) {
+        else -> {
+            key("local_workspace") {
                 SwiftCubeAppShell(
                     uiState = uiState,
                     timerViewModel = timerViewModel,
@@ -200,28 +92,17 @@ fun SwiftCubeRootRouter(
                     cameraTimerViewModel = cameraTimerViewModel,
                     externalTimerViewModel = externalTimerViewModel,
                     smartCubeViewModel = smartCubeViewModel,
+                    musicPlayerViewModel = musicPlayerViewModel,
+                    configArchiveViewModel = configArchiveViewModel,
                     communityViewModel = communityViewModel,
                     onSelectThemeMode = viewModel::setThemeMode,
                     onSelectPreferredEvent = viewModel::setPreferredEvent,
                     onSelectPreferredMethod = viewModel::setPreferredMethod,
                     onReplayOnboarding = viewModel::openOnboardingReplay,
-                    onOpenSignIn = { viewModel.openSignIn(fromDashboard = true) },
-                    onOpenSignUp = { viewModel.openSignUp(fromDashboard = true) },
-                    onSignOut = viewModel::signOut,
-                    onRefreshGuestSummary = viewModel::refreshGuestDataSummary,
-                    onSaveDisplayName = viewModel::updateDisplayName,
-                    onChangeUsername = viewModel::changeUsername,
                     onToggleNotifications = viewModel::toggleNotifications,
-                    onSyncNow = { viewModel.syncCloudData(pullFromCloud = true) },
-                    onMigrateGuestData = { viewModel.syncCloudData(pullFromCloud = false) },
-                    onDeleteAccount = viewModel::deleteAccount,
-                    onClearAuthMessages = viewModel::clearAuthMessages,
                     onCompleteHomeTour = viewModel::completeHomeTour,
                     onDeclineHomeTour = viewModel::declineHomeTour,
                     onReplayHomeTour = viewModel::requestReplayHomeTour,
-                    onPickAvatar = viewModel::updateProfileAvatar,
-                    onRemoveAvatar = viewModel::removeProfileAvatar,
-                    onToggleCloudSync = viewModel::setCloudSyncEnabled,
                     onToggleOfflineOnlyAi = viewModel::setOfflineOnlyAssistant,
                     onImmersiveArChanged = onImmersiveArChanged,
                 )

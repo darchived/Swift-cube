@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -84,11 +85,11 @@ class Phase8ProductionTest {
         assertEquals("com.stardevs.swiftcube", AppVersion.applicationId)
         assertEquals("ST3RLIGHT", AppVersion.PUBLISHER)
         assertEquals("STARDEVS", AppVersion.TEAM)
-        assertTrue(AppVersion.versionCode >= 20)
-        assertTrue(AppVersion.versionName.startsWith("1.0.7-beta"))
+        assertTrue(AppVersion.versionCode >= 21)
+        assertTrue(AppVersion.versionName.startsWith("1.0.0"))
         assertFalse(AppVersion.versionName.contains("0.9"))
         assertFalse(AppVersion.versionName.contains("0.10"))
-        assertTrue(AppVersion.displayVersion.startsWith("v1.0.7-beta"))
+        assertTrue(AppVersion.displayVersion.startsWith("v1.0.0"))
     }
 
     @Test
@@ -242,7 +243,7 @@ class Phase8ProductionTest {
         }
 
         // Core section headers (SectionHeader renders uppercase)
-        composeRule.onNodeWithText("ACCOUNT").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("CONFIG SELECTION & LOCAL ARCHIVE").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("GENERAL").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_replay_home_tour").performScrollTo().performClick()
         composeRule.onNodeWithText("TIMER, INSPECTION & SCRAMBLE").performScrollTo().assertIsDisplayed()
@@ -250,8 +251,7 @@ class Phase8ProductionTest {
         composeRule.onNodeWithText("APPEARANCE & PERSONALIZATION").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("AI ASSISTANT · ONLINE / OFFLINE").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_offline_ai_switch").performScrollTo().performClick()
-        composeRule.onNodeWithText("NOTIFICATIONS, CLOUD SYNC & PRIVACY").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_cloud_sync_switch").performScrollTo().performClick()
+        composeRule.onNodeWithText("PREFERENCES & PRIVACY").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("ACCESSIBILITY").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_reduced_motion_switch").performScrollTo().performClick()
         composeRule.onNodeWithText("STORAGE AND CACHE").performScrollTo().assertIsDisplayed()
@@ -263,7 +263,7 @@ class Phase8ProductionTest {
 
         assertTrue(replayTourClicked)
         assertEquals(true, offlineAiToggled)
-        assertEquals(false, cloudSyncToggled)
+        assertEquals(null, cloudSyncToggled)
         assertEquals(true, reducedMotionToggled)
         assertTrue(clearCacheClicked)
     }

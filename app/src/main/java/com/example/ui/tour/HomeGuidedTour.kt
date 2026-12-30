@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +41,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.personalization.applyUiStyleBlend
+import com.example.ui.theme.LocalAppThemeConfig
 import com.example.ui.theme.SwiftCubeSpacing
 
 enum class GuidedTourStage {
@@ -56,37 +59,41 @@ data class HomeTourStep(
     val tip: String,
 )
 
+/**
+ * Updated V1.0.0 5-step Home spotlight tour matching the real local-first workspace.
+ * Mirrors the 5 onboarding sections: Dashboard, Timer, Play, Smart Cube AR, and Tools/Settings.
+ */
 object HomeTourCatalog {
     val steps: List<HomeTourStep> = listOf(
         HomeTourStep(
             targetId = "workspace",
             title = "Dashboard",
-            description = "Tracks your live best single, current Ao5, active event, method, and recent solves — always using honest device values.",
-            tip = "Sign in anytime from Settings to sync sessions across devices.",
+            description = "Tracks your live best single, current Ao5, active event, method, and recent solves — 100% local on your device with zero fake data.",
+            tip = "No account needed. Export a selective backup anytime from Config & Archive.",
         ),
         HomeTourStep(
             targetId = "timer",
             title = "Timer",
-            description = "Competition-ready timing with WCA TNoodle scrambles, 2D default preview, optional inspection, 1-finger or 2-finger hold, penalties, and stats.",
-            tip = "Hold directly on the timer digits to arm inspection or start.",
+            description = "Precision timing with WCA TNoodle scrambles, 2D default preview, optional inspection, crisp OK / +2 / DNF buttons, and a vertical ⋮ menu.",
+            tip = "Tap the ⋮ button inside Timer for Music Player, Config & Archive, and What's New.",
         ),
         HomeTourStep(
             targetId = "play",
-            title = "Play",
+            title = "Play & Solve",
             description = "Explore the interactive 2×2–7×7 3D Playground or solve scrambled 2×2 and 3×3 cubes step by step.",
             tip = "Send any cube state directly between the Playground and Solver.",
         ),
         HomeTourStep(
-            targetId = "community",
-            title = "Community",
-            description = "Customize your cuber profile, equip display roles, share real PBs, and climb live 3×3, Auto Track AR, and 2×2 leaderboards.",
-            tip = "Sign in with Google to publish live rankings; local drafts stay private on device.",
+            targetId = "smart_cube",
+            title = "Smart Cube AR",
+            description = "Connect GAN, GoCube, Giiker, QiYi or MoYu Bluetooth cubes. The 3D cube stays hidden until a real cube connects.",
+            tip = "Tap Continue Anyway to use a clean timer + 2D scramble without a smart cube.",
         ),
         HomeTourStep(
             targetId = "theme",
-            title = "Settings",
-            description = "Configure themes, timer controls, Google Sign-In, Cloud Firestore sync, AI Assistant privacy, backups, and tour replay.",
-            tip = "You can replay this 5-section tour anytime from Settings.",
+            title = "Tools & Settings",
+            description = "Customize frosted-glass themes, play local MP3 music with − / + volume, check What's New with direct jumps, and manage selective backups.",
+            tip = "Replay this 5-step tour anytime from Settings → General.",
         ),
     )
 }
@@ -112,9 +119,9 @@ fun Modifier.tourTarget(registry: TourTargetRegistry, id: String): Modifier =
     }
 
 /**
- * Adaptive first-time guided tour overlay:
+ * Adaptive frosted-glass spotlight tour overlay (same mechanics as the previous tour guide):
  * - Asks "Want a tour?" with Yes / No on first Home visit.
- * - Spotlights real measured UI bounds with cutout + hairline border.
+ * - Spotlights real measured UI bounds with cutout + accent hairline border.
  * - Supports Previous, Next, Skip, Back navigation, and Completion message.
  */
 @Composable
@@ -141,14 +148,15 @@ fun HomeGuidedTourOverlay(
         }
     }
 
+    val cfg = LocalAppThemeConfig.current
     val steps = HomeTourCatalog.steps
     val safeIndex = stepIndex.coerceIn(0, steps.lastIndex)
     val currentStep = steps[safeIndex]
     val targetRect = if (stage == GuidedTourStage.ACTIVE) registry.get(currentStep.targetId) else null
     val density = LocalDensity.current
     val spotlightPadPx = with(density) { 8.dp.toPx() }
-    val cornerRadiusPx = with(density) { 12.dp.toPx() }
-    val borderColor = MaterialTheme.colorScheme.onPrimary
+    val cornerRadiusPx = with(density) { 16.dp.toPx() }
+    val borderColor = MaterialTheme.colorScheme.primary
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val rootHeightPx = with(density) { maxHeight.toPx() }
@@ -176,11 +184,11 @@ fun HomeGuidedTourOverlay(
                     blendMode = BlendMode.Clear,
                 )
                 drawRoundRect(
-                    color = borderColor.copy(alpha = 0.9f),
+                    color = borderColor.copy(alpha = 0.92f),
                     topLeft = Offset(left, top),
                     size = Size(w, h),
                     cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
-                    style = Stroke(width = 3f),
+                    style = Stroke(width = 4f),
                 )
             }
         }
@@ -191,185 +199,198 @@ fun HomeGuidedTourOverlay(
             GuidedTourStage.HIDDEN -> Alignment.Center
         }
 
+        // Solid readable backing inside frosted-glass style blend so text always stays crisp over scrim
         Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
             modifier = Modifier
                 .align(alignment)
                 .padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Xl)
                 .widthIn(max = 460.dp)
                 .fillMaxWidth(),
         ) {
-            when (stage) {
-                GuidedTourStage.PROMPT -> {
-                    Column(
-                        modifier = Modifier.padding(SwiftCubeSpacing.Lg),
-                        verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
-                    ) {
-                        Text(
-                            text = "QUICK START",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "Want a tour?",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.testTag("tour_prompt_title"),
-                        )
-                        Text(
-                            text = "Take a short 5-section walkthrough of Dashboard, Timer, Play, Learn, and Settings. You can skip anytime or replay it later in Settings.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
-                        ) {
-                            OutlinedButton(
-                                onClick = onDeclineTour,
-                                shape = MaterialTheme.shapes.small,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
-                                    .testTag("tour_prompt_no_button"),
-                            ) {
-                                Text("No", color = MaterialTheme.colorScheme.onSurface)
-                            }
-                            Button(
-                                onClick = onAcceptTour,
-                                shape = MaterialTheme.shapes.small,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
-                                    .testTag("tour_prompt_yes_button"),
-                            ) {
-                                Text("Yes")
-                            }
-                        }
-                    }
-                }
-
-                GuidedTourStage.ACTIVE -> {
-                    Column(
-                        modifier = Modifier.padding(SwiftCubeSpacing.Lg),
-                        verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .applyUiStyleBlend(
+                        config = cfg,
+                        baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        primaryColor = MaterialTheme.colorScheme.primary,
+                        secondaryColor = MaterialTheme.colorScheme.secondary,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        maxCornerDp = 22f,
+                    ),
+            ) {
+                when (stage) {
+                    GuidedTourStage.PROMPT -> {
+                        Column(
+                            modifier = Modifier.padding(SwiftCubeSpacing.Lg),
+                            verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
                         ) {
                             Text(
-                                text = "STEP ${safeIndex + 1} OF ${steps.size}",
+                                text = "V1.0.0 QUICK START",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.testTag("tour_step_counter"),
                             )
-                            TextButton(
-                                onClick = onSkip,
-                                modifier = Modifier
-                                    .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
-                                    .testTag("tour_skip_button"),
+                            Text(
+                                text = "Want a tour?",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.testTag("tour_prompt_title"),
+                            )
+                            Text(
+                                text = "Take a short 5-step spotlight tour of Dashboard, Timer, Play & Solve, Smart Cube AR, and your new local tools. Skip anytime or replay later in Settings.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
                             ) {
-                                Text("Skip", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                OutlinedButton(
+                                    onClick = onDeclineTour,
+                                    shape = MaterialTheme.shapes.small,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                                        .testTag("tour_prompt_no_button"),
+                                ) {
+                                    Text("No", color = MaterialTheme.colorScheme.onSurface)
+                                }
+                                Button(
+                                    onClick = onAcceptTour,
+                                    shape = MaterialTheme.shapes.small,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                                        .testTag("tour_prompt_yes_button"),
+                                ) {
+                                    Text("Yes")
+                                }
                             }
                         }
-                        Text(
-                            text = currentStep.title,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.testTag("tour_step_title"),
-                        )
-                        Text(
-                            text = currentStep.description,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = currentStep.tip,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
-                            verticalAlignment = Alignment.CenterVertically,
+                    }
+
+                    GuidedTourStage.ACTIVE -> {
+                        Column(
+                            modifier = Modifier.padding(SwiftCubeSpacing.Lg),
+                            verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
                         ) {
-                            OutlinedButton(
-                                onClick = onPrevious,
-                                enabled = safeIndex > 0,
-                                shape = MaterialTheme.shapes.small,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                modifier = Modifier
-                                    .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
-                                    .testTag("tour_previous_button"),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("Previous", color = MaterialTheme.colorScheme.onSurface)
+                                Text(
+                                    text = "STEP ${safeIndex + 1} OF ${steps.size}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("tour_step_counter"),
+                                )
+                                TextButton(
+                                    onClick = onSkip,
+                                    modifier = Modifier
+                                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                                        .testTag("tour_skip_button"),
+                                ) {
+                                    Text("Skip", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
-                            Spacer(modifier = Modifier.weight(1f))
+                            Text(
+                                text = currentStep.title,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.testTag("tour_step_title"),
+                            )
+                            Text(
+                                text = currentStep.description,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = currentStep.tip,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                OutlinedButton(
+                                    onClick = onPrevious,
+                                    enabled = safeIndex > 0,
+                                    shape = MaterialTheme.shapes.small,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                    modifier = Modifier
+                                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                                        .testTag("tour_previous_button"),
+                                ) {
+                                    Text("Previous", color = MaterialTheme.colorScheme.onSurface)
+                                }
+                                Spacer(modifier = Modifier.weight(1f))
+                                Button(
+                                    onClick = onNext,
+                                    shape = MaterialTheme.shapes.small,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    ),
+                                    modifier = Modifier
+                                        .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                                        .testTag("tour_next_button"),
+                                ) {
+                                    Text(if (safeIndex == steps.lastIndex) "Finish" else "Next")
+                                }
+                            }
+                        }
+                    }
+
+                    GuidedTourStage.COMPLETE -> {
+                        Column(
+                            modifier = Modifier.padding(SwiftCubeSpacing.Lg),
+                            verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
+                        ) {
+                            Text(
+                                text = "TOUR COMPLETE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "You're all set.",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.testTag("tour_complete_title"),
+                            )
+                            Text(
+                                text = "Start timing solves, pair a smart cube or tap Continue Anyway, play local MP3s, or explore What's New. Replay this tour anytime from Settings → General.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                             Button(
-                                onClick = onNext,
+                                onClick = onFinish,
                                 shape = MaterialTheme.shapes.small,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.primary,
                                     contentColor = MaterialTheme.colorScheme.onPrimary,
                                 ),
                                 modifier = Modifier
+                                    .fillMaxWidth()
                                     .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
-                                    .testTag("tour_next_button"),
+                                    .testTag("tour_done_button"),
                             ) {
-                                Text(if (safeIndex == steps.lastIndex) "Finish" else "Next")
+                                Text("Done")
                             }
                         }
                     }
-                }
 
-                GuidedTourStage.COMPLETE -> {
-                    Column(
-                        modifier = Modifier.padding(SwiftCubeSpacing.Lg),
-                        verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
-                    ) {
-                        Text(
-                            text = "TOUR COMPLETE",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "You're all set.",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.testTag("tour_complete_title"),
-                        )
-                        Text(
-                            text = "Start timing solves, exploring the 3D cube, or customizing your workspace. You can replay this tour anytime from Settings → General.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Button(
-                            onClick = onFinish,
-                            shape = MaterialTheme.shapes.small,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
-                                .testTag("tour_done_button"),
-                        ) {
-                            Text("Done")
-                        }
-                    }
+                    GuidedTourStage.HIDDEN -> Unit
                 }
-
-                GuidedTourStage.HIDDEN -> Unit
             }
         }
     }

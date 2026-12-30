@@ -156,7 +156,14 @@ fun AppThemeConfig.resolveBlendCornerRadiusDp(maxDp: Float = 32f, forButton: Boo
         else -> when (hudBarShape) {
             HudBarShape.TILE -> cornerRadiusDp.coerceIn(2f, 10f)
             HudBarShape.ROUNDED -> cornerRadiusDp.coerceIn(10f, 24f)
-            HudBarShape.BUBBLE -> if (forButton) 999f else cornerRadiusDp.coerceIn(18f, maxDp)
+            HudBarShape.BUBBLE -> {
+                if (forButton) {
+                    999f
+                } else {
+                    val safeMax = maxDp.coerceAtLeast(4f)
+                    cornerRadiusDp.coerceIn(18f.coerceAtMost(safeMax), safeMax)
+                }
+            }
         }
     }
     return raw.dp

@@ -222,7 +222,7 @@ class BackendStatusTest {
                 }
             }
         }
-        composeRule.onNodeWithText("Google Sign-In · Offline").assertIsDisplayed()
+        composeRule.onNodeWithText("CONFIG SELECTION & LOCAL ARCHIVE").assertIsDisplayed()
 
         composeRule.runOnIdle { screenIndex = 1 }
         composeRule.waitForIdle()

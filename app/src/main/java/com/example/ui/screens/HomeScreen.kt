@@ -22,12 +22,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.ModelTraining
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timer
@@ -35,16 +38,7 @@ import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import java.io.File
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -111,9 +105,9 @@ fun HomeScreen(
     LaunchedEffect(tourStage, tourStepIndex) {
         if (tourStage == GuidedTourStage.ACTIVE) {
             val stepId = HomeTourCatalog.steps.getOrNull(tourStepIndex)?.targetId
-            if (stepId == "assistant" || stepId == "theme") {
+            if (stepId == "theme") {
                 scrollState.animateScrollTo(scrollState.maxValue)
-            } else if (stepId == "workspace" || stepId == "timer") {
+            } else if (stepId == "workspace" || stepId == "timer" || stepId == "play" || stepId == "smart_cube") {
                 scrollState.animateScrollTo(0)
             }
         }
@@ -171,102 +165,7 @@ fun HomeScreen(
                     )
                 }
 
-                // Real user profile banner (avatar photo + display name, taps to edit profile/photo)
-                val profileName = uiState.profileDisplayName
-                    .ifBlank { uiState.accountProfile?.username.orEmpty() }
-                    .ifBlank { "Set up your profile" }
-                val profileSubtitle = when {
-                    uiState.isAuthenticated -> uiState.accountProfile?.email?.takeIf { it.isNotBlank() } ?: "Cloud account synced"
-                    uiState.profileDisplayName.isNotBlank() -> "Tap to update photo or sign in"
-                    else -> "Add your name & profile picture"
-                }
-                val avatarBitmap = remember(uiState.profileAvatarPath) {
-                    val path = uiState.profileAvatarPath
-                    if (path.isNullOrBlank()) null
-                    else runCatching {
-                        val file = File(path)
-                        if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
-                    }.getOrNull()
-                }
-                val homeCfg = LocalAppThemeConfig.current
-                val profileShape = MaterialTheme.shapes.large
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 60.dp)
-                        .applyUiStyleBlend(
-                            config = homeCfg,
-                            baseColor = if (homeCfg.useDefaultPalette) {
-                                MaterialTheme.colorScheme.surfaceContainer
-                            } else {
-                                Color(homeCfg.surfaceColorHex.toInt())
-                            },
-                            primaryColor = MaterialTheme.colorScheme.primary,
-                            secondaryColor = MaterialTheme.colorScheme.secondary,
-                            borderColor = if (homeCfg.useDefaultPalette) {
-                                MaterialTheme.colorScheme.outlineVariant
-                            } else {
-                                Color(homeCfg.borderColorHex.toInt())
-                            },
-                            maxCornerDp = 24f,
-                        )
-                        .clickable { onNavigate(PlatformModules.ROUTE_ACCOUNT) }
-                        .testTag("home_profile_card"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Sm),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (avatarBitmap != null) {
-                                Image(
-                                    bitmap = avatarBitmap.asImageBitmap(),
-                                    contentDescription = "Profile picture",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Outlined.Person,
-                                    contentDescription = "Default profile picture",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = profileName,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = profileSubtitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                            contentDescription = "Open profile",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                // V1.0.0 local-first header: no profile setup banner or cloud account card.
 
                 // Workspace overview panel (strictly honest values — zero fake PBs or averages)
                 Column(
@@ -317,14 +216,8 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            val profile = uiState.accountProfile
-                            val sessionNote = if (profile != null) {
-                                "Signed in as @${profile.username} · ${profile.email}"
-                            } else {
-                                stringResource(R.string.home_guest_note)
-                            }
                             Text(
-                                text = sessionNote,
+                                text = stringResource(R.string.home_guest_note),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -361,11 +254,11 @@ fun HomeScreen(
                             tag = "home_tile_training",
                         ),
                         QuickTileData(
-                            icon = Icons.Outlined.Group,
-                            title = stringResource(R.string.home_quick_social_title),
-                            subtitle = stringResource(R.string.home_quick_social_sub),
-                            route = PlatformModules.ROUTE_COMMUNITY,
-                            tag = "home_tile_community",
+                            icon = Icons.Outlined.Bluetooth,
+                            title = stringResource(R.string.home_quick_smart_cube_title),
+                            subtitle = stringResource(R.string.home_quick_smart_cube_sub),
+                            route = PlatformModules.ROUTE_SMART_CUBE,
+                            tag = "home_tile_smart_cube",
                         ),
                     )
                     if (isWide) {
@@ -375,7 +268,7 @@ fun HomeScreen(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md)) {
                             QuickModuleTile(tiles[2], onNavigate, Modifier.weight(1f))
-                            QuickModuleTile(tiles[3], onNavigate, Modifier.weight(1f).tourTarget(tourRegistry, "community"))
+                            QuickModuleTile(tiles[3], onNavigate, Modifier.weight(1f).tourTarget(tourRegistry, "smart_cube"))
                         }
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
@@ -385,7 +278,7 @@ fun HomeScreen(
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
                                 QuickModuleTile(tiles[2], onNavigate, Modifier.weight(1f))
-                                QuickModuleTile(tiles[3], onNavigate, Modifier.weight(1f).tourTarget(tourRegistry, "community"))
+                                QuickModuleTile(tiles[3], onNavigate, Modifier.weight(1f).tourTarget(tourRegistry, "smart_cube"))
                             }
                         }
                     }
@@ -432,7 +325,6 @@ fun HomeScreen(
                         onClick = { onNavigate(PlatformModules.ROUTE_ASSISTANT) },
                         testTag = "home_row_assistant",
                         showDivider = true,
-                        modifier = Modifier.tourTarget(tourRegistry, "assistant"),
                     )
                     HomeCompactRow(
                         icon = Icons.Outlined.Palette,
@@ -444,9 +336,33 @@ fun HomeScreen(
                         modifier = Modifier.tourTarget(tourRegistry, "theme"),
                     )
                     HomeCompactRow(
+                        icon = Icons.Outlined.MusicNote,
+                        title = "Music Player",
+                        trailing = "Local MP3",
+                        onClick = { onNavigate(PlatformModules.ROUTE_MUSIC_PLAYER) },
+                        testTag = "home_row_music",
+                        showDivider = true,
+                    )
+                    HomeCompactRow(
+                        icon = Icons.Outlined.Archive,
+                        title = "Config & Archive",
+                        trailing = "Export / Import",
+                        onClick = { onNavigate(PlatformModules.ROUTE_CONFIG_ARCHIVE) },
+                        testTag = "home_row_config_archive",
+                        showDivider = true,
+                    )
+                    HomeCompactRow(
+                        icon = Icons.Outlined.History,
+                        title = "What's New (Changelog)",
+                        trailing = AppVersion.displayVersion,
+                        onClick = { onNavigate(PlatformModules.ROUTE_CHANGELOG) },
+                        testTag = "home_row_changelog",
+                        showDivider = true,
+                    )
+                    HomeCompactRow(
                         icon = Icons.Outlined.Map,
                         title = stringResource(R.string.action_view_roadmap),
-                        trailing = "14 modules",
+                        trailing = "Modules",
                         onClick = { onNavigate(PlatformModules.ROUTE_ROADMAP) },
                         testTag = "home_row_roadmap",
                         showDivider = false,
@@ -552,18 +468,10 @@ private fun QuickModuleTile(
             .heightIn(min = 108.dp)
             .applyUiStyleBlend(
                 config = cfg,
-                baseColor = if (cfg.useDefaultPalette) {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                } else {
-                    Color(cfg.surfaceColorHex.toInt())
-                },
+                baseColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 primaryColor = MaterialTheme.colorScheme.primary,
                 secondaryColor = MaterialTheme.colorScheme.secondary,
-                borderColor = if (cfg.useDefaultPalette) {
-                    MaterialTheme.colorScheme.outlineVariant
-                } else {
-                    Color(cfg.borderColorHex.toInt())
-                },
+                borderColor = MaterialTheme.colorScheme.outlineVariant,
                 maxCornerDp = 22f,
             )
             .clickable { onNavigate(data.route) }
