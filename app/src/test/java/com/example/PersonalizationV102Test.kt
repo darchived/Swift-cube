@@ -509,7 +509,7 @@ class PersonalizationV102Test {
             selectedWallpaperId = WallpaperId.SOFT_MONOCHROME.storageKey,
             accentPreset = AccentColorPreset.ORANGE,
         )
-        repo.saveActiveTheme(offlineConfig, BuiltInAppThemes.swiftMono.id)
+        repo.saveActiveTheme(offlineConfig, "theme_swift_mono")
         val saved = awaitConfig(repo) { it.resolvedWallpaper == WallpaperId.SOFT_MONOCHROME }
         assertEquals(WallpaperId.SOFT_MONOCHROME, saved.resolvedWallpaper)
         assertEquals(AccentColorPreset.ORANGE, saved.accentPreset)
