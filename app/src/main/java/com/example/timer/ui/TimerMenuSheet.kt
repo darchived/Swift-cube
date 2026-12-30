@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Palette
@@ -29,7 +30,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Usb
-import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -372,19 +372,15 @@ fun TimerMenuSheet(
                     )
                     if (onOpenCameraTimer != null) {
                         MenuNavRow(
-                            icon = Icons.Outlined.Videocam,
-                            title = "Auto Track (AR Timer)",
-                            trailing = if (uiState.settings.arTimerEnabled) "Active · Camera" else "Off · Setup",
+                            icon = Icons.Outlined.Bluetooth,
+                            title = "Smart Cube AR (Bluetooth)",
+                            trailing = if (uiState.settings.arTimerEnabled) "BLE · Ready" else "Connect",
                             onClick = {
                                 onDismiss()
-                                if (uiState.settings.arTimerEnabled) {
-                                    onOpenCameraTimer()
-                                } else {
-                                    (onOpenAutoTrackSettings ?: onOpenTimerSettings).invoke()
-                                }
+                                onOpenCameraTimer()
                             },
                             showDivider = onOpenExternalTimer != null,
-                            testTag = "menu_open_camera_timer",
+                            testTag = "menu_open_smart_cube",
                         )
                     }
                     if (onOpenExternalTimer != null) {

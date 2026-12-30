@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -30,7 +31,6 @@ import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -197,7 +197,7 @@ fun TimerScreen(
                 }
             },
     ) {
-        // Top control bar (hidden while running/ready or fullscreen)
+        // Top control bar (hidden while running/ready or fullscreen; responsive so pills never clip on narrow phones)
         if (!isTimingOrHolding) {
             Surface(
                 color = colors.controlBar,
@@ -208,101 +208,114 @@ fun TimerScreen(
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = SwiftCubeSpacing.Sm, vertical = SwiftCubeSpacing.Xs),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xs),
+                androidx.compose.foundation.layout.BoxWithConstraints(
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Surface(
-                        onClick = { showEventDialog = true },
-                        color = colors.panel,
-                        border = BorderStroke(style.borderWidthDp.dp, colors.border),
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("timer_event_button"),
+                    val isNarrow = maxWidth < 520.dp
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = SwiftCubeSpacing.Sm, vertical = SwiftCubeSpacing.Xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xs),
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
-                            Text(
-                                text = uiState.activeEvent.shortLabel,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.timerText,
-                                maxLines = 1,
-                            )
+                        Surface(
+                            onClick = { showEventDialog = true },
+                            color = colors.panel,
+                            border = BorderStroke(style.borderWidthDp.coerceAtLeast(0.5f).dp, colors.border),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("timer_event_button"),
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                                Text(
+                                    text = uiState.activeEvent.shortLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.timerText,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
                         }
-                    }
-                    Surface(
-                        onClick = { showSessionDialog = true },
-                        color = colors.panel,
-                        border = BorderStroke(style.borderWidthDp.dp, colors.border),
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.weight(1f, fill = false).heightIn(min = 48.dp).testTag("timer_session_button"),
-                    ) {
-                        Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.padding(horizontal = 10.dp)) {
-                            Text(
-                                text = uiState.activeSession?.name ?: "Session",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.timerText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        Surface(
+                            onClick = { showSessionDialog = true },
+                            color = colors.panel,
+                            border = BorderStroke(style.borderWidthDp.coerceAtLeast(0.5f).dp, colors.border),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.weight(1f, fill = false).heightIn(min = 48.dp).testTag("timer_session_button"),
+                        ) {
+                            Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.padding(horizontal = 12.dp)) {
+                                Text(
+                                    text = uiState.activeSession?.name ?: "Session",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.timerText,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    IconButton(
-                        onClick = {
-                            viewModel.updateSettings { it.copy(fullscreenMode = !it.fullscreenMode) }
-                        },
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("timer_fullscreen_button"),
-                    ) {
-                        Icon(
-                            imageVector = if (uiState.settings.fullscreenMode) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
-                            contentDescription = "Toggle fullscreen timer",
-                            tint = colors.icon,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    if (!uiState.settings.fullscreenMode) {
-                        if (onOpenCameraTimer != null && uiState.settings.arTimerEnabled) {
+                        Spacer(modifier = Modifier.weight(1f))
+                        if (!uiState.settings.fullscreenMode && onOpenCameraTimer != null && uiState.settings.arTimerEnabled) {
                             IconButton(
                                 onClick = onOpenCameraTimer,
-                                modifier = Modifier.heightIn(min = 48.dp).testTag("timer_camera_button"),
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("timer_smart_cube_button"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Videocam,
-                                    contentDescription = "Open AR Timer",
+                                    imageVector = Icons.Outlined.Bluetooth,
+                                    contentDescription = "Open Smart Cube AR",
                                     tint = colors.icon,
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
                         }
-                        IconButton(onClick = { onOpenHistory(0) }, modifier = Modifier.heightIn(min = 48.dp).testTag("timer_history_button")) {
-                            Icon(Icons.Outlined.History, contentDescription = "Solve history", tint = colors.icon, modifier = Modifier.size(20.dp))
+                        IconButton(
+                            onClick = {
+                                viewModel.updateSettings { it.copy(fullscreenMode = !it.fullscreenMode) }
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("timer_fullscreen_button"),
+                        ) {
+                            Icon(
+                                imageVector = if (uiState.settings.fullscreenMode) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
+                                contentDescription = "Toggle fullscreen timer",
+                                tint = colors.icon,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
-                        IconButton(onClick = { onOpenHistory(1) }, modifier = Modifier.heightIn(min = 48.dp).testTag("timer_stats_button")) {
-                            Icon(Icons.Outlined.BarChart, contentDescription = "Statistics", tint = colors.icon, modifier = Modifier.size(20.dp))
+                        if (!uiState.settings.fullscreenMode) {
+                            if (!isNarrow) {
+                                IconButton(onClick = { onOpenHistory(0) }, modifier = Modifier.heightIn(min = 48.dp).testTag("timer_history_button")) {
+                                    Icon(Icons.Outlined.History, contentDescription = "Solve history", tint = colors.icon, modifier = Modifier.size(20.dp))
+                                }
+                            }
+                            IconButton(onClick = { onOpenHistory(1) }, modifier = Modifier.heightIn(min = 48.dp).testTag("timer_stats_button")) {
+                                Icon(Icons.Outlined.BarChart, contentDescription = "Statistics", tint = colors.icon, modifier = Modifier.size(20.dp))
+                            }
+                            if (!isNarrow) {
+                                IconButton(onClick = onOpenCustomize, modifier = Modifier.heightIn(min = 48.dp).testTag("timer_customize_button")) {
+                                    Icon(Icons.Outlined.Palette, contentDescription = "Customize timer", tint = colors.icon, modifier = Modifier.size(20.dp))
+                                }
+                                IconButton(onClick = onOpenSettings, modifier = Modifier.heightIn(min = 48.dp).testTag("timer_settings_button")) {
+                                    Icon(Icons.Outlined.Settings, contentDescription = "Timer settings", tint = colors.icon, modifier = Modifier.size(20.dp))
+                                }
+                            }
                         }
-                        IconButton(onClick = onOpenCustomize, modifier = Modifier.heightIn(min = 48.dp).testTag("timer_customize_button")) {
-                            Icon(Icons.Outlined.Palette, contentDescription = "Customize timer", tint = colors.icon, modifier = Modifier.size(20.dp))
+                        IconButton(
+                            onClick = { showMenuSheet = true },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("timer_menu_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Menu,
+                                contentDescription = "Open timer menu",
+                                tint = colors.icon,
+                                modifier = Modifier.size(22.dp),
+                            )
                         }
-                        IconButton(onClick = onOpenSettings, modifier = Modifier.heightIn(min = 48.dp).testTag("timer_settings_button")) {
-                            Icon(Icons.Outlined.Settings, contentDescription = "Timer settings", tint = colors.icon, modifier = Modifier.size(20.dp))
-                        }
-                    }
-                    IconButton(
-                        onClick = { showMenuSheet = true },
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("timer_menu_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Menu,
-                            contentDescription = "Open timer menu",
-                            tint = colors.icon,
-                            modifier = Modifier.size(22.dp),
-                        )
                     }
                 }
             }
-            HorizontalDivider(thickness = 1.dp, color = colors.border)
+            if (style.borderWidthDp > 0.05f) {
+                HorizontalDivider(thickness = style.borderWidthDp.coerceIn(0.5f, 2f).dp, color = colors.border)
+            }
         }
 
         // Transient status banner

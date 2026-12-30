@@ -101,11 +101,8 @@ class Phase10AutoTrackTest {
         composeRule.waitForIdle()
         assertTrue(arEnabled)
 
-        composeRule.onNodeWithTag("settings_open_auto_track_settings").performScrollTo().performClick()
-        assertEquals(com.example.model.PlatformModules.ROUTE_AUTO_TRACK_SETTINGS, navigatedRoute)
-
-        composeRule.onNodeWithTag("settings_open_auto_track_camera").performScrollTo().performClick()
-        assertEquals(com.example.model.PlatformModules.ROUTE_TIMER_CAMERA, navigatedRoute)
+        composeRule.onNodeWithTag("settings_open_smart_cube").performScrollTo().performClick()
+        assertEquals(com.example.model.PlatformModules.ROUTE_SMART_CUBE, navigatedRoute)
     }
 
     @Test

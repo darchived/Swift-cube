@@ -25,6 +25,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import com.example.personalization.AppBackgroundType
 import com.example.personalization.applyUiStyleBlend
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Group
@@ -98,6 +101,8 @@ import com.example.personalization.ThemeViewModel
 import com.example.playground.CubeAppearanceConfig
 import com.example.playground.CubeAppearanceScreen
 import com.example.playground.PlaygroundScreen
+import com.example.smartcube.SmartCubeScreen
+import com.example.smartcube.SmartCubeViewModel
 import com.example.playground.PlaygroundUiState
 import com.example.playground.PlaygroundViewModel
 import com.example.social.CommunityProfileViewModel
@@ -210,6 +215,7 @@ fun SwiftCubeAppShell(
     trainingViewModel: TrainingViewModel? = null,
     cameraTimerViewModel: CameraTimerViewModel? = null,
     externalTimerViewModel: ExternalTimerViewModel? = null,
+    smartCubeViewModel: SmartCubeViewModel? = null,
     communityViewModel: CommunityProfileViewModel? = null,
     onImmersiveArChanged: (Boolean) -> Unit = {},
     navController: NavHostController = rememberNavController(),
@@ -227,12 +233,14 @@ fun SwiftCubeAppShell(
     val trainingUiState: TrainingUiState? = trainingViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val cameraTimerUiState: CameraTimerUiState? = cameraTimerViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val externalTimerUiState: ExternalTimerUiState? = externalTimerViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+    val smartCubeUiState = smartCubeViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val hideChrome = (timerFullscreen && currentRoute == PlatformModules.ROUTE_TIMER) ||
         currentRoute == PlatformModules.ROUTE_TIMER_CUSTOMIZE ||
         currentRoute == PlatformModules.ROUTE_TIMER_HISTORY ||
         currentRoute == PlatformModules.ROUTE_TIMER_STATS ||
         currentRoute == PlatformModules.ROUTE_TIMER_SETTINGS ||
         currentRoute == PlatformModules.ROUTE_TIMER_CAMERA ||
+        currentRoute == PlatformModules.ROUTE_SMART_CUBE ||
         currentRoute == PlatformModules.ROUTE_AUTO_TRACK_SETTINGS ||
         currentRoute == PlatformModules.ROUTE_TIMER_EXTERNAL ||
         currentRoute == PlatformModules.ROUTE_THEME_EDITOR ||
@@ -254,8 +262,18 @@ fun SwiftCubeAppShell(
     }
 
     val isCameraTimerRoute = currentRoute == PlatformModules.ROUTE_TIMER_CAMERA
+    val activeThemeCfg = themeUiState?.effectiveConfig ?: com.example.personalization.AppThemeConfig()
+    val hasActiveWallpaper = activeThemeCfg.isUsingCustomWallpaper ||
+        activeThemeCfg.isUsingLiveWallpaper ||
+        activeThemeCfg.hasBuiltInWallpaperOverride ||
+        activeThemeCfg.backgroundType != AppBackgroundType.THEME_DEFAULT
+    val rootSurfaceColor = if (isCameraTimerRoute || hasActiveWallpaper) {
+        Color.Transparent
+    } else {
+        MaterialTheme.colorScheme.background
+    }
     androidx.compose.runtime.LaunchedEffect(isCameraTimerRoute) {
-        onImmersiveArChanged(isCameraTimerRoute)
+        onImmersiveArChanged(false)
     }
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose { onImmersiveArChanged(false) }
@@ -264,13 +282,7 @@ fun SwiftCubeAppShell(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .then(
-                if (isCameraTimerRoute) {
-                    Modifier.background(Color.Transparent)
-                } else {
-                    Modifier.background(MaterialTheme.colorScheme.background)
-                },
-            ),
+            .background(rootSurfaceColor),
     ) {
         val useRail = maxWidth >= 600.dp
 
@@ -278,38 +290,57 @@ fun SwiftCubeAppShell(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(
-                        if (isCameraTimerRoute) {
-                            Modifier
-                        } else {
-                            Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
-                        },
-                    ),
+                    .background(Color.Transparent),
             ) {
                 if (!hideChrome) {
-                    val activeCfg = themeUiState?.effectiveConfig
-                    val navContainerColor = when (activeCfg?.hudBarFillStyle) {
-                        HudBarFillStyle.TRANSPARENT -> Color.Transparent
-                        HudBarFillStyle.GLASS -> MaterialTheme.colorScheme.surface.copy(
-                            alpha = activeCfg.hudFillOpacity.coerceIn(0.18f, 0.92f),
-                        )
-                        HudBarFillStyle.FILLED -> Color(activeCfg.navBarColorHex.toInt())
-                        null -> MaterialTheme.colorScheme.surface
+                    val navBase = if (activeThemeCfg.useDefaultPalette) {
+                        MaterialTheme.colorScheme.surface
+                    } else {
+                        Color(activeThemeCfg.navBarColorHex.toInt())
+                    }
+                    val navAlpha = when {
+                        !activeThemeCfg.useDefaultPalette && activeThemeCfg.hudBarFillStyle == HudBarFillStyle.TRANSPARENT -> 0f
+                        !activeThemeCfg.useDefaultPalette && activeThemeCfg.hudBarFillStyle == HudBarFillStyle.GLASS ->
+                            activeThemeCfg.hudFillOpacity.coerceIn(0f, 1f)
+                        !activeThemeCfg.useDefaultPalette -> activeThemeCfg.panelAlpha.coerceIn(0f, 1f)
+                        else -> if (hasActiveWallpaper) 0.72f else 1f
+                    }
+                    val navSelectedIndicator = if (activeThemeCfg.useDefaultPalette) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        Color(activeThemeCfg.primaryColorHex.toInt())
+                    }
+                    val navSelectedIcon = if (activeThemeCfg.useDefaultPalette) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        Color(activeThemeCfg.onPrimaryColorHex.toInt())
+                    }
+                    val navUnselected = if (activeThemeCfg.useDefaultPalette) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        Color(activeThemeCfg.unselectedContentHex.toInt())
                     }
                     NavigationRail(
-                        containerColor = navContainerColor,
+                        containerColor = navBase.copy(alpha = navAlpha),
                         header = {
                             SwiftCubeBrandMark(
                                 contentDescription = stringResource(R.string.cd_brand_mark),
-                                size = 26.dp,
-                                modifier = Modifier.padding(vertical = SwiftCubeSpacing.Md),
+                                size = 24.dp,
+                                modifier = Modifier.padding(vertical = SwiftCubeSpacing.Sm),
                             )
                         },
-                        modifier = Modifier.fillMaxHeight(),
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .windowInsetsPadding(WindowInsets.safeDrawing),
                     ) {
                         Spacer(modifier = Modifier.weight(1f))
                         topLevelItems.forEach { item ->
                             val selected = currentRoute == item.route
+                            val shortLabel = when (item.route) {
+                                PlatformModules.ROUTE_COMMUNITY -> "Social"
+                                PlatformModules.ROUTE_PLAY -> "Play"
+                                else -> stringResource(item.labelRes)
+                            }
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = { navigateTopLevel(item.route) },
@@ -317,29 +348,41 @@ fun SwiftCubeAppShell(
                                     Icon(
                                         imageVector = if (selected) item.selectedIcon else item.icon,
                                         contentDescription = stringResource(item.labelRes),
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 },
-                                label = { Text(stringResource(item.labelRes)) },
+                                label = {
+                                    Text(
+                                        text = shortLabel,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                alwaysShowLabel = true,
                                 colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                                    selectedIconColor = navSelectedIcon,
                                     selectedTextColor = MaterialTheme.colorScheme.onBackground,
-                                    indicatorColor = MaterialTheme.colorScheme.primary,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    indicatorColor = navSelectedIndicator,
+                                    unselectedIconColor = navUnselected,
+                                    unselectedTextColor = navUnselected,
                                 ),
                                 modifier = Modifier.testTag(item.testTag),
                             )
                         }
                         Spacer(modifier = Modifier.weight(1f))
                     }
-                    VerticalDivider(
-                        thickness = 1.dp,
-                        color = if (activeCfg != null && !activeCfg.useDefaultPalette) {
-                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant
-                        },
-                    )
+                    if (activeThemeCfg.borderWidthDp > 0.05f) {
+                        VerticalDivider(
+                            thickness = activeThemeCfg.borderWidthDp.coerceIn(0.5f, 2f).dp,
+                            color = if (!activeThemeCfg.useDefaultPalette) {
+                                Color(activeThemeCfg.borderColorHex.toInt())
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                        )
+                    }
                 }
                 SwiftCubeNavHost(
                     navController = navController,
@@ -362,6 +405,8 @@ fun SwiftCubeAppShell(
                     cameraTimerViewModel = cameraTimerViewModel,
                     externalTimerUiState = externalTimerUiState,
                     externalTimerViewModel = externalTimerViewModel,
+                    smartCubeUiState = smartCubeUiState,
+                    smartCubeViewModel = smartCubeViewModel,
                     communityViewModel = communityViewModel,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectPreferredEvent = onSelectPreferredEvent,
@@ -389,20 +434,37 @@ fun SwiftCubeAppShell(
                     onToggleCloudSync = onToggleCloudSync,
                     onToggleOfflineOnlyAi = onToggleOfflineOnlyAi,
                     onFullscreenChanged = { timerFullscreen = it },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .windowInsetsPadding(WindowInsets.safeDrawing),
                 )
             }
         } else {
             Scaffold(
-                containerColor = if (isCameraTimerRoute) Color.Transparent else MaterialTheme.colorScheme.background,
+                containerColor = rootSurfaceColor,
                 contentWindowInsets = if (isCameraTimerRoute) WindowInsets(0, 0, 0, 0) else WindowInsets.statusBars,
                 bottomBar = {
                     if (!hideChrome) {
-                        val activeCfg = themeUiState?.effectiveConfig ?: com.example.personalization.AppThemeConfig()
+                        val activeCfg = activeThemeCfg
                         val navBarBase = if (activeCfg.useDefaultPalette) {
-                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
+                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (hasActiveWallpaper) 0.72f else 0.94f)
                         } else {
                             Color(activeCfg.navBarColorHex.toInt())
+                        }
+                        val navSelectedBg = if (activeCfg.useDefaultPalette) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            Color(activeCfg.primaryColorHex.toInt())
+                        }
+                        val navSelectedTint = if (activeCfg.useDefaultPalette) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            Color(activeCfg.onPrimaryColorHex.toInt())
+                        }
+                        val navUnselectedTint = if (activeCfg.useDefaultPalette) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            Color(activeCfg.unselectedContentHex.toInt())
                         }
                         val navOuterModifier = Modifier
                             .fillMaxWidth()
@@ -415,7 +477,7 @@ fun SwiftCubeAppShell(
                                         hudBarShape = com.example.personalization.HudBarShape.BUBBLE,
                                         cornerRadiusDp = 32f,
                                         hudBarFillStyle = HudBarFillStyle.GLASS,
-                                        hudFillOpacity = 0.86f,
+                                        hudFillOpacity = 0.72f,
                                         uiStyleLayers = listOf(
                                             com.example.personalization.UiStyleLayer.PILL.storageKey,
                                             com.example.personalization.UiStyleLayer.GLASS.storageKey,
@@ -426,9 +488,13 @@ fun SwiftCubeAppShell(
                                     activeCfg
                                 },
                                 baseColor = navBarBase,
-                                primaryColor = MaterialTheme.colorScheme.primary,
+                                primaryColor = navSelectedBg,
                                 secondaryColor = MaterialTheme.colorScheme.secondary,
-                                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                borderColor = if (activeCfg.useDefaultPalette) {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                } else {
+                                    Color(activeCfg.borderColorHex.toInt())
+                                },
                                 forButton = true,
                                 maxCornerDp = 34f,
                             )
@@ -446,12 +512,8 @@ fun SwiftCubeAppShell(
                             ) {
                                 topLevelItems.forEach { item ->
                                     val selected = currentRoute == item.route
-                                    val pillBg = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
-                                    val iconTint = if (selected) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
+                                    val pillBg = if (selected) navSelectedBg else Color.Transparent
+                                    val iconTint = if (selected) navSelectedTint else navUnselectedTint
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
@@ -503,6 +565,8 @@ fun SwiftCubeAppShell(
                     cameraTimerViewModel = cameraTimerViewModel,
                     externalTimerUiState = externalTimerUiState,
                     externalTimerViewModel = externalTimerViewModel,
+                    smartCubeUiState = smartCubeUiState,
+                    smartCubeViewModel = smartCubeViewModel,
                     communityViewModel = communityViewModel,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectPreferredEvent = onSelectPreferredEvent,
@@ -561,6 +625,8 @@ private fun SwiftCubeNavHost(
     cameraTimerViewModel: CameraTimerViewModel?,
     externalTimerUiState: ExternalTimerUiState?,
     externalTimerViewModel: ExternalTimerViewModel?,
+    smartCubeUiState: com.example.smartcube.SmartCubeUiState?,
+    smartCubeViewModel: SmartCubeViewModel?,
     communityViewModel: CommunityProfileViewModel?,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectPreferredEvent: (String) -> Unit,
@@ -587,26 +653,8 @@ private fun SwiftCubeNavHost(
     onFullscreenChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showArEntryWarning by remember { mutableStateOf(false) }
-
-    fun requestOpenArTimer() {
-        showArEntryWarning = true
-    }
-
-    if (showArEntryWarning) {
-        ArTimerEntryWarningDialog(
-            onScanSixFaces = {
-                showArEntryWarning = false
-                cameraTimerViewModel?.startSixFaceScan()
-                navController.navigate(PlatformModules.ROUTE_TIMER_CAMERA)
-            },
-            onEnterSolved = {
-                showArEntryWarning = false
-                cameraTimerViewModel?.resetToSolvedStart()
-                navController.navigate(PlatformModules.ROUTE_TIMER_CAMERA)
-            },
-            onDismiss = { showArEntryWarning = false },
-        )
+    fun requestOpenSmartCubeAr() {
+        navController.navigate(PlatformModules.ROUTE_SMART_CUBE)
     }
 
     NavHost(
@@ -648,11 +696,11 @@ private fun SwiftCubeNavHost(
                     onOpenThemeEditor = { navController.navigate(PlatformModules.ROUTE_THEME_EDITOR) },
                     onOpenAssistant = { navController.navigate(PlatformModules.ROUTE_ASSISTANT) },
                     onOpenPlayground = { navController.navigate(PlatformModules.ROUTE_PLAYGROUND) },
-                    onOpenCameraTimer = if (cameraTimerViewModel != null) {
-                        { requestOpenArTimer() }
+                    onOpenCameraTimer = if (smartCubeViewModel != null) {
+                        { requestOpenSmartCubeAr() }
                     } else null,
                     onOpenAutoTrackSettings = {
-                        navController.navigate(PlatformModules.ROUTE_AUTO_TRACK_SETTINGS)
+                        requestOpenSmartCubeAr()
                     },
                     onOpenExternalTimer = if (externalTimerViewModel != null) {
                         { navController.navigate(PlatformModules.ROUTE_TIMER_EXTERNAL) }
@@ -730,54 +778,68 @@ private fun SwiftCubeNavHost(
                     onImportBackup = timerViewModel::importBackup,
                     onClearImportSummary = timerViewModel::clearImportSummary,
                     onBack = { navController.popBackStack() },
-                    onOpenArTimer = if (cameraTimerViewModel != null) {
-                        { requestOpenArTimer() }
+                    onOpenArTimer = if (smartCubeViewModel != null) {
+                        { requestOpenSmartCubeAr() }
                     } else null,
                     onOpenAutoTrackSettings = {
-                        navController.navigate(PlatformModules.ROUTE_AUTO_TRACK_SETTINGS)
+                        requestOpenSmartCubeAr()
                     },
                     onExportCsv = timerViewModel::exportCsv,
                     onClearExportedCsv = timerViewModel::clearExportedCsv,
                 )
             }
         }
-        composable(PlatformModules.ROUTE_TIMER_CAMERA) {
-            if (cameraTimerViewModel != null && cameraTimerUiState != null) {
+        composable(PlatformModules.ROUTE_SMART_CUBE) {
+            if (smartCubeViewModel != null && smartCubeUiState != null) {
                 val active3x3Scramble = if (timerUiState?.activeEvent?.id == "333") {
                     timerUiState.currentScramble
                 } else {
                     ""
                 }
-                CameraTimerScreen(
-                    uiState = cameraTimerUiState,
-                    viewModel = cameraTimerViewModel,
+                SmartCubeScreen(
+                    uiState = smartCubeUiState,
+                    viewModel = smartCubeViewModel,
                     initialScramble = active3x3Scramble,
                     appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
-                    personalization = themeUiState?.effectiveConfig ?: com.example.personalization.AppThemeConfig(),
-                    timerSettings = timerUiState?.settings ?: com.example.timer.model.TimerBehaviorSettings(),
-                    drawOwnBackground = false,
-                    onSelectCameraLens = { lens ->
-                        timerViewModel?.updateSettings { it.copy(arCameraLens = lens) }
-                    },
-                    onOpenSettings = { navController.navigate(PlatformModules.ROUTE_AUTO_TRACK_SETTINGS) },
+                    timerPrecision = timerUiState?.settings?.precision ?: TimePrecision.CENTISECONDS,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
+        composable(PlatformModules.ROUTE_TIMER_CAMERA) {
+            // Replaced camera AR with real Bluetooth Smart Cube AR (CubePulse-style).
+            if (smartCubeViewModel != null && smartCubeUiState != null) {
+                val active3x3Scramble = if (timerUiState?.activeEvent?.id == "333") {
+                    timerUiState.currentScramble
+                } else {
+                    ""
+                }
+                SmartCubeScreen(
+                    uiState = smartCubeUiState,
+                    viewModel = smartCubeViewModel,
+                    initialScramble = active3x3Scramble,
+                    appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
+                    timerPrecision = timerUiState?.settings?.precision ?: TimePrecision.CENTISECONDS,
                     onBack = { navController.popBackStack() },
                 )
             }
         }
         composable(PlatformModules.ROUTE_AUTO_TRACK_SETTINGS) {
-            AutoTrackSettingsScreen(
-                timerSettings = timerUiState?.settings ?: com.example.timer.model.TimerBehaviorSettings(),
-                themeConfig = themeUiState?.config ?: com.example.personalization.AppThemeConfig(),
-                isCalibrationCustom = cameraTimerUiState?.opticalCalibrationActive ?: false,
-                onUpdateTimerSettings = { transform -> timerViewModel?.updateSettings(transform) },
-                onUpdateThemeConfig = { transform -> themeViewModel?.updateConfig(transform) },
-                onPickWallpaperPhoto = { uri -> themeViewModel?.setBackgroundImage(uri) },
-                onClearWallpaperPhoto = { themeViewModel?.clearBackgroundImage() },
-                onResetOpticalCalibration = { cameraTimerViewModel?.resetOpticalCalibration() },
-                onLaunchAutoTrack = { requestOpenArTimer() },
-                onOpenPersonalization = { navController.navigate(PlatformModules.ROUTE_THEME_EDITOR) },
-                onBack = { navController.popBackStack() },
-            )
+            if (smartCubeViewModel != null && smartCubeUiState != null) {
+                val active3x3Scramble = if (timerUiState?.activeEvent?.id == "333") {
+                    timerUiState.currentScramble
+                } else {
+                    ""
+                }
+                SmartCubeScreen(
+                    uiState = smartCubeUiState,
+                    viewModel = smartCubeViewModel,
+                    initialScramble = active3x3Scramble,
+                    appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
+                    timerPrecision = timerUiState?.settings?.precision ?: TimePrecision.CENTISECONDS,
+                    onBack = { navController.popBackStack() },
+                )
+            }
         }
         composable(PlatformModules.ROUTE_TIMER_EXTERNAL) {
             if (externalTimerViewModel != null && externalTimerUiState != null) {
@@ -995,7 +1057,7 @@ private fun SwiftCubeNavHost(
                         restoreState = true
                     }
                 },
-                onOpenAutoTrack = { requestOpenArTimer() },
+                onOpenAutoTrack = { requestOpenSmartCubeAr() },
             )
         }
         composable(PlatformModules.ROUTE_SETTINGS) {
@@ -1031,8 +1093,8 @@ private fun SwiftCubeNavHost(
                     { enabled -> tvm.updateSettings { it.copy(arTimerEnabled = enabled) } }
                 },
                 onNavigate = { route ->
-                    if (route == PlatformModules.ROUTE_TIMER_CAMERA) {
-                        requestOpenArTimer()
+                    if (route == PlatformModules.ROUTE_TIMER_CAMERA || route == PlatformModules.ROUTE_AUTO_TRACK_SETTINGS) {
+                        requestOpenSmartCubeAr()
                     } else {
                         navController.navigate(route)
                     }

@@ -372,13 +372,13 @@ fun ThemeEditorScreen(
                             ThemeColorSwatchRow("Borders & dividers", cfg.borderColorHex) { hex ->
                                 editConfig { it.copy(useDefaultPalette = false, borderColorHex = hex) }
                             }
-                            ThemeSliderRow("Panel opacity", cfg.panelAlpha, 0.4f..1f, formatPercent(cfg.panelAlpha)) { v ->
-                                editConfig { it.copy(useDefaultPalette = false, panelAlpha = v) }
+                            ThemeSliderRow("Panel & card opacity", cfg.panelAlpha, 0f..1f, formatPercent(cfg.panelAlpha)) { v ->
+                                editConfig { it.copy(useDefaultPalette = false, panelAlpha = v, hudFillOpacity = v) }
                             }
                             ThemeSliderRow("Border width", cfg.borderWidthDp, 0f..2.5f, "${"%.1f".format(cfg.borderWidthDp)} dp") { v ->
                                 editConfig { it.copy(useDefaultPalette = false, borderWidthDp = v) }
                             }
-                            ThemeSliderRow("Corner radius", cfg.cornerRadiusDp, 0f..20f, "${cfg.cornerRadiusDp.roundToInt()} dp") { v ->
+                            ThemeSliderRow("Corner radius", cfg.cornerRadiusDp, 0f..32f, "${cfg.cornerRadiusDp.roundToInt()} dp") { v ->
                                 editConfig { it.copy(useDefaultPalette = false, cornerRadiusDp = v) }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

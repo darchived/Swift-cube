@@ -39,7 +39,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.personalization.applyUiStyleBlend
 import com.example.timer.model.CubeEvent
+import com.example.ui.theme.LocalAppThemeConfig
 import com.example.ui.theme.SwiftCubeSpacing
 import kotlin.math.cos
 import kotlin.math.sin
@@ -342,8 +344,9 @@ fun ScramblePreviewPanel(
         }
     }
 
-    Column(
-        modifier = modifier
+    val themeCfg = LocalAppThemeConfig.current
+    val scrambleCardMod = if (themeCfg.useDefaultPalette) {
+        modifier
             .fillMaxWidth()
             .background(
                 MaterialTheme.colorScheme.surfaceContainerLow,
@@ -354,7 +357,20 @@ fun ScramblePreviewPanel(
                 MaterialTheme.colorScheme.outlineVariant,
                 shape = MaterialTheme.shapes.medium,
             )
-            .padding(SwiftCubeSpacing.Sm),
+    } else {
+        modifier
+            .fillMaxWidth()
+            .applyUiStyleBlend(
+                config = themeCfg,
+                baseColor = Color(themeCfg.surfaceColorHex.toInt()),
+                primaryColor = MaterialTheme.colorScheme.primary,
+                secondaryColor = MaterialTheme.colorScheme.secondary,
+                borderColor = Color(themeCfg.borderColorHex.toInt()),
+                maxCornerDp = 24f,
+            )
+    }
+    Column(
+        modifier = scrambleCardMod.padding(SwiftCubeSpacing.Sm),
     ) {
         if (cubeState == null) {
             Box(

@@ -176,37 +176,27 @@ fun SettingsScreen(
                 }
             }
 
-            // 1b. Auto Track (AR Camera Timer)
+            // 1b. Smart Cube AR (Bluetooth)
             Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
-                SectionHeader(title = "Auto Track")
+                SectionHeader(title = "Smart Cube AR")
                 HairlinePanel {
                     if (onToggleArTimer != null) {
                         SettingsSwitchRow(
-                            title = "Enable Auto Track",
-                            subtitle = "Track your physical 3×3 cube via rear camera for auto-start, live 3D sync, and WCA inspection.",
+                            title = "Show Smart Cube shortcut",
+                            subtitle = "Show the Bluetooth Smart Cube AR button on the Timer toolbar.",
                             checked = arTimerEnabled,
                             onCheckedChange = onToggleArTimer,
                             testTag = "settings_auto_track_switch",
                         )
                     }
                     SettingsActionRow(
-                        title = "Auto Track Settings & Calibration",
-                        subtitle = "Backdrop mode, wallpaper, lighting calibration, 8s voice cue & 3D cube layout.",
-                        trailing = if (arTimerEnabled) "Active" else "Configure",
-                        onClick = { onNavigate(PlatformModules.ROUTE_AUTO_TRACK_SETTINGS) },
-                        testTag = "settings_open_auto_track_settings",
-                        showDivider = arTimerEnabled,
+                        title = "Open Smart Cube AR",
+                        subtitle = "Pair GAN, GoCube, Giiker, QiYi or MoYu BLE cubes. The 3D cube stays hidden until connected.",
+                        trailing = "Bluetooth",
+                        onClick = { onNavigate(PlatformModules.ROUTE_SMART_CUBE) },
+                        testTag = "settings_open_smart_cube",
+                        showDivider = false,
                     )
-                    if (arTimerEnabled) {
-                        SettingsActionRow(
-                            title = "Launch Auto Track",
-                            subtitle = "Open full-screen landscape/portrait Auto Track camera solve HUD.",
-                            trailing = "Camera",
-                            onClick = { onNavigate(PlatformModules.ROUTE_TIMER_CAMERA) },
-                            testTag = "settings_open_auto_track_camera",
-                            showDivider = false,
-                        )
-                    }
                 }
             }
 

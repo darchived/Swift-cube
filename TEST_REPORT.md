@@ -10,7 +10,7 @@
 
 | Check | Command / Tool | Result |
 |---|---|---|
-| Full JVM + Robolectric Unit Test Suite | `./gradlew :app:testDebugUnitTest --console=plain` | **PASS — 29 suites, 197/197 passed, 0 failed, 0 errors, 0 skipped** |
+| Full JVM + Robolectric Unit Test Suite | `./gradlew :app:testDebugUnitTest --console=plain` | **PASS — 30 suites, 205/205 passed, 0 failed, 0 errors, 0 skipped** |
 | Debug APK Assembly | `./gradlew :app:assembleDebug --console=plain` | **PASS** |
 | AI Studio Applet Build | `compile_applet` | **PASS — Build succeeded** |
 
@@ -20,9 +20,15 @@
 
 | File | SHA-256 | Size | Signing |
 |---|---|---|---|
-| `public/build-outputs/SWIFT-CUBE-v1.0.7-beta-debug.apk` | `91c25bd80bba752fc864d35495aea2a27bf3014ce43cd6db5ce4391531b025c1` | 35 MB | `debug.keystore` |
+| `public/build-outputs/SWIFT-CUBE-v1.0.7-beta-debug.apk` | `26f6a77d903d51ea3f721d943dac20d87bdceed8f0d1f77faa000a67a9998adb` | 35 MB | `debug.keystore` |
 
 Checksum also recorded in `public/build-outputs/SHA256SUMS.txt`.
+
+### Smart Cube AR, Timer Hold Fix & Theme Polish (`SmartCubeProtocolTest.kt` — 8/8 PASS)
+- **CubePulse rule verified:** `isVirtualCubeVisible` is strictly `false` in `Disconnected`, `Scanning`, `Connecting`, and `Error`, and `true` only when `SmartCubeConnectionState.Connected`.
+- **BLE protocol parsers verified:** GoCube (`0x2A` moves/quaternion/battery), Giiker (`0xAADB` 20-byte stream), GAN Gen2/Gen3 (`0x02`/`0x09`/`0x01` bounds checks), QiYi (AES-128-ECB + CRC16 verification/rejection), brand detection (`GAN`, `GoCube`, `Giiker`, `QiYi`, `MoYu`), and `quaternionToYawPitch`.
+- **Timer hold-to-ready DNF regression:** Verified `IDLE → INSPECTION → hold → READY (hold satisfied) → release → RUNNING → tap → STOPPED` with `SolvePenalty.NONE`, backed by a persistent non-conditional root touch surface in `TimerDisplayCanvas.kt` with `CancellationException` safety.
+- **Unverified hardware matrix (honest disclosure):** Physical Bluetooth LE pairing/streaming against real GAN, GoCube/Rubik's Connected, Giiker/Xiaomi, QiYi, and MoYu hardware **has not been tested** in this Linux cloud container (no BLE radio/device available).
 
 ---
 

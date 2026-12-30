@@ -55,12 +55,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.AppVersion
 import com.example.model.PlatformModules
+import com.example.personalization.applyUiStyleBlend
+import com.example.ui.theme.LocalAppThemeConfig
 import com.example.timer.model.TimeFormatter
 import com.example.timer.ui.TimerUiState
 import com.example.ui.AppUiState
@@ -184,14 +188,29 @@ fun HomeScreen(
                         if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
                     }.getOrNull()
                 }
-                Surface(
-                    onClick = { onNavigate(PlatformModules.ROUTE_ACCOUNT) },
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                val homeCfg = LocalAppThemeConfig.current
+                val profileShape = MaterialTheme.shapes.large
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 60.dp)
+                        .applyUiStyleBlend(
+                            config = homeCfg,
+                            baseColor = if (homeCfg.useDefaultPalette) {
+                                MaterialTheme.colorScheme.surfaceContainer
+                            } else {
+                                Color(homeCfg.surfaceColorHex.toInt())
+                            },
+                            primaryColor = MaterialTheme.colorScheme.primary,
+                            secondaryColor = MaterialTheme.colorScheme.secondary,
+                            borderColor = if (homeCfg.useDefaultPalette) {
+                                MaterialTheme.colorScheme.outlineVariant
+                            } else {
+                                Color(homeCfg.borderColorHex.toInt())
+                            },
+                            maxCornerDp = 24f,
+                        )
+                        .clickable { onNavigate(PlatformModules.ROUTE_ACCOUNT) }
                         .testTag("home_profile_card"),
                 ) {
                     Row(
@@ -231,12 +250,14 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = profileSubtitle,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Icon(
@@ -525,30 +546,48 @@ private fun QuickModuleTile(
     onNavigate: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        onClick = { onNavigate(data.route) },
+    val cfg = LocalAppThemeConfig.current
+    Box(
         modifier = modifier
-            .heightIn(min = 104.dp)
+            .heightIn(min = 108.dp)
+            .applyUiStyleBlend(
+                config = cfg,
+                baseColor = if (cfg.useDefaultPalette) {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                } else {
+                    Color(cfg.surfaceColorHex.toInt())
+                },
+                primaryColor = MaterialTheme.colorScheme.primary,
+                secondaryColor = MaterialTheme.colorScheme.secondary,
+                borderColor = if (cfg.useDefaultPalette) {
+                    MaterialTheme.colorScheme.outlineVariant
+                } else {
+                    Color(cfg.borderColorHex.toInt())
+                },
+                maxCornerDp = 22f,
+            )
+            .clickable { onNavigate(data.route) }
             .testTag(data.tag),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(SwiftCubeSpacing.Base),
-            verticalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     imageVector = data.icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = if (cfg.useDefaultPalette) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        Color(cfg.iconColorHex.toInt())
+                    },
                     modifier = Modifier.size(20.dp),
                 )
                 Icon(
@@ -558,17 +597,21 @@ private fun QuickModuleTile(
                     modifier = Modifier.size(16.dp),
                 )
             }
-            Spacer(modifier = Modifier.height(SwiftCubeSpacing.Base))
+            Spacer(modifier = Modifier.height(SwiftCubeSpacing.Xs))
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = data.title,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = data.subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

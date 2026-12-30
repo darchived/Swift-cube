@@ -30,6 +30,7 @@ import com.example.methodbook.MethodBookViewModel
 import com.example.personalization.AppBackgroundHost
 import com.example.personalization.ThemeViewModel
 import com.example.playground.PlaygroundViewModel
+import com.example.smartcube.SmartCubeViewModel
 import com.example.social.CommunityProfileViewModel
 import com.example.solver.SolverViewModel
 import com.example.timer.ui.TimerViewModel
@@ -131,6 +132,13 @@ class MainActivity : ComponentActivity() {
                     repository = container.externalTimerRepository,
                 ),
             )
+            val smartCubeViewModel: SmartCubeViewModel = viewModel(
+                factory = SmartCubeViewModel.Factory(
+                    bleManager = container.smartCubeBleManager,
+                    solveRepository = container.solveRepository,
+                    scrambleService = container.scrambleService,
+                ),
+            )
             val communityViewModel: CommunityProfileViewModel = viewModel(
                 factory = CommunityProfileViewModel.Factory(
                     communityRepository = container.communityPreferencesRepository,
@@ -223,6 +231,7 @@ class MainActivity : ComponentActivity() {
                         trainingViewModel = trainingViewModel,
                         cameraTimerViewModel = cameraTimerViewModel,
                         externalTimerViewModel = externalTimerViewModel,
+                        smartCubeViewModel = smartCubeViewModel,
                         communityViewModel = communityViewModel,
                         onImmersiveArChanged = { isImmersiveArActive.value = it },
                     )

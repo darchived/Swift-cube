@@ -149,8 +149,6 @@ class ArTimerFeatureTest {
         assertTrue(currentSettings.arTimerEnabled)
 
         composeRule.onNodeWithTag("ar_timer_switch").assertIsOn()
-        composeRule.onNodeWithTag("ar_timer_voice_switch").assertIsDisplayed().assertIsOn()
-        composeRule.onNodeWithTag("ar_timer_scramble_verify_switch").assertIsDisplayed().assertIsOn()
         composeRule.onNodeWithTag("ar_timer_open_button").assertIsDisplayed()
     }
 
@@ -182,12 +180,12 @@ class ArTimerFeatureTest {
                 )
             }
         }
-        assertEquals(0, composeRule.onAllNodesWithTag("timer_camera_button").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("timer_smart_cube_button").fetchSemanticsNodes().size)
 
         composeRule.runOnIdle { arEnabled = true }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("timer_camera_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("timer_smart_cube_button").assertIsDisplayed().performClick()
         assertTrue(openedAr)
     }
 

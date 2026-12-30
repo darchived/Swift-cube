@@ -129,99 +129,37 @@ fun TimerSettingsScreen(
                     .padding(SwiftCubeSpacing.Base),
                 verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Xl),
             ) {
-                // AR Timer
+                // Smart Cube AR (Bluetooth)
                 Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
-                    SectionHeader("AR Timer")
+                    SectionHeader("Smart Cube AR")
                     HairlinePanel {
                         SettingSwitch(
-                            title = "AR Timer",
-                            subtitle = "Use your camera to track your physical cube and control the timer automatically.",
+                            title = "Smart Cube AR shortcut",
+                            subtitle = "Show the Bluetooth Smart Cube AR button on the Timer toolbar. The 3D AR cube only appears once a real smart cube connects.",
                             checked = s.arTimerEnabled,
                             switchTestTag = "ar_timer_switch",
                         ) { checked ->
                             onUpdateSettings { it.copy(arTimerEnabled = checked) }
                         }
-                        if (s.arTimerEnabled) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            SettingSwitch(
-                                title = "8-second inspection voice alert",
-                                subtitle = "Speaks \"8 seconds left\" during AR 15-second inspection via Android Text-to-Speech.",
-                                checked = s.arInspectionVoiceAlert,
-                                switchTestTag = "ar_timer_voice_switch",
-                            ) { checked ->
-                                onUpdateSettings { it.copy(arInspectionVoiceAlert = checked) }
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            SettingSwitch(
-                                title = "Scramble verification step",
-                                subtitle = "Checks front face alignment or manual confirmation before inspection begins.",
-                                checked = s.arScrambleVerificationRequired,
-                                switchTestTag = "ar_timer_scramble_verify_switch",
-                            ) { checked ->
-                                onUpdateSettings { it.copy(arScrambleVerificationRequired = checked) }
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Column(
-                                modifier = Modifier.padding(SwiftCubeSpacing.Base),
-                                verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
-                            ) {
-                                Text(
-                                    text = if (hasCameraPermission) {
-                                        "Camera permission granted · Single front-face 3×3 optical tracking runs locally on-device with zero saved video."
-                                    } else {
-                                        "Camera permission is required for live optical tracking. Enable below or inside AR Timer."
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
-                                    if (!hasCameraPermission) {
-                                        OutlinedButton(
-                                            onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .heightIn(min = 48.dp)
-                                                .testTag("ar_timer_permission_button"),
-                                        ) {
-                                            Text("Allow Camera")
-                                        }
-                                        OutlinedButton(
-                                            onClick = {
-                                                runCatching {
-                                                    context.startActivity(
-                                                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                                            data = Uri.fromParts("package", context.packageName, null)
-                                                        },
-                                                    )
-                                                }
-                                            },
-                                            modifier = Modifier.heightIn(min = 48.dp),
-                                        ) {
-                                            Text("App Settings")
-                                        }
-                                    }
-                                    if (onOpenArTimer != null) {
-                                        Button(
-                                            onClick = onOpenArTimer,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .heightIn(min = 48.dp)
-                                                .testTag("ar_timer_open_button"),
-                                        ) {
-                                            Text("Open AR Timer")
-                                        }
-                                    }
-                                }
-                                if (onOpenAutoTrackSettings != null) {
-                                    OutlinedButton(
-                                        onClick = onOpenAutoTrackSettings,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 48.dp)
-                                            .testTag("timer_settings_open_auto_track_btn"),
-                                    ) {
-                                        Text("Auto Track Settings & Calibration")
-                                    }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Column(
+                            modifier = Modifier.padding(SwiftCubeSpacing.Base),
+                            verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                        ) {
+                            Text(
+                                text = "Supports Bluetooth LE smart cubes (GAN i2/i3/i4/iCarry/12 ui/14 ui, GoCube, Giiker, QiYi & MoYu AI). Camera-based fake AR has been replaced.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (onOpenArTimer != null) {
+                                Button(
+                                    onClick = onOpenArTimer,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("ar_timer_open_button"),
+                                ) {
+                                    Text("Open Smart Cube AR")
                                 }
                             }
                         }

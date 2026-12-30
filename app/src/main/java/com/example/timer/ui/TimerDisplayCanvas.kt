@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -81,6 +84,7 @@ import com.example.timer.model.TimerStyleConfig
 import com.example.timer.model.TimerTextAlign
 import com.example.timer.model.TimerVerticalPosition
 import com.example.timer.model.TouchActivationMode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -103,31 +107,55 @@ data class ResolvedTimerColors(
 @Composable
 fun resolveTimerColors(style: TimerStyleConfig): ResolvedTimerColors {
     val scheme = MaterialTheme.colorScheme
+    val appCfg = com.example.ui.theme.LocalAppThemeConfig.current
+    val hasActiveWallpaper = appCfg.isUsingCustomWallpaper ||
+        appCfg.isUsingLiveWallpaper ||
+        appCfg.hasBuiltInWallpaperOverride ||
+        appCfg.backgroundType != com.example.personalization.AppBackgroundType.THEME_DEFAULT
+    val customAlpha = when {
+        !appCfg.useDefaultPalette && appCfg.hudBarFillStyle == com.example.personalization.HudBarFillStyle.TRANSPARENT -> 0f
+        !appCfg.useDefaultPalette && appCfg.hudBarFillStyle == com.example.personalization.HudBarFillStyle.GLASS ->
+            appCfg.hudFillOpacity.coerceIn(0f, 1f)
+        !appCfg.useDefaultPalette -> appCfg.panelAlpha.coerceIn(0f, 1f)
+        else -> style.panelAlpha.coerceIn(0f, 1f)
+    }
     return if (style.useThemeColors) {
+        val bg = if (hasActiveWallpaper) Color.Transparent else scheme.background
+        val barBase = if (appCfg.useDefaultPalette) scheme.surface else Color(appCfg.navBarColorHex.toInt())
+        val barAlpha = when {
+            !appCfg.useDefaultPalette -> customAlpha
+            hasActiveWallpaper -> 0.55f
+            else -> 1f
+        }
+        val panelBase = if (appCfg.useDefaultPalette) scheme.surfaceContainerLow else Color(appCfg.surfaceColorHex.toInt())
+        val panelAlpha = if (appCfg.useDefaultPalette) style.panelAlpha.coerceIn(0f, 1f) else customAlpha
+        val borderCol = if (appCfg.useDefaultPalette) scheme.outlineVariant else Color(appCfg.borderColorHex.toInt())
+        val iconCol = if (appCfg.useDefaultPalette) scheme.onSurface else Color(appCfg.iconColorHex.toInt())
         ResolvedTimerColors(
-            background = scheme.background,
-            panel = scheme.surfaceContainerLow.copy(alpha = style.panelAlpha.coerceIn(0f, 1f)),
-            border = scheme.outlineVariant,
+            background = bg,
+            panel = panelBase.copy(alpha = panelAlpha),
+            border = borderCol,
             timerText = scheme.onBackground,
             scrambleText = scheme.onSurface,
             accent = scheme.primary,
-            icon = scheme.onSurface,
-            controlBar = scheme.surface,
+            icon = iconCol,
+            controlBar = barBase.copy(alpha = barAlpha),
             secondaryText = scheme.onSurfaceVariant,
         )
     } else {
-        val bg = Color(style.backgroundColorHex.toInt())
+        val bg = if (hasActiveWallpaper) Color.Transparent else Color(style.backgroundColorHex.toInt())
         val timerColor = Color(style.timerTextColorHex.toInt())
+        val alpha = style.panelAlpha.coerceIn(0f, 1f)
         ResolvedTimerColors(
             background = bg,
-            panel = Color(style.panelBackgroundHex.toInt()).copy(alpha = style.panelAlpha.coerceIn(0f, 1f)),
+            panel = Color(style.panelBackgroundHex.toInt()).copy(alpha = alpha),
             border = Color(style.borderColorHex.toInt()),
             timerText = timerColor,
             scrambleText = Color(style.scrambleTextColorHex.toInt()),
             accent = Color(style.accentColorHex.toInt()),
             icon = Color(style.iconColorHex.toInt()),
-            controlBar = Color(style.controlBarBackgroundHex.toInt()).copy(alpha = style.panelAlpha.coerceAtLeast(0.75f)),
-            secondaryText = timerColor.copy(alpha = 0.68f),
+            controlBar = Color(style.controlBarBackgroundHex.toInt()).copy(alpha = alpha),
+            secondaryText = timerColor.copy(alpha = 0.72f),
         )
     }
 }
@@ -256,6 +284,8 @@ fun TimerVisualPreviewSurface(
     onPreviewModeChanged: ((ScramblePreviewMode) -> Unit)? = null,
     onTimerPressDown: (() -> Unit)? = null,
     onTimerPressUp: ((Boolean) -> Unit)? = null,
+    topOverlayInset: Dp = 0.dp,
+    bottomOverlayInset: Dp = 0.dp,
 ) {
     val colors = resolveTimerColors(style)
     val scaleFactor = if (isMiniPreview) 0.54f else 1f
@@ -391,6 +421,12 @@ fun TimerVisualPreviewSurface(
                 }
             }
 
+            val consumeNonTimerTouch = Modifier.clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = {},
+            )
+
             val scrambleBlock: @Composable () -> Unit = {
                 if (!isTimingOrHolding && style.isPanelVisible(TimerDashboardPanel.SCRAMBLE) && scrambleText.isNotBlank()) {
                     Surface(
@@ -399,6 +435,7 @@ fun TimerVisualPreviewSurface(
                         shape = RoundedCornerShape(panelRadius),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(consumeNonTimerTouch)
                             .testTag("timer_scramble_panel"),
                     ) {
                         Text(
@@ -431,7 +468,9 @@ fun TimerVisualPreviewSurface(
                         mode = ScramblePreviewMode.fromKey(style.scramblePreviewMode),
                         height = if (isTabletExpanded) 160.dp else 118.dp,
                         onModeChanged = onPreviewModeChanged,
-                        modifier = Modifier.testTag("timer_preview_panel"),
+                        modifier = Modifier
+                            .then(consumeNonTimerTouch)
+                            .testTag("timer_preview_panel"),
                     )
                 }
             }
@@ -444,21 +483,21 @@ fun TimerVisualPreviewSurface(
                         shape = RoundedCornerShape(panelRadius),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(consumeNonTimerTouch)
                             .testTag("timer_stats_panel"),
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 8.dp * scaleFactor),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 12.dp, vertical = 8.dp * scaleFactor),
+                            horizontalArrangement = Arrangement.spacedBy(18.dp),
                         ) {
                             MiniStat("N", "${stats.totalCount}", colors.secondaryText, colors.timerText)
                             MiniStat("Best", TimeFormatter.formatNullable(stats.bestSingleMs, precision), colors.secondaryText, colors.timerText)
                             MiniStat("Ao5", TimeFormatter.formatNullable(stats.currentAo5Ms, precision), colors.secondaryText, colors.timerText)
                             MiniStat("Ao12", TimeFormatter.formatNullable(stats.currentAo12Ms, precision), colors.secondaryText, colors.timerText)
-                            if (isTabletExpanded) {
-                                MiniStat("Mean", TimeFormatter.formatNullable(stats.sessionMeanMs, precision), colors.secondaryText, colors.timerText)
-                            }
+                            MiniStat("Mean", TimeFormatter.formatNullable(stats.sessionMeanMs, precision), colors.secondaryText, colors.timerText)
                         }
                     }
                 }
@@ -475,6 +514,7 @@ fun TimerVisualPreviewSurface(
                         shape = RoundedCornerShape(panelRadius),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(consumeNonTimerTouch)
                             .testTag("timer_recent_solves_panel"),
                     ) {
                         Row(
@@ -482,14 +522,16 @@ fun TimerVisualPreviewSurface(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 6.dp * scaleFactor),
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 12.dp, vertical = 6.dp * scaleFactor),
                         ) {
                             Text(
                                 text = "RECENT",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.secondaryText,
+                                maxLines = 1,
                             )
-                            recentLabels.take(if (isTabletExpanded) 6 else 4).forEach { label ->
+                            recentLabels.take(if (isTabletExpanded) 6 else 5).forEach { label ->
                                 Surface(
                                     color = Color.Transparent,
                                     border = panelBorder,
@@ -499,6 +541,7 @@ fun TimerVisualPreviewSurface(
                                         text = label,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.timerText,
+                                        maxLines = 1,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     )
                                 }
@@ -544,41 +587,65 @@ fun TimerVisualPreviewSurface(
                     .testTag("timer_touch_surface")
                     .pointerInput(touchActivationMode) {
                         awaitEachGesture {
-                            val firstDown = awaitFirstDown(requireUnconsumed = true)
-                            val effectiveMode = if (currentSnapshot.phase == TimerPhase.RUNNING) {
-                                TouchActivationMode.ONE_FINGER
-                            } else {
-                                touchActivationMode
-                            }
-                            val tracker = TwoFingerTouchTracker(effectiveMode)
-                            var ev = tracker.onPointerState(
-                                pressedCount = 1,
-                                anyConsumed = firstDown.isConsumed,
-                                canEarlyCancelOnSingleLift = false,
-                            )
-                            if (ev == TouchActivationEvent.PRESS_DOWN) {
-                                currentOnPressDown?.invoke()
-                            }
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val pressedCount = event.changes.count { it.pressed }
-                                val anyConsumed = event.changes.any { it.isConsumed }
-                                val canEarlyCancel = currentSnapshot.phase == TimerPhase.READY &&
-                                    !currentSnapshot.isHoldSatisfied
-                                ev = tracker.onPointerState(
-                                    pressedCount = pressedCount,
-                                    anyConsumed = anyConsumed,
-                                    canEarlyCancelOnSingleLift = canEarlyCancel,
+                            var sentDown = false
+                            var sentUp = false
+                            try {
+                                val firstDown = awaitFirstDown(requireUnconsumed = true)
+                                val effectiveMode = if (currentSnapshot.phase == TimerPhase.RUNNING) {
+                                    TouchActivationMode.ONE_FINGER
+                                } else {
+                                    touchActivationMode
+                                }
+                                val tracker = TwoFingerTouchTracker(effectiveMode)
+                                val ev = tracker.onPointerState(
+                                    pressedCount = 1,
+                                    anyConsumed = firstDown.isConsumed,
+                                    canEarlyCancelOnSingleLift = false,
                                 )
-                                when (ev) {
-                                    TouchActivationEvent.PRESS_DOWN -> currentOnPressDown?.invoke()
-                                    TouchActivationEvent.PRESS_UP -> currentOnPressUp?.invoke(false)
-                                    TouchActivationEvent.PRESS_UP_CANCELLED -> currentOnPressUp?.invoke(true)
-                                    TouchActivationEvent.NONE -> Unit
+                                if (ev == TouchActivationEvent.PRESS_DOWN) {
+                                    sentDown = true
+                                    currentOnPressDown?.invoke()
                                 }
-                                if (pressedCount == 0) {
-                                    break
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val pressedCount = event.changes.count { it.pressed }
+                                    val anyConsumed = event.changes.any { it.isConsumed }
+                                    val canEarlyCancel = currentSnapshot.phase == TimerPhase.READY &&
+                                        !currentSnapshot.isHoldSatisfied
+                                    val nextEv = tracker.onPointerState(
+                                        pressedCount = pressedCount,
+                                        anyConsumed = anyConsumed,
+                                        canEarlyCancelOnSingleLift = canEarlyCancel,
+                                    )
+                                    when (nextEv) {
+                                        TouchActivationEvent.PRESS_DOWN -> {
+                                            sentDown = true
+                                            currentOnPressDown?.invoke()
+                                        }
+                                        TouchActivationEvent.PRESS_UP -> {
+                                            sentUp = true
+                                            currentOnPressUp?.invoke(false)
+                                        }
+                                        TouchActivationEvent.PRESS_UP_CANCELLED -> {
+                                            sentUp = true
+                                            currentOnPressUp?.invoke(true)
+                                        }
+                                        TouchActivationEvent.NONE -> Unit
+                                    }
+                                    if (pressedCount == 0) {
+                                        if (sentDown && !sentUp) {
+                                            sentUp = true
+                                            currentOnPressUp?.invoke(false)
+                                        }
+                                        break
+                                    }
                                 }
+                            } catch (ce: CancellationException) {
+                                // Prevent stuck isPointerDown state if Compose ever cancels a hold coroutine mid-gesture.
+                                if (sentDown && !sentUp) {
+                                    currentOnPressUp?.invoke(true)
+                                }
+                                throw ce
                             }
                         }
                     }
@@ -586,170 +653,175 @@ fun TimerVisualPreviewSurface(
                 Modifier.testTag("timer_touch_surface")
             }
 
-            val digitsBlock: @Composable (Modifier) -> Unit = { blockMod ->
-                Box(
-                    modifier = blockMod
-                        .clip(RoundedCornerShape(panelRadius))
-                        .then(timerTouchModifier),
-                    contentAlignment = Alignment.Center,
+            // CRITICAL FIX: Host timerTouchModifier on a SINGLE persistent root Box that NEVER
+            // moves between if/else branches when isTimingOrHolding flips (previously caused
+            // mid-hold pointer cancellation -> stuck inspection -> false DNF).
+            val digitsVisualContent: @Composable (Modifier) -> Unit = { contentMod ->
+                Column(
+                    modifier = contentMod
+                        .padding(horizontal = 8.dp * scaleFactor, vertical = 12.dp * scaleFactor),
+                    verticalArrangement = verticalArrangement,
+                    horizontalAlignment = when (style.timerTextAlign) {
+                        TimerTextAlign.START -> Alignment.Start
+                        TimerTextAlign.CENTER -> Alignment.CenterHorizontally
+                        TimerTextAlign.END -> Alignment.End
+                    },
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 8.dp * scaleFactor, vertical = 12.dp * scaleFactor),
-                        verticalArrangement = verticalArrangement,
-                        horizontalAlignment = when (style.timerTextAlign) {
-                            TimerTextAlign.START -> Alignment.Start
-                            TimerTextAlign.CENTER -> Alignment.CenterHorizontally
-                            TimerTextAlign.END -> Alignment.End
-                        },
-                    ) {
-                        if (style.scramblePlacement == ScramblePlacement.ABOVE_TIMER && !isTimingOrHolding && !isWideSplit) {
-                            // Keep scramble visually above digits without intercepting touch inside the digits box
-                        }
-                        Text(
-                            text = displayedText,
-                            style = TextStyle(
-                                fontFamily = timerFont,
-                                fontWeight = resolveFontWeight(style.timerFontWeight),
-                                fontSize = (style.timerFontSizeSp * scaleFactor).sp,
-                                letterSpacing = (style.timerLetterSpacingSp * scaleFactor).sp,
-                                color = digitColor,
-                                textAlign = timerAlign,
-                                fontFeatureSettings = "tnum",
-                                shadow = if (style.boostTextContrast && !style.useThemeColors) {
-                                    androidx.compose.ui.graphics.Shadow(
-                                        color = Color.Black.copy(alpha = 0.5f),
-                                        offset = Offset(0f, 1.5f),
-                                        blurRadius = 3f,
-                                    )
-                                } else {
-                                    null
-                                },
-                            ),
-                            maxLines = 1,
-                            modifier = if (style.timerFullWidth) Modifier.fillMaxWidth() else Modifier,
+                    Text(
+                        text = displayedText,
+                        style = TextStyle(
+                            fontFamily = timerFont,
+                            fontWeight = resolveFontWeight(style.timerFontWeight),
+                            fontSize = (style.timerFontSizeSp * scaleFactor).sp,
+                            letterSpacing = (style.timerLetterSpacingSp * scaleFactor).sp,
+                            color = digitColor,
+                            textAlign = timerAlign,
+                            fontFeatureSettings = "tnum",
+                            shadow = if (style.boostTextContrast && !style.useThemeColors) {
+                                androidx.compose.ui.graphics.Shadow(
+                                    color = Color.Black.copy(alpha = 0.5f),
+                                    offset = Offset(0f, 1.5f),
+                                    blurRadius = 3f,
+                                )
+                            } else {
+                                null
+                            },
+                        ),
+                        maxLines = 1,
+                        modifier = if (style.timerFullWidth) Modifier.fillMaxWidth() else Modifier,
+                    )
+                    val isMinimalTimer = com.example.ui.theme.LocalAppThemeConfig.current.timerStyle ==
+                        com.example.personalization.TimerPresentationStyle.MINIMAL
+                    if (snapshot.phase == TimerPhase.READY && !snapshot.isHoldSatisfied) {
+                        Spacer(modifier = Modifier.height(8.dp * scaleFactor))
+                        LinearProgressIndicator(
+                            progress = { snapshot.holdProgress },
+                            color = colors.accent,
+                            trackColor = colors.border,
+                            modifier = Modifier
+                                .width(120.dp * scaleFactor)
+                                .height(2.dp),
                         )
-                        val isMinimalTimer = com.example.ui.theme.LocalAppThemeConfig.current.timerStyle ==
-                            com.example.personalization.TimerPresentationStyle.MINIMAL
-                        if (snapshot.phase == TimerPhase.READY && !snapshot.isHoldSatisfied) {
-                            Spacer(modifier = Modifier.height(8.dp * scaleFactor))
-                            LinearProgressIndicator(
-                                progress = { snapshot.holdProgress },
-                                color = colors.accent,
-                                trackColor = colors.border,
-                                modifier = Modifier
-                                    .width(120.dp * scaleFactor)
-                                    .height(2.dp),
-                            )
-                        } else if (!isMiniPreview && !isMinimalTimer) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = timerHintText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.secondaryText,
-                                textAlign = timerAlign,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                    } else if (!isMiniPreview && !isMinimalTimer) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = timerHintText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.secondaryText,
+                            textAlign = timerAlign,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
 
-            if (isTimingOrHolding) {
-                // Distraction-free full timer surface while holding or running.
-                digitsBlock(Modifier.fillMaxSize())
-            } else if (isWideSplit) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(panelSpacing.coerceAtLeast(10.dp)),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(if (isTabletExpanded) 1.35f else 1.25f)
-                            .fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(panelSpacing),
-                    ) {
-                        sessionChip()
-                        if (style.scramblePlacement == ScramblePlacement.TOP ||
-                            style.scramblePlacement == ScramblePlacement.ABOVE_TIMER
-                        ) {
-                            scrambleBlock()
-                        }
-                        digitsBlock(Modifier.weight(1f).fillMaxWidth())
-                        if (style.scramblePlacement == ScramblePlacement.BOTTOM) {
-                            scrambleBlock()
-                        }
-                    }
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(panelSpacing),
-                    ) {
-                        effectiveOrder.forEach { panel ->
-                            when (panel) {
-                                TimerDashboardPanel.PREVIEW -> previewBlock()
-                                TimerDashboardPanel.STATS -> statsStrip()
-                                TimerDashboardPanel.RECENT_SOLVES -> recentStrip()
-                                TimerDashboardPanel.GOALS -> goalsPanel()
-                                TimerDashboardPanel.CHART -> chartPanel()
-                                TimerDashboardPanel.SESSION_BAR,
-                                TimerDashboardPanel.SCRAMBLE,
-                                TimerDashboardPanel.TIMER,
-                                -> Unit
-                            }
-                        }
-                    }
-                }
-            } else {
-                // Portrait phone layout: user-configured panel order with clean scroll only when secondary dashboard cards are shown
-                val hasExtraCards = style.isPanelVisible(TimerDashboardPanel.GOALS) ||
-                    style.isPanelVisible(TimerDashboardPanel.CHART)
-                if (hasExtraCards && !isMiniPreview) {
-                    Column(
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(timerTouchModifier),
+            ) {
+                if (isTimingOrHolding) {
+                    // Full distraction-free digits centered over the persistent touch Box.
+                    digitsVisualContent(Modifier.fillMaxSize())
+                } else {
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(panelSpacing),
+                            .padding(top = topOverlayInset, bottom = bottomOverlayInset),
                     ) {
-                        effectiveOrder.forEach { panel ->
-                            when (panel) {
-                                TimerDashboardPanel.SESSION_BAR -> sessionChip()
-                                TimerDashboardPanel.SCRAMBLE -> scrambleBlock()
-                                TimerDashboardPanel.TIMER -> digitsBlock(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 180.dp),
-                                )
-                                TimerDashboardPanel.PREVIEW -> previewBlock()
-                                TimerDashboardPanel.STATS -> statsStrip()
-                                TimerDashboardPanel.RECENT_SOLVES -> recentStrip()
-                                TimerDashboardPanel.GOALS -> goalsPanel()
-                                TimerDashboardPanel.CHART -> chartPanel()
+                        if (isWideSplit) {
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalArrangement = Arrangement.spacedBy(panelSpacing.coerceAtLeast(10.dp)),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(if (isTabletExpanded) 1.35f else 1.25f)
+                                        .fillMaxHeight(),
+                                    verticalArrangement = Arrangement.spacedBy(panelSpacing),
+                                ) {
+                                    sessionChip()
+                                    if (style.scramblePlacement == ScramblePlacement.TOP ||
+                                        style.scramblePlacement == ScramblePlacement.ABOVE_TIMER
+                                    ) {
+                                        scrambleBlock()
+                                    }
+                                    digitsVisualContent(Modifier.weight(1f).fillMaxWidth())
+                                    if (style.scramblePlacement == ScramblePlacement.BOTTOM) {
+                                        scrambleBlock()
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(panelSpacing),
+                                ) {
+                                    effectiveOrder.forEach { panel ->
+                                        when (panel) {
+                                            TimerDashboardPanel.PREVIEW -> previewBlock()
+                                            TimerDashboardPanel.STATS -> statsStrip()
+                                            TimerDashboardPanel.RECENT_SOLVES -> recentStrip()
+                                            TimerDashboardPanel.GOALS -> goalsPanel()
+                                            TimerDashboardPanel.CHART -> chartPanel()
+                                            TimerDashboardPanel.SESSION_BAR,
+                                            TimerDashboardPanel.SCRAMBLE,
+                                            TimerDashboardPanel.TIMER,
+                                            -> Unit
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            val hasExtraCards = style.isPanelVisible(TimerDashboardPanel.GOALS) ||
+                                style.isPanelVisible(TimerDashboardPanel.CHART)
+                            if (hasExtraCards && !isMiniPreview) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(panelSpacing),
+                                ) {
+                                    effectiveOrder.forEach { panel ->
+                                        when (panel) {
+                                            TimerDashboardPanel.SESSION_BAR -> sessionChip()
+                                            TimerDashboardPanel.SCRAMBLE -> scrambleBlock()
+                                            TimerDashboardPanel.TIMER -> digitsVisualContent(
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 180.dp),
+                                            )
+                                            TimerDashboardPanel.PREVIEW -> previewBlock()
+                                            TimerDashboardPanel.STATS -> statsStrip()
+                                            TimerDashboardPanel.RECENT_SOLVES -> recentStrip()
+                                            TimerDashboardPanel.GOALS -> goalsPanel()
+                                            TimerDashboardPanel.CHART -> chartPanel()
+                                        }
+                                    }
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.spacedBy(panelSpacing),
+                                ) {
+                                    effectiveOrder.forEach { panel ->
+                                        when (panel) {
+                                            TimerDashboardPanel.SESSION_BAR -> sessionChip()
+                                            TimerDashboardPanel.SCRAMBLE -> if (style.scramblePlacement != ScramblePlacement.BOTTOM) scrambleBlock()
+                                            TimerDashboardPanel.TIMER -> digitsVisualContent(Modifier.weight(1f).fillMaxWidth())
+                                            TimerDashboardPanel.PREVIEW -> previewBlock()
+                                            TimerDashboardPanel.STATS -> statsStrip()
+                                            TimerDashboardPanel.RECENT_SOLVES -> recentStrip()
+                                            TimerDashboardPanel.GOALS -> goalsPanel()
+                                            TimerDashboardPanel.CHART -> chartPanel()
+                                        }
+                                    }
+                                    if (style.scramblePlacement == ScramblePlacement.BOTTOM) scrambleBlock()
+                                }
                             }
                         }
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(panelSpacing),
-                    ) {
-                        effectiveOrder.forEach { panel ->
-                            when (panel) {
-                                TimerDashboardPanel.SESSION_BAR -> sessionChip()
-                                TimerDashboardPanel.SCRAMBLE -> if (style.scramblePlacement != ScramblePlacement.BOTTOM) scrambleBlock()
-                                TimerDashboardPanel.TIMER -> digitsBlock(Modifier.weight(1f).fillMaxWidth())
-                                TimerDashboardPanel.PREVIEW -> previewBlock()
-                                TimerDashboardPanel.STATS -> statsStrip()
-                                TimerDashboardPanel.RECENT_SOLVES -> recentStrip()
-                                TimerDashboardPanel.GOALS -> goalsPanel()
-                                TimerDashboardPanel.CHART -> chartPanel()
-                            }
-                        }
-                        if (style.scramblePlacement == ScramblePlacement.BOTTOM) scrambleBlock()
                     }
                 }
             }

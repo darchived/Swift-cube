@@ -185,11 +185,11 @@ fun AppThemeConfig.resolveBlendBrush(
 
     val effectiveAlpha = when {
         hasGlass -> {
-            val baseAlpha = (glassType.tintAlpha * 0.65f + hudFillOpacity * 0.55f).coerceIn(0.14f, 0.90f)
-            if (isAccentControl) (baseAlpha + 0.14f).coerceAtMost(0.95f) else baseAlpha
+            val baseAlpha = (glassType.tintAlpha * 0.35f + hudFillOpacity * 0.65f).coerceIn(0f, 0.96f)
+            if (isAccentControl) (baseAlpha + 0.12f).coerceAtMost(0.98f) else baseAlpha
         }
-        UiStyleLayer.SOLID in layers -> 1f
-        else -> panelAlpha.coerceIn(0.60f, 1f)
+        UiStyleLayer.SOLID in layers -> panelAlpha.coerceIn(0f, 1f)
+        else -> panelAlpha.coerceIn(0f, 1f)
     }
 
     return when {
@@ -226,7 +226,7 @@ fun AppThemeConfig.resolveBlendBrush(
                 GlassType.TINTED -> lerpColor(baseColor, primaryColor, 0.24f + glassFrostIntensity * 0.12f)
                 GlassType.FROSTED -> lerpColor(baseColor, Color.White, 0.08f + glassFrostIntensity * 0.10f)
                 GlassType.SMOKED -> lerpColor(baseColor, Color.Black, 0.28f)
-            }.copy(alpha = (effectiveAlpha + glassType.highlightAlpha * 0.25f).coerceIn(0.16f, 0.94f))
+            }.copy(alpha = (effectiveAlpha + if (effectiveAlpha > 0.01f) glassType.highlightAlpha * 0.2f else 0f).coerceIn(0f, 0.96f))
             val bottomTint = when (glassType) {
                 GlassType.TINTED -> lerpColor(baseColor, secondaryColor, 0.16f)
                 else -> baseColor
@@ -278,10 +278,11 @@ fun Modifier.applyUiStyleBlend(
     val brush = config.resolveBlendBrush(baseColor, primaryColor, secondaryColor, isAccentControl)
 
     val borderStrokeWidth = when {
+        config.borderWidthDp <= 0.05f && !hasBrutalist && !hasOutline -> 0.dp
         hasBrutalist -> 2.dp
         hasOutline -> 1.8.dp
-        hasGlass -> 1.dp
-        else -> config.borderWidthDp.coerceIn(0.6f, 2f).dp
+        hasGlass -> config.borderWidthDp.coerceIn(0.5f, 2f).dp
+        else -> config.borderWidthDp.coerceIn(0f, 2.5f).dp
     }
 
     val effectiveBorderBrush = when {
@@ -358,7 +359,13 @@ fun Modifier.applyUiStyleBlend(
                 )
             }
         }
-        .border(BorderStroke(borderStrokeWidth, effectiveBorderBrush), shape)
+        .then(
+            if (borderStrokeWidth > 0.dp) {
+                Modifier.border(BorderStroke(borderStrokeWidth, effectiveBorderBrush), shape)
+            } else {
+                Modifier
+            },
+        )
 }
 
 @Composable

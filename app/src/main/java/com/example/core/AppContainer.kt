@@ -26,6 +26,7 @@ import com.example.personalization.AppThemePreferencesRepository
 import com.example.personalization.DataStoreAppThemePreferencesRepository
 import com.example.playground.DataStorePlaygroundPreferencesRepository
 import com.example.playground.PlaygroundPreferencesRepository
+import com.example.smartcube.SmartCubeBleManager
 import com.example.social.CommunityPreferencesRepository
 import com.example.social.DataStoreCommunityPreferencesRepository
 import com.example.solver.DataStoreSolverPreferencesRepository
@@ -71,6 +72,7 @@ interface AppContainer {
     val cameraSolveRepository: CameraSolveRepository
     val externalTimerRepository: ExternalTimerRepository
     val externalTimerManager: ExternalTimerManager
+    val smartCubeBleManager: SmartCubeBleManager
     val communityPreferencesRepository: CommunityPreferencesRepository
     val solveRepository: SolveRepository
     val scrambleService: ScrambleService
@@ -218,6 +220,10 @@ class DefaultAppContainer(context: Context) : AppContainer {
 
     override val externalTimerManager: ExternalTimerManager by lazy {
         ExternalTimerManager(appContext)
+    }
+
+    override val smartCubeBleManager: SmartCubeBleManager by lazy {
+        SmartCubeBleManager(appContext)
     }
 
     override val communityPreferencesRepository: CommunityPreferencesRepository by lazy {

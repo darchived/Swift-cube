@@ -17,6 +17,7 @@ import com.example.externaltimer.ExternalTimerViewModel
 import com.example.methodbook.MethodBookViewModel
 import com.example.personalization.ThemeViewModel
 import com.example.playground.PlaygroundViewModel
+import com.example.smartcube.SmartCubeViewModel
 import com.example.social.CommunityProfileViewModel
 import com.example.solver.SolverViewModel
 import com.example.timer.ui.TimerViewModel
@@ -50,6 +51,7 @@ fun SwiftCubeRootRouter(
     trainingViewModel: TrainingViewModel? = null,
     cameraTimerViewModel: CameraTimerViewModel? = null,
     externalTimerViewModel: ExternalTimerViewModel? = null,
+    smartCubeViewModel: SmartCubeViewModel? = null,
     communityViewModel: CommunityProfileViewModel? = null,
     onImmersiveArChanged: (Boolean) -> Unit = {},
 ) {
@@ -197,6 +199,7 @@ fun SwiftCubeRootRouter(
                     trainingViewModel = trainingViewModel,
                     cameraTimerViewModel = cameraTimerViewModel,
                     externalTimerViewModel = externalTimerViewModel,
+                    smartCubeViewModel = smartCubeViewModel,
                     communityViewModel = communityViewModel,
                     onSelectThemeMode = viewModel::setThemeMode,
                     onSelectPreferredEvent = viewModel::setPreferredEvent,
