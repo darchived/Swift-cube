@@ -55,8 +55,17 @@ interface TimerDao {
     @Query("UPDATE solves SET note = :note WHERE id = :solveId")
     suspend fun updateNote(solveId: Long, note: String)
 
+    @Query("UPDATE solves SET isLocked = :isLocked WHERE id = :solveId")
+    suspend fun updateLocked(solveId: Long, isLocked: Boolean)
+
     @Query("DELETE FROM solves WHERE id = :solveId")
     suspend fun deleteSolveById(solveId: Long)
+
+    @Query("DELETE FROM solves WHERE id IN (:solveIds) AND isLocked = 0")
+    suspend fun deleteUnlockedSolvesByIds(solveIds: List<Long>): Int
+
+    @Query("DELETE FROM solves WHERE sessionId = :sessionId AND isLocked = 0")
+    suspend fun clearUnlockedSolvesForSession(sessionId: Long): Int
 
     @Query("SELECT COUNT(*) FROM solves WHERE sessionId = :sessionId AND timestampMs = :timestampMs AND rawTimeMs = :rawTimeMs AND scramble = :scramble")
     suspend fun countDuplicateSolve(

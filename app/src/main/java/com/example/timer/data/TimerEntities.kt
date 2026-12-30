@@ -44,6 +44,7 @@ data class SolveEntity(
     val scramble: String,
     val timestampMs: Long,
     val note: String = "",
+    val isLocked: Boolean = false,
 ) {
     fun toModel(): SolveRecord = SolveRecord(
         id = id,
@@ -54,5 +55,6 @@ data class SolveEntity(
         scramble = scramble,
         timestampMs = timestampMs,
         note = note,
+        isLocked = isLocked,
     )
 }

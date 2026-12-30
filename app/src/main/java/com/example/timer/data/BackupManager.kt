@@ -54,6 +54,7 @@ class BackupManager(
                     put("scramble", solve.scramble)
                     put("timestampMs", solve.timestampMs)
                     put("note", solve.note)
+                    put("isLocked", solve.isLocked)
                 },
             )
         }
@@ -169,6 +170,7 @@ class BackupManager(
             val scramble = obj.optString("scramble").trim()
             val timestampMs = obj.optLong("timestampMs", -1L)
             val note = obj.optString("note", "")
+            val isLocked = obj.optBoolean("isLocked", false)
 
             if (CubeEvent.entries.none { it.id == eventId } || rawTimeMs <= 0L || timestampMs <= 0L) {
                 invalidSkipped++
@@ -194,6 +196,7 @@ class BackupManager(
                     scramble = scramble,
                     note = note,
                     timestampMs = timestampMs,
+                    isLocked = isLocked,
                 )
                 solvesImported++
             }

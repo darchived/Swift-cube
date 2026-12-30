@@ -596,8 +596,22 @@ class CameraSolveTrackingTest {
         override suspend fun updateNote(solveId: Long, note: String) {
             solves.value = solves.value.map { if (it.id == solveId) it.copy(note = note) else it }
         }
+        override suspend fun updateLocked(solveId: Long, isLocked: Boolean) {
+            solves.value = solves.value.map { if (it.id == solveId) it.copy(isLocked = isLocked) else it }
+        }
         override suspend fun deleteSolveById(solveId: Long) {
             solves.value = solves.value.filterNot { it.id == solveId }
+        }
+        override suspend fun deleteUnlockedSolvesByIds(solveIds: List<Long>): Int {
+            val idSet = solveIds.toSet()
+            val before = solves.value.size
+            solves.value = solves.value.filterNot { it.id in idSet && !it.isLocked }
+            return before - solves.value.size
+        }
+        override suspend fun clearUnlockedSolvesForSession(sessionId: Long): Int {
+            val before = solves.value.size
+            solves.value = solves.value.filterNot { it.sessionId == sessionId && !it.isLocked }
+            return before - solves.value.size
         }
         override suspend fun countDuplicateSolve(sessionId: Long, timestampMs: Long, rawTimeMs: Long, scramble: String): Int =
             solves.value.count { it.sessionId == sessionId && it.timestampMs == timestampMs && it.rawTimeMs == rawTimeMs && it.scramble == scramble }

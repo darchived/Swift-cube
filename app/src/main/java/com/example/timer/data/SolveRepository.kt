@@ -88,6 +88,7 @@ class SolveRepository(
         scramble: String,
         note: String = "",
         timestampMs: Long = System.currentTimeMillis(),
+        isLocked: Boolean = false,
     ): Long {
         val entity = SolveEntity(
             eventId = eventId,
@@ -97,6 +98,7 @@ class SolveRepository(
             scramble = scramble.trim(),
             timestampMs = timestampMs,
             note = note.trim(),
+            isLocked = isLocked,
         )
         return dao.insertSolve(entity)
     }
@@ -107,6 +109,10 @@ class SolveRepository(
 
     suspend fun updateSolveNote(solveId: Long, note: String) {
         dao.updateNote(solveId, note.trim())
+    }
+
+    suspend fun updateSolveLocked(solveId: Long, isLocked: Boolean) {
+        dao.updateLocked(solveId, isLocked)
     }
 
     suspend fun updateSolveFull(
@@ -127,9 +133,20 @@ class SolveRepository(
         )
     }
 
-    suspend fun deleteSolve(solveId: Long) {
+    suspend fun deleteSolve(solveId: Long): Boolean {
+        val existing = dao.getSolveById(solveId) ?: return false
+        if (existing.isLocked) return false
         dao.deleteSolveById(solveId)
+        return true
     }
+
+    suspend fun deleteUnlockedSolves(solveIds: Collection<Long>): Int {
+        if (solveIds.isEmpty()) return 0
+        return dao.deleteUnlockedSolvesByIds(solveIds.toList())
+    }
+
+    suspend fun clearUnlockedSolvesForSession(sessionId: Long): Int =
+        dao.clearUnlockedSolvesForSession(sessionId)
 
     suspend fun getAllSessionsSnapshot(): List<SessionEntity> = dao.getAllSessionsSnapshot()
 

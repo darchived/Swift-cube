@@ -5,9 +5,12 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
 @Database(
     entities = [SessionEntity::class, SolveEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class SwiftCubeDatabase : RoomDatabase() {
@@ -15,6 +18,12 @@ abstract class SwiftCubeDatabase : RoomDatabase() {
 
     companion object {
         const val DATABASE_NAME = "swift_cube_timer.db"
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE solves ADD COLUMN isLocked INTEGER NOT NULL DEFAULT 0")
+            }
+        }
 
         @Volatile
         private var instance: SwiftCubeDatabase? = null
@@ -27,6 +36,7 @@ abstract class SwiftCubeDatabase : RoomDatabase() {
                     DATABASE_NAME,
                 )
                     // Never use destructive fallback — preserve user solve history across updates.
+                    .addMigrations(MIGRATION_1_2)
                     .build()
                     .also { instance = it }
             }

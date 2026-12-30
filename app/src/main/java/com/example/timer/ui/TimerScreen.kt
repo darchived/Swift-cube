@@ -423,6 +423,24 @@ fun TimerScreen(
             }
         }
 
+        val activeLastSolve = uiState.solves.firstOrNull { it.id == uiState.lastSavedSolveId }
+            ?: uiState.solves.firstOrNull()
+        if (!isTimingOrHolding && activeLastSolve != null) {
+            QuickSolvePenaltyBar(
+                currentPenalty = activeLastSolve.penalty,
+                isLocked = activeLastSolve.isLocked,
+                onTogglePenalty = { viewModel.togglePenaltyForLastSolve(it) },
+                onRequestDelete = { confirmDeleteLast = true },
+                plusTwoTestTag = "timer_quick_plus2",
+                dnfTestTag = "timer_quick_dnf",
+                deleteTestTag = "timer_quick_delete",
+                compact = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SwiftCubeSpacing.Md, vertical = 2.dp),
+            )
+        }
+
         // Main display surface — touch detection is isolated strictly to timer_touch_surface inside TimerVisualPreviewSurface
         Box(
             modifier = Modifier
@@ -459,6 +477,7 @@ fun TimerScreen(
                         viewModel.onTimerPressUp(cancelled = true)
                     }
                 },
+                onToggleBestLock = { bestId -> viewModel.toggleSolveLock(bestId) },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -618,24 +637,39 @@ fun TimerScreen(
     }
 
     if (confirmDeleteLast) {
-        val target = uiState.solves.firstOrNull()
+        val target = uiState.solves.firstOrNull { it.id == uiState.lastSavedSolveId }
+            ?: uiState.solves.firstOrNull()
+        val locked = target?.isLocked == true
         AlertDialog(
             onDismissRequest = { confirmDeleteLast = false },
-            title = { Text("Delete last solve?") },
+            title = { Text(if (locked) "Solve is locked" else "Delete last solve?") },
             text = {
                 Text(
-                    target?.let {
-                        "Delete ${TimeFormatter.format(it.rawTimeMs, uiState.settings.precision, it.penalty)} from ${uiState.activeSession?.name ?: "this session"}?"
-                    } ?: "Delete last solve?",
+                    if (locked && target != null) {
+                        "${TimeFormatter.format(target.rawTimeMs, uiState.settings.precision, target.penalty)} is locked to protect it from accidental deletion. Unlock it first if you want to delete it."
+                    } else {
+                        target?.let {
+                            "Delete ${TimeFormatter.format(it.rawTimeMs, uiState.settings.precision, it.penalty)} from ${uiState.activeSession?.name ?: "this session"}?"
+                        } ?: "Delete last solve?"
+                    },
                 )
             },
             confirmButton = {
-                OutlinedButton(
-                    onClick = {
-                        target?.let { viewModel.deleteSolve(it.id) }
-                        confirmDeleteLast = false
-                    },
-                ) { Text("Delete") }
+                if (locked && target != null) {
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.toggleSolveLock(target.id)
+                            confirmDeleteLast = false
+                        },
+                    ) { Text("Unlock solve") }
+                } else {
+                    OutlinedButton(
+                        onClick = {
+                            target?.let { viewModel.deleteSolve(it.id) }
+                            confirmDeleteLast = false
+                        },
+                    ) { Text("Delete") }
+                }
             },
             dismissButton = {
                 TextButton(onClick = { confirmDeleteLast = false }) { Text("Cancel") }

@@ -25,11 +25,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -95,6 +101,9 @@ fun HistoryAndStatsScreen(
     onUpdateSolve: (solveId: Long, rawTimeMs: Long, penalty: SolvePenalty, scramble: String, note: String) -> Unit,
     onDeleteSolve: (Long) -> Unit,
     onBack: () -> Unit,
+    onToggleLock: (Long) -> Unit = {},
+    onDeleteSelectedSolves: (Set<Long>) -> Unit = {},
+    onClearHistory: () -> Unit = {},
     initialTab: Int = 0,
     modifier: Modifier = Modifier,
 ) {
@@ -177,11 +186,15 @@ fun HistoryAndStatsScreen(
                     precision = precision,
                     bestSingleMs = uiState.stats.bestSingleMs,
                     onSelectSolve = { selectedSolve = it },
+                    onToggleLock = onToggleLock,
+                    onDeleteSelectedSolves = onDeleteSelectedSolves,
+                    onClearHistory = onClearHistory,
                 )
             } else {
                 StatisticsTab(
                     stats = uiState.stats,
                     precision = precision,
+                    onToggleLock = onToggleLock,
                 )
             }
         }
@@ -194,31 +207,36 @@ fun HistoryAndStatsScreen(
             initialPenalty = SolvePenalty.NONE,
             initialScramble = uiState.currentScramble,
             initialNote = "",
+            isLocked = false,
             showDelete = false,
             onSave = { rawMs, penalty, scramble, note ->
                 onAddManualSolve(rawMs, penalty, scramble, note)
                 showAddDialog = false
             },
+            onToggleLock = null,
             onDelete = null,
             onDismiss = { showAddDialog = false },
         )
     }
 
     selectedSolve?.let { solve ->
+        val latestSolve = uiState.solves.firstOrNull { it.id == solve.id } ?: solve
         SolveEditorDialog(
             title = "Solve details",
-            initialTimeText = TimeFormatter.format(solve.rawTimeMs, TimePrecision.MILLISECONDS, SolvePenalty.NONE),
-            initialPenalty = solve.penalty,
-            initialScramble = solve.scramble,
-            initialNote = solve.note,
-            timestampMs = solve.timestampMs,
+            initialTimeText = TimeFormatter.format(latestSolve.rawTimeMs, TimePrecision.MILLISECONDS, SolvePenalty.NONE),
+            initialPenalty = latestSolve.penalty,
+            initialScramble = latestSolve.scramble,
+            initialNote = latestSolve.note,
+            timestampMs = latestSolve.timestampMs,
+            isLocked = latestSolve.isLocked,
             showDelete = true,
             onSave = { rawMs, penalty, scramble, note ->
-                onUpdateSolve(solve.id, rawMs, penalty, scramble, note)
+                onUpdateSolve(latestSolve.id, rawMs, penalty, scramble, note)
                 selectedSolve = null
             },
+            onToggleLock = { onToggleLock(latestSolve.id) },
             onDelete = {
-                onDeleteSolve(solve.id)
+                onDeleteSolve(latestSolve.id)
                 selectedSolve = null
             },
             onDismiss = { selectedSolve = null },
@@ -232,10 +250,18 @@ private fun SolveHistoryTab(
     precision: TimePrecision,
     bestSingleMs: Long?,
     onSelectSolve: (SolveRecord) -> Unit,
+    onToggleLock: (Long) -> Unit,
+    onDeleteSelectedSolves: (Set<Long>) -> Unit,
+    onClearHistory: () -> Unit,
 ) {
     var search by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(SolveFilter.ALL) }
     var sort by remember { mutableStateOf(SolveSort.NEWEST) }
+    var isSelectMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var showConfirmDeleteSelected by remember { mutableStateOf(false) }
+    var showConfirmClear by remember { mutableStateOf(false) }
+    var clearConfirmText by remember { mutableStateOf("") }
     val dateFmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
 
     val filtered = remember(solves, search, filter, sort) {
@@ -322,6 +348,74 @@ private fun SolveHistoryTab(
                     }
                 }
             }
+
+            // Select, Delete Selected & Clear action row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        isSelectMode = !isSelectMode
+                        if (!isSelectMode) selectedIds = emptySet()
+                    },
+                    enabled = solves.isNotEmpty(),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("history_select_mode_button"),
+                ) {
+                    Text(if (isSelectMode) "Cancel (${selectedIds.size})" else "Select")
+                }
+
+                if (isSelectMode) {
+                    val allFilteredIds = filtered.map { it.id }.toSet()
+                    val allSelected = allFilteredIds.isNotEmpty() && allFilteredIds.all { it in selectedIds }
+                    OutlinedButton(
+                        onClick = {
+                            selectedIds = if (allSelected) emptySet() else allFilteredIds
+                        },
+                        enabled = filtered.isNotEmpty(),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("history_select_all_button"),
+                    ) {
+                        Text(if (allSelected) "None" else "All")
+                    }
+                    Button(
+                        onClick = { showConfirmDeleteSelected = true },
+                        enabled = selectedIds.isNotEmpty(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("history_delete_selected_button"),
+                    ) {
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.size(4.dp))
+                        Text("Delete (${selectedIds.size})", maxLines = 1)
+                    }
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                    OutlinedButton(
+                        onClick = {
+                            clearConfirmText = ""
+                            showConfirmClear = true
+                        },
+                        enabled = solves.isNotEmpty(),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("history_clear_button"),
+                    ) {
+                        Icon(Icons.Outlined.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.size(4.dp))
+                        Text("Clear")
+                    }
+                }
+            }
         }
 
         if (filtered.isEmpty()) {
@@ -342,15 +436,28 @@ private fun SolveHistoryTab(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = SwiftCubeSpacing.Base),
+                    .padding(horizontal = SwiftCubeSpacing.Base)
+                    .testTag("history_solve_list"),
             ) {
                 itemsIndexed(filtered, key = { _, item -> item.id }) { idx, solve ->
                     val isPb = bestSingleMs != null && solve.effectiveMs == bestSingleMs
+                    val isChecked = solve.id in selectedIds
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onSelectSolve(solve) }
-                            .padding(vertical = SwiftCubeSpacing.Md),
+                            .clickable {
+                                if (isSelectMode) {
+                                    selectedIds = if (isChecked) {
+                                        selectedIds - solve.id
+                                    } else {
+                                        selectedIds + solve.id
+                                    }
+                                } else {
+                                    onSelectSolve(solve)
+                                }
+                            }
+                            .padding(vertical = SwiftCubeSpacing.Sm)
+                            .testTag("history_solve_row_${solve.id}"),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -360,7 +467,16 @@ private fun SolveHistoryTab(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f),
                             ) {
+                                if (isSelectMode) {
+                                    Icon(
+                                        imageVector = if (isChecked) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,
+                                        contentDescription = if (isChecked) "Selected" else "Not selected",
+                                        tint = if (isChecked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
                                 Text(
                                     text = solve.formattedResult(precision),
                                     style = MaterialTheme.typography.titleLarge,
@@ -376,12 +492,34 @@ private fun SolveHistoryTab(
                                             .padding(horizontal = 6.dp, vertical = 2.dp),
                                     )
                                 }
+                                if (solve.isLocked) {
+                                    Text(
+                                        text = "LOCKED",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = androidx.compose.ui.graphics.Color(0xFFFBBF24),
+                                    )
+                                }
                             }
-                            Text(
-                                text = dateFmt.format(Date(solve.timestampMs)),
-                                style = MonoCodeStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = dateFmt.format(Date(solve.timestampMs)),
+                                    style = MonoCodeStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                IconButton(
+                                    onClick = { onToggleLock(solve.id) },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("history_lock_solve_${solve.id}"),
+                                ) {
+                                    Icon(
+                                        imageVector = if (solve.isLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                                        contentDescription = if (solve.isLocked) "Unlock solve" else "Lock solve",
+                                        tint = if (solve.isLocked) androidx.compose.ui.graphics.Color(0xFFFBBF24) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
                         }
                         if (solve.scramble.isNotBlank()) {
                             Spacer(modifier = Modifier.height(2.dp))
@@ -411,12 +549,96 @@ private fun SolveHistoryTab(
             }
         }
     }
+
+    if (showConfirmDeleteSelected) {
+        val lockedInSelection = solves.count { it.id in selectedIds && it.isLocked }
+        AlertDialog(
+            onDismissRequest = { showConfirmDeleteSelected = false },
+            title = { Text("Are you sure?") },
+            text = {
+                val base = "Delete ${selectedIds.size} selected solve(s) from history?"
+                val lockNote = if (lockedInSelection > 0) {
+                    "\n\n$lockedInSelection locked solve(s) will stay protected."
+                } else {
+                    ""
+                }
+                Text(base + lockNote)
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteSelectedSolves(selectedIds)
+                        selectedIds = emptySet()
+                        isSelectMode = false
+                        showConfirmDeleteSelected = false
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    modifier = Modifier.testTag("history_delete_selected_yes"),
+                ) { Text("Yes") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmDeleteSelected = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (showConfirmClear) {
+        val lockedCount = solves.count { it.isLocked }
+        val isYesTyped = clearConfirmText.trim().equals("yes", ignoreCase = true)
+        AlertDialog(
+            onDismissRequest = { showConfirmClear = false },
+            title = { Text("Clear session history?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (lockedCount > 0) {
+                            "Enter yes to agree and clear all unlocked solves. Your $lockedCount locked solve(s) will stay protected."
+                        } else {
+                            "Enter yes to agree and clear all solves in this session."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = clearConfirmText,
+                        onValueChange = { clearConfirmText = it },
+                        label = { Text("Type yes to confirm") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("history_clear_confirm_input"),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onClearHistory()
+                        showConfirmClear = false
+                        clearConfirmText = ""
+                    },
+                    enabled = isYesTyped,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    modifier = Modifier.testTag("history_clear_confirm_button"),
+                ) { Text("Yes, Clear") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmClear = false }) { Text("Cancel") }
+            },
+        )
+    }
 }
 
 @Composable
 private fun StatisticsTab(
     stats: TimerStats,
     precision: TimePrecision,
+    onToggleLock: (Long) -> Unit,
 ) {
     if (stats.totalCount == 0) {
         Box(modifier = Modifier.padding(SwiftCubeSpacing.Base)) {
@@ -459,10 +681,12 @@ private fun StatisticsTab(
                     "Current single",
                     stats.currentSingleMs?.let { TimeFormatter.format(it, precision, stats.currentSinglePenalty) } ?: "—",
                 )
+                KeyValueRow("Average (10+ solves)", SolveStatsDisplayFormatter.formatAverageWithSub(stats, precision))
+                KeyValueRow("Sub-X tier", stats.subTierLabel ?: "Need 10+ solves (${stats.totalCount}/10)")
                 KeyValueRow("Worst single", TimeFormatter.formatNullable(stats.worstSingleMs, precision))
                 KeyValueRow("Mean of 3", TimeFormatter.formatNullable(stats.meanOf3Ms, precision))
-                KeyValueRow("Current Ao5", TimeFormatter.formatNullable(stats.currentAo5Ms, precision))
-                KeyValueRow("Current Ao12", TimeFormatter.formatNullable(stats.currentAo12Ms, precision))
+                KeyValueRow("Current Ao5", SolveStatsDisplayFormatter.formatAo5(stats, precision))
+                KeyValueRow("Current Ao12", SolveStatsDisplayFormatter.formatAo12(stats, precision))
                 KeyValueRow("Best Ao12", TimeFormatter.formatNullable(stats.bestAo12Ms, precision))
                 KeyValueRow("Current Ao50", TimeFormatter.formatNullable(stats.currentAo50Ms, precision))
                 KeyValueRow("Best Ao50", TimeFormatter.formatNullable(stats.bestAo50Ms, precision))
@@ -478,6 +702,25 @@ private fun StatisticsTab(
                     } ?: "Need 10+ solves",
                     showDivider = false,
                 )
+            }
+        }
+
+        val bestId = stats.bestSingleSolveId
+        if (bestId != null) {
+            OutlinedButton(
+                onClick = { onToggleLock(bestId) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("stats_tab_lock_best_button"),
+            ) {
+                Icon(
+                    imageVector = if (stats.bestSingleIsLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.size(6.dp))
+                Text(if (stats.bestSingleIsLocked) "Best Single Locked (Tap to Unlock)" else "Lock Best Single PB")
             }
         }
 
@@ -644,8 +887,10 @@ private fun SolveEditorDialog(
     initialPenalty: SolvePenalty,
     initialScramble: String,
     initialNote: String,
+    isLocked: Boolean,
     showDelete: Boolean,
     onSave: (rawTimeMs: Long, penalty: SolvePenalty, scramble: String, note: String) -> Unit,
+    onToggleLock: (() -> Unit)?,
     onDelete: (() -> Unit)?,
     onDismiss: () -> Unit,
     timestampMs: Long? = null,
@@ -731,14 +976,32 @@ private fun SolveEditorDialog(
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (onToggleLock != null) {
+                    OutlinedButton(
+                        onClick = onToggleLock,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("solve_editor_lock_button"),
+                    ) {
+                        Icon(
+                            imageVector = if (isLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(if (isLocked) "Locked (Tap to Unlock)" else "Lock Solve Against Delete")
+                    }
+                }
                 if (showDelete && onDelete != null) {
                     OutlinedButton(
                         onClick = { confirmDelete = true },
+                        enabled = !isLocked,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     ) {
                         Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.size(6.dp))
-                        Text("Delete solve")
+                        Text(if (isLocked) "Locked — unlock to delete" else "Delete solve")
                     }
                 }
             }

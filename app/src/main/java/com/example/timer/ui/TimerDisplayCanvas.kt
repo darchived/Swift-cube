@@ -286,6 +286,7 @@ fun TimerVisualPreviewSurface(
     onPreviewModeChanged: ((ScramblePreviewMode) -> Unit)? = null,
     onTimerPressDown: (() -> Unit)? = null,
     onTimerPressUp: ((Boolean) -> Unit)? = null,
+    onToggleBestLock: ((Long) -> Unit)? = null,
     topOverlayInset: Dp = 0.dp,
     bottomOverlayInset: Dp = 0.dp,
 ) {
@@ -496,6 +497,10 @@ fun TimerVisualPreviewSurface(
                 }
             }
 
+            var showWcaHelp by remember { mutableStateOf(false) }
+            if (showWcaHelp) {
+                WcaAndSubInfoDialog(onDismiss = { showWcaHelp = false })
+            }
             val statsStrip: @Composable () -> Unit = {
                 if (!isTimingOrHolding && style.isPanelVisible(TimerDashboardPanel.STATS)) {
                     Box(
@@ -518,15 +523,40 @@ fun TimerVisualPreviewSurface(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 14.dp, vertical = 10.dp * scaleFactor),
-                            horizontalArrangement = Arrangement.spacedBy(20.dp),
+                                .padding(horizontal = 14.dp, vertical = 8.dp * scaleFactor),
+                            horizontalArrangement = Arrangement.spacedBy(18.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            MiniStat("N", "${stats.totalCount}", colors.secondaryText, colors.timerText)
-                            MiniStat("Best", TimeFormatter.formatNullable(stats.bestSingleMs, precision), colors.secondaryText, colors.timerText)
-                            MiniStat("Ao5", TimeFormatter.formatNullable(stats.currentAo5Ms, precision), colors.secondaryText, colors.timerText)
-                            MiniStat("Ao12", TimeFormatter.formatNullable(stats.currentAo12Ms, precision), colors.secondaryText, colors.timerText)
-                            MiniStat("Mean", TimeFormatter.formatNullable(stats.sessionMeanMs, precision), colors.secondaryText, colors.timerText)
+                            MiniStat("Solve", "${stats.totalCount}", colors.secondaryText, colors.timerText)
+                            MiniStat(
+                                "Average",
+                                SolveStatsDisplayFormatter.formatAverageWithSub(stats, precision),
+                                colors.secondaryText,
+                                colors.timerText,
+                            )
+                            val bestLabel = if (stats.bestSingleIsLocked) "Best \uD83D\uDD12" else "Best"
+                            MiniStat(
+                                label = bestLabel,
+                                value = SolveStatsDisplayFormatter.formatBest(stats, precision),
+                                labelColor = if (stats.bestSingleIsLocked) Color(0xFFFBBF24) else colors.secondaryText,
+                                valueColor = colors.timerText,
+                                modifier = if (!isMiniPreview && stats.bestSingleSolveId != null && onToggleBestLock != null) {
+                                    Modifier.clickable { onToggleBestLock(stats.bestSingleSolveId) }
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            MiniStat("Ao5", SolveStatsDisplayFormatter.formatAo5(stats, precision), colors.secondaryText, colors.timerText)
+                            MiniStat("Ao12", SolveStatsDisplayFormatter.formatAo12(stats, precision), colors.secondaryText, colors.timerText)
+                            if (!isMiniPreview) {
+                                MiniStat(
+                                    label = "Info",
+                                    value = "?",
+                                    labelColor = colors.secondaryText,
+                                    valueColor = colors.accent,
+                                    modifier = Modifier.clickable { showWcaHelp = true },
+                                )
+                            }
                         }
                     }
                 }
@@ -1080,8 +1110,12 @@ private fun MiniStat(
     value: String,
     labelColor: Color,
     valueColor: Color,
+    modifier: Modifier = Modifier,
 ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier,
+    ) {
         Text(
             text = label.uppercase(),
             style = MaterialTheme.typography.labelSmall,

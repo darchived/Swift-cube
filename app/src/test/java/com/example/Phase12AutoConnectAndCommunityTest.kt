@@ -398,7 +398,10 @@ class Phase12AutoConnectAndCommunityTest {
         override suspend fun getSolveById(solveId: Long): SolveEntity? = null
         override suspend fun updatePenalty(solveId: Long, penalty: String) {}
         override suspend fun updateNote(solveId: Long, note: String) {}
+        override suspend fun updateLocked(solveId: Long, isLocked: Boolean) {}
         override suspend fun deleteSolveById(solveId: Long) {}
+        override suspend fun deleteUnlockedSolvesByIds(solveIds: List<Long>): Int = 0
+        override suspend fun clearUnlockedSolvesForSession(sessionId: Long): Int = 0
         override suspend fun countDuplicateSolve(sessionId: Long, timestampMs: Long, rawTimeMs: Long, scramble: String): Int = 0
         override suspend fun clearDefaultForEvent(eventId: String) {}
         override suspend fun setDefaultSession(sessionId: Long) {}

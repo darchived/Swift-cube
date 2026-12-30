@@ -336,13 +336,21 @@ class TimerViewModel(
 
     fun undoLastSolve() {
         val last = _uiState.value.solves.firstOrNull() ?: return
+        if (last.isLocked) {
+            showBanner("This solve is locked. Unlock it first before removing.")
+            return
+        }
         viewModelScope.launch {
-            solveRepository.deleteSolve(last.id)
-            _uiState.value = _uiState.value.copy(
-                lastSavedSolveId = null,
-                statusBanner = "Undid solve (${TimeFormatter.format(last.rawTimeMs, _uiState.value.settings.precision, last.penalty)}).",
-            )
-            timerEngine.resetToIdle()
+            val deleted = solveRepository.deleteSolve(last.id)
+            if (deleted) {
+                _uiState.value = _uiState.value.copy(
+                    lastSavedSolveId = null,
+                    statusBanner = "Undid solve (${TimeFormatter.format(last.rawTimeMs, _uiState.value.settings.precision, last.penalty)}).",
+                )
+                timerEngine.resetToIdle()
+            } else {
+                showBanner("This solve is locked and protected.")
+            }
         }
     }
 
@@ -406,9 +414,29 @@ class TimerViewModel(
     // ---- Solves CRUD ----
 
     fun setPenaltyForLastSolve(penalty: SolvePenalty) {
-        val lastId = _uiState.value.lastSavedSolveId ?: _uiState.value.solves.firstOrNull()?.id ?: return
-        updateSolvePenalty(lastId, penalty)
+        val last = _uiState.value.solves.firstOrNull { it.id == _uiState.value.lastSavedSolveId }
+            ?: _uiState.value.solves.firstOrNull()
+            ?: return
+        updateSolvePenalty(last.id, penalty)
         timerEngine.updateLastCompletedPenalty(penalty)
+    }
+
+    fun togglePenaltyForLastSolve(penalty: SolvePenalty) {
+        val last = _uiState.value.solves.firstOrNull { it.id == _uiState.value.lastSavedSolveId }
+            ?: _uiState.value.solves.firstOrNull()
+            ?: return
+        val next = if (last.penalty == penalty) SolvePenalty.NONE else penalty
+        updateSolvePenalty(last.id, next)
+        timerEngine.updateLastCompletedPenalty(next)
+    }
+
+    fun toggleSolveLock(solveId: Long) {
+        val existing = _uiState.value.solves.firstOrNull { it.id == solveId } ?: return
+        val nextLocked = !existing.isLocked
+        viewModelScope.launch {
+            solveRepository.updateSolveLocked(solveId, nextLocked)
+            showBanner(if (nextLocked) "Solve locked against accidental delete." else "Solve unlocked.")
+        }
     }
 
     fun updateSolvePenalty(solveId: Long, penalty: SolvePenalty) {
@@ -452,12 +480,57 @@ class TimerViewModel(
     }
 
     fun deleteSolve(solveId: Long) {
+        val target = _uiState.value.solves.firstOrNull { it.id == solveId }
+        if (target?.isLocked == true) {
+            showBanner("Locked solve cannot be deleted. Unlock it first.")
+            return
+        }
         viewModelScope.launch {
-            solveRepository.deleteSolve(solveId)
-            if (_uiState.value.lastSavedSolveId == solveId) {
-                _uiState.value = _uiState.value.copy(lastSavedSolveId = null)
+            val deleted = solveRepository.deleteSolve(solveId)
+            if (deleted) {
+                if (_uiState.value.lastSavedSolveId == solveId) {
+                    _uiState.value = _uiState.value.copy(lastSavedSolveId = null)
+                }
+                showBanner("Solve deleted.")
+            } else {
+                showBanner("Locked solve cannot be deleted. Unlock it first.")
             }
-            showBanner("Solve deleted.")
+        }
+    }
+
+    fun deleteSelectedSolves(solveIds: Set<Long>) {
+        if (solveIds.isEmpty()) return
+        val solves = _uiState.value.solves
+        val lockedSelected = solves.count { it.id in solveIds && it.isLocked }
+        viewModelScope.launch {
+            val deletedCount = solveRepository.deleteUnlockedSolves(solveIds)
+            if (_uiState.value.lastSavedSolveId in solveIds) {
+                val stillExists = solves.any { it.id == _uiState.value.lastSavedSolveId && it.isLocked }
+                if (!stillExists) {
+                    _uiState.value = _uiState.value.copy(lastSavedSolveId = null)
+                }
+            }
+            val msg = when {
+                deletedCount == 0 && lockedSelected > 0 -> "$lockedSelected selected solve(s) are locked and kept safe."
+                lockedSelected > 0 -> "Deleted $deletedCount solve(s). $lockedSelected locked solve(s) kept safe."
+                else -> "Deleted $deletedCount selected solve(s)."
+            }
+            showBanner(msg)
+        }
+    }
+
+    fun clearActiveSessionHistory() {
+        val sessionId = _uiState.value.activeSession?.id ?: return
+        val lockedCount = _uiState.value.solves.count { it.isLocked }
+        viewModelScope.launch {
+            val cleared = solveRepository.clearUnlockedSolvesForSession(sessionId)
+            _uiState.value = _uiState.value.copy(lastSavedSolveId = null)
+            val msg = when {
+                cleared == 0 && lockedCount > 0 -> "Only locked solves remain ($lockedCount protected)."
+                lockedCount > 0 -> "Cleared $cleared solve(s). $lockedCount locked solve(s) kept safe."
+                else -> "Cleared $cleared solve(s) from history."
+            }
+            showBanner(msg)
         }
     }
 

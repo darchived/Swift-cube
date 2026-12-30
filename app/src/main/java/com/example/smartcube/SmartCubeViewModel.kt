@@ -9,6 +9,9 @@ import com.example.timer.cube.CubeState
 import com.example.timer.data.SolveRepository
 import com.example.timer.model.CubeEvent
 import com.example.timer.model.SolvePenalty
+import com.example.timer.model.SolveRecord
+import com.example.timer.model.StatisticsCalculator
+import com.example.timer.model.TimerStats
 import com.example.timer.scramble.ScrambleResult
 import com.example.timer.scramble.ScrambleService
 import kotlinx.coroutines.Job
@@ -16,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -51,6 +55,9 @@ data class SmartCubeUiState(
     val connectedInspectionPenalty: SolvePenalty = SolvePenalty.NONE,
     val connectedInspectionWarningLevel: Int = 0,
     val lastSolvePenalty: SolvePenalty = SolvePenalty.NONE,
+    val solves: List<SolveRecord> = emptyList(),
+    val stats: TimerStats = TimerStats(),
+    val lastSavedSolveId: Long? = null,
 ) {
     /**
      * Strict CubePulse rule: NEVER reveal the virtual 3D AR cube unless a real BLE
@@ -77,12 +84,15 @@ class SmartCubeViewModel(
     val uiState: StateFlow<SmartCubeUiState> = _uiState.asStateFlow()
 
     private var timerJob: Job? = null
+    private var solveObserverJob: Job? = null
+    private var activeSessionId: Long? = null
     private var solveStartMs: Long = 0L
     private var animCounter: Long = 0L
     private var targetScrambledState: CubeState? = null
 
     init {
         refreshDeviceStatus()
+        observeThreeByThreeSolves()
         viewModelScope.launch {
             bleManager.connectionState.collect { conn ->
                 _uiState.update { state ->
@@ -124,6 +134,26 @@ class SmartCubeViewModel(
         viewModelScope.launch {
             bleManager.moves.collect { moveEvent ->
                 handleIncomingBleMove(moveEvent)
+            }
+        }
+    }
+
+    private fun observeThreeByThreeSolves() {
+        viewModelScope.launch {
+            solveRepository.sessionsForEvent(CubeEvent.THREE.id).collectLatest { sessions ->
+                val session = sessions.firstOrNull { it.isDefault }
+                    ?: sessions.firstOrNull()
+                    ?: solveRepository.ensureDefaultSessionForEvent(CubeEvent.THREE.id)
+                if (session.id != activeSessionId) {
+                    activeSessionId = session.id
+                    solveObserverJob?.cancel()
+                    solveObserverJob = viewModelScope.launch {
+                        solveRepository.solvesForSession(session.id).collectLatest { list ->
+                            val stats = StatisticsCalculator.calculate(list)
+                            _uiState.update { it.copy(solves = list, stats = stats) }
+                        }
+                    }
+                }
             }
         }
     }
@@ -219,12 +249,19 @@ class SmartCubeViewModel(
             current.noCubeTimerRunning -> {
                 stopNoCubeTimerLoop()
                 val finalMs = (now - noCubeStartMs).coerceAtLeast(1L)
+                val accruedPenalty = current.noCubeLastPenalty
+                val usedScramble = current.scrambleText
                 _uiState.update {
                     it.copy(
                         noCubeTimerRunning = false,
                         noCubeElapsedMs = finalMs,
                     )
                 }
+                saveNoCubeSolveAndAdvance(
+                    rawTimeMs = finalMs,
+                    penalty = accruedPenalty,
+                    scramble = usedScramble,
+                )
             }
             current.noCubeInspectionActive -> {
                 stopNoCubeInspectionLoop()
@@ -296,7 +333,103 @@ class SmartCubeViewModel(
                 noCubeInspectionPenalty = SolvePenalty.NONE,
                 noCubeInspectionWarningLevel = 0,
                 noCubeLastPenalty = SolvePenalty.NONE,
+                lastSavedSolveId = null,
             )
+        }
+    }
+
+    private fun saveNoCubeSolveAndAdvance(
+        rawTimeMs: Long,
+        penalty: SolvePenalty,
+        scramble: String,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                val sessionId = activeSessionId
+                    ?: solveRepository.ensureDefaultSessionForEvent(CubeEvent.THREE.id).id.also { activeSessionId = it }
+                solveRepository.saveSolve(
+                    eventId = CubeEvent.THREE.id,
+                    sessionId = sessionId,
+                    rawTimeMs = rawTimeMs,
+                    penalty = penalty,
+                    scramble = scramble,
+                    note = "Smart Cube AR (No Cube)",
+                )
+            }.onSuccess { savedId ->
+                _uiState.update { it.copy(lastSavedSolveId = savedId) }
+                generateNewScramble()
+            }
+        }
+    }
+
+    fun toggleLastSolvePenalty(penalty: SolvePenalty) {
+        val current = _uiState.value
+        val target = current.solves.firstOrNull { it.id == current.lastSavedSolveId }
+            ?: current.solves.firstOrNull()
+        if (target == null) {
+            if (current.noCubeElapsedMs > 0L) {
+                val next = if (current.noCubeLastPenalty == penalty) SolvePenalty.NONE else penalty
+                _uiState.update { it.copy(noCubeLastPenalty = next) }
+            }
+            return
+        }
+        val next = if (target.penalty == penalty) SolvePenalty.NONE else penalty
+        viewModelScope.launch {
+            solveRepository.updateSolvePenalty(target.id, next)
+            _uiState.update {
+                it.copy(
+                    noCubeLastPenalty = if (it.continueWithoutCube) next else it.noCubeLastPenalty,
+                    lastSolvePenalty = if (!it.continueWithoutCube) next else it.lastSolvePenalty,
+                )
+            }
+        }
+    }
+
+    fun deleteLastSolve() {
+        val current = _uiState.value
+        val target = current.solves.firstOrNull { it.id == current.lastSavedSolveId }
+            ?: current.solves.firstOrNull()
+        if (target == null) {
+            resetNoCubeTimer()
+            return
+        }
+        if (target.isLocked) {
+            _uiState.update { it.copy(statusNote = "Solve is locked. Unlock it first before deleting.") }
+            return
+        }
+        viewModelScope.launch {
+            val deleted = solveRepository.deleteSolve(target.id)
+            if (deleted) {
+                _uiState.update {
+                    it.copy(
+                        lastSavedSolveId = null,
+                        noCubeElapsedMs = 0L,
+                        noCubeLastPenalty = SolvePenalty.NONE,
+                        elapsedMs = if (it.solvePhase == SmartCubeSolvePhase.SOLVED) 0L else it.elapsedMs,
+                        lastSolvePenalty = SolvePenalty.NONE,
+                        statusNote = "Solve deleted.",
+                    )
+                }
+            } else {
+                _uiState.update { it.copy(statusNote = "Solve is locked. Unlock it first before deleting.") }
+            }
+        }
+    }
+
+    fun toggleSolveLock(solveId: Long) {
+        val target = _uiState.value.solves.firstOrNull { it.id == solveId } ?: return
+        val nextLocked = !target.isLocked
+        viewModelScope.launch {
+            solveRepository.updateSolveLocked(solveId, nextLocked)
+            _uiState.update {
+                it.copy(
+                    statusNote = if (nextLocked) {
+                        "Best solve locked against accidental delete."
+                    } else {
+                        "Solve unlocked."
+                    },
+                )
+            }
         }
     }
 
@@ -564,23 +697,40 @@ class SmartCubeViewModel(
         if (current.solvePhase != SmartCubeSolvePhase.SOLVED || current.elapsedMs <= 0L || current.savedLastSolve) {
             return
         }
+        persistConnectedSolve(
+            rawTimeMs = current.elapsedMs,
+            penalty = current.lastSolvePenalty,
+            scramble = current.scrambleText,
+            moveCount = current.moveHistory.size,
+            deviceName = (current.connectionState as? SmartCubeConnectionState.Connected)?.device?.name ?: "Smart Cube",
+        )
+    }
+
+    private fun persistConnectedSolve(
+        rawTimeMs: Long,
+        penalty: SolvePenalty,
+        scramble: String,
+        moveCount: Int,
+        deviceName: String,
+    ) {
+        if (rawTimeMs <= 0L) return
         viewModelScope.launch {
             runCatching {
-                val session = solveRepository.ensureDefaultSessionForEvent(CubeEvent.THREE.id)
-                val deviceName = (current.connectionState as? SmartCubeConnectionState.Connected)?.device?.name
-                    ?: "Smart Cube"
+                val sessionId = activeSessionId
+                    ?: solveRepository.ensureDefaultSessionForEvent(CubeEvent.THREE.id).id.also { activeSessionId = it }
                 solveRepository.saveSolve(
                     eventId = CubeEvent.THREE.id,
-                    sessionId = session.id,
-                    rawTimeMs = current.elapsedMs,
-                    penalty = current.lastSolvePenalty,
-                    scramble = current.scrambleText,
-                    note = "Smart Cube AR · $deviceName (${current.moveHistory.size} moves)",
+                    sessionId = sessionId,
+                    rawTimeMs = rawTimeMs,
+                    penalty = penalty,
+                    scramble = scramble,
+                    note = "Smart Cube AR · $deviceName ($moveCount moves)",
                 )
-            }.onSuccess {
+            }.onSuccess { savedId ->
                 _uiState.update {
                     it.copy(
                         savedLastSolve = true,
+                        lastSavedSolveId = savedId,
                         statusNote = "Saved smart cube solve to ${CubeEvent.THREE.shortLabel} history.",
                     )
                 }
@@ -684,6 +834,17 @@ class SmartCubeViewModel(
                 savedLastSolve = nextSaved,
                 statusNote = nextNote,
                 lastSolvePenalty = nextPenalty,
+            )
+        }
+
+        if (nextPhase == SmartCubeSolvePhase.SOLVED && !nextSaved) {
+            val deviceName = (state.connectionState as? SmartCubeConnectionState.Connected)?.device?.name ?: "Smart Cube"
+            persistConnectedSolve(
+                rawTimeMs = nextElapsed,
+                penalty = nextPenalty,
+                scramble = state.scrambleText,
+                moveCount = nextHistory.size,
+                deviceName = deviceName,
             )
         }
     }

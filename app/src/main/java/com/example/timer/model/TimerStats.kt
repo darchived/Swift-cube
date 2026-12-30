@@ -19,6 +19,8 @@ data class TimerStats(
     val currentSingleMs: Long? = null,
     val currentSinglePenalty: SolvePenalty = SolvePenalty.NONE,
     val bestSingleMs: Long? = null,
+    val bestSingleSolveId: Long? = null,
+    val bestSingleIsLocked: Boolean = false,
     val worstSingleMs: Long? = null,
     val meanOf3Ms: Long? = null,
     val currentAo5Ms: Long? = null,
@@ -31,6 +33,8 @@ data class TimerStats(
     val bestAo100Ms: Long? = null,
     val sessionAverageMs: Long? = null,
     val sessionMeanMs: Long? = null,
+    val averageTenPlusMs: Long? = null,
+    val subTierLabel: String? = null,
     val improvementMs: Long? = null, // negative means faster (first window avg vs latest window avg)
     val distribution: List<DistributionBucket> = emptyList(),
     val chartPoints: List<ChartPoint> = emptyList(),
@@ -45,12 +49,50 @@ data class SolveRecord(
     val scramble: String,
     val timestampMs: Long,
     val note: String,
+    val isLocked: Boolean = false,
 ) {
     val effectiveMs: Long?
         get() = effectiveDurationMs(rawTimeMs, penalty)
 
     fun formattedResult(precision: TimePrecision): String =
         TimeFormatter.format(rawTimeMs, precision, penalty)
+}
+
+object SubTierCalculator {
+    private val MILESTONES_MS = longArrayOf(
+        5_000L,
+        8_000L,
+        10_000L,
+        12_000L,
+        15_000L,
+        20_000L,
+        25_000L,
+        30_000L,
+        40_000L,
+        45_000L,
+        60_000L,
+        90_000L,
+        120_000L,
+    )
+
+    /**
+     * Standard speedcubing "Sub-X": strictly under X seconds/minutes.
+     * For example: 13.72s -> Sub-15, 15.32s -> Sub-20, 28.24s -> Sub-30, 54.10s -> Sub-1min.
+     */
+    fun labelFor(averageMs: Long?): String? {
+        if (averageMs == null || averageMs <= 0L) return null
+        val match = MILESTONES_MS.firstOrNull { averageMs < it }
+        return when (match) {
+            60_000L -> "Sub-1min"
+            90_000L -> "Sub-1:30"
+            120_000L -> "Sub-2min"
+            null -> {
+                val mins = kotlin.math.ceil(averageMs / 60_000.0).toInt().coerceAtLeast(2)
+                "Sub-${mins}min"
+            }
+            else -> "Sub-${(match / 1_000L)}"
+        }
+    }
 }
 
 /**
@@ -76,7 +118,12 @@ object StatisticsCalculator {
         val validTimes = chronological.mapNotNull { it.effectiveMs }
 
         val currentSolve = solvesNewestFirst.first()
-        val bestSingle = validTimes.minOrNull()
+        val bestSolveRecord = chronological
+            .filter { it.effectiveMs != null }
+            .minByOrNull { it.effectiveMs ?: Long.MAX_VALUE }
+        val bestSingle = bestSolveRecord?.effectiveMs
+        val bestSingleIsLocked = bestSingle != null &&
+            chronological.any { it.effectiveMs == bestSingle && it.isLocked }
         val worstSingle = validTimes.maxOrNull()
 
         val mo3 = if (chronological.size >= 3) {
@@ -102,6 +149,12 @@ object StatisticsCalculator {
             else -> null
         }
         val sessionMean = if (validTimes.isNotEmpty()) validTimes.average().toLong() else null
+        val averageTenPlusMs = if (chronological.size >= 10) {
+            sessionAvg ?: sessionMean
+        } else {
+            null
+        }
+        val subTierLabel = SubTierCalculator.labelFor(averageTenPlusMs)
 
         val improvement = if (chronological.size >= 10) {
             val firstWindow = chronological.take(5).mapNotNull { it.effectiveMs }
@@ -133,6 +186,8 @@ object StatisticsCalculator {
             currentSingleMs = currentSolve.rawTimeMs,
             currentSinglePenalty = currentSolve.penalty,
             bestSingleMs = bestSingle,
+            bestSingleSolveId = bestSolveRecord?.id,
+            bestSingleIsLocked = bestSingleIsLocked,
             worstSingleMs = worstSingle,
             meanOf3Ms = mo3,
             currentAo5Ms = currentAo5,
@@ -145,6 +200,8 @@ object StatisticsCalculator {
             bestAo100Ms = bestAo100,
             sessionAverageMs = sessionAvg,
             sessionMeanMs = sessionMean,
+            averageTenPlusMs = averageTenPlusMs,
+            subTierLabel = subTierLabel,
             improvementMs = improvement,
             distribution = buildDistribution(validTimes),
             chartPoints = points,

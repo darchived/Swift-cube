@@ -748,6 +748,9 @@ private fun SwiftCubeNavHost(
                     onAddManualSolve = timerViewModel::addManualSolve,
                     onUpdateSolve = timerViewModel::updateSolveFull,
                     onDeleteSolve = timerViewModel::deleteSolve,
+                    onToggleLock = timerViewModel::toggleSolveLock,
+                    onDeleteSelectedSolves = timerViewModel::deleteSelectedSolves,
+                    onClearHistory = timerViewModel::clearActiveSessionHistory,
                     onBack = { navController.popBackStack() },
                 )
             }
@@ -760,6 +763,9 @@ private fun SwiftCubeNavHost(
                     onAddManualSolve = timerViewModel::addManualSolve,
                     onUpdateSolve = timerViewModel::updateSolveFull,
                     onDeleteSolve = timerViewModel::deleteSolve,
+                    onToggleLock = timerViewModel::toggleSolveLock,
+                    onDeleteSelectedSolves = timerViewModel::deleteSelectedSolves,
+                    onClearHistory = timerViewModel::clearActiveSessionHistory,
                     onBack = { navController.popBackStack() },
                 )
             } else {
@@ -829,6 +835,7 @@ private fun SwiftCubeNavHost(
                         { enabled -> tvm.updateSettings { it.copy(inspectionEnabled = enabled) } }
                     },
                     onBack = { navController.popBackStack() },
+                    onOpenHistory = { navController.navigate(PlatformModules.ROUTE_TIMER_HISTORY) },
                     onOpenSettings = { navController.navigate(PlatformModules.ROUTE_SETTINGS) },
                     onOpenConfigArchive = { navController.navigate(PlatformModules.ROUTE_CONFIG_ARCHIVE) },
                     onOpenMusicPlayer = { navController.navigate(PlatformModules.ROUTE_MUSIC_PLAYER) },
@@ -857,6 +864,7 @@ private fun SwiftCubeNavHost(
                         { enabled -> tvm.updateSettings { it.copy(inspectionEnabled = enabled) } }
                     },
                     onBack = { navController.popBackStack() },
+                    onOpenHistory = { navController.navigate(PlatformModules.ROUTE_TIMER_HISTORY) },
                     onOpenSettings = { navController.navigate(PlatformModules.ROUTE_SETTINGS) },
                     onOpenConfigArchive = { navController.navigate(PlatformModules.ROUTE_CONFIG_ARCHIVE) },
                     onOpenMusicPlayer = { navController.navigate(PlatformModules.ROUTE_MUSIC_PLAYER) },
@@ -884,6 +892,7 @@ private fun SwiftCubeNavHost(
                         { enabled -> tvm.updateSettings { it.copy(inspectionEnabled = enabled) } }
                     },
                     onBack = { navController.popBackStack() },
+                    onOpenHistory = { navController.navigate(PlatformModules.ROUTE_TIMER_HISTORY) },
                     onOpenSettings = { navController.navigate(PlatformModules.ROUTE_SETTINGS) },
                     onOpenConfigArchive = { navController.navigate(PlatformModules.ROUTE_CONFIG_ARCHIVE) },
                     onOpenMusicPlayer = { navController.navigate(PlatformModules.ROUTE_MUSIC_PLAYER) },

@@ -88,6 +88,9 @@ import com.example.timer.cube.ScrambleDiagram2D
 import com.example.timer.model.SolvePenalty
 import com.example.timer.model.TimeFormatter
 import com.example.timer.model.TimePrecision
+import com.example.timer.ui.QuickSolvePenaltyBar
+import com.example.timer.ui.SolveStatsDisplayFormatter
+import com.example.timer.ui.SolveSummaryStatsCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.theme.LocalAppThemeConfig
 import com.example.ui.theme.SwiftCubeSpacing
@@ -113,6 +116,7 @@ fun SmartCubeScreen(
     inspectionAudioAlerts: Boolean = true,
     onToggleInspection: ((Boolean) -> Unit)? = null,
     onBack: () -> Unit,
+    onOpenHistory: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenConfigArchive: () -> Unit = {},
     onOpenMusicPlayer: () -> Unit = {},
@@ -280,6 +284,18 @@ fun SmartCubeScreen(
                             )
                         }
                     }
+                    IconButton(
+                        onClick = onOpenHistory,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("smart_cube_history_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.History,
+                            contentDescription = "Solve history",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                     Box {
                         IconButton(
                             onClick = { showOverflowMenu = true },
@@ -297,6 +313,15 @@ fun SmartCubeScreen(
                             expanded = showOverflowMenu,
                             onDismissRequest = { showOverflowMenu = false },
                         ) {
+                            DropdownMenuItem(
+                                text = { Text("Solve History") },
+                                leadingIcon = { Icon(Icons.Outlined.History, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onOpenHistory()
+                                },
+                                modifier = Modifier.testTag("smart_cube_menu_history"),
+                            )
                             if (uiState.continueWithoutCube && !uiState.isVirtualCubeVisible) {
                                 DropdownMenuItem(
                                     text = { Text("Connect Smart Cube") },
@@ -404,6 +429,7 @@ fun SmartCubeScreen(
                     timerPrecision = timerPrecision,
                     hasActiveWallpaper = hasActiveWallpaper,
                     cardColor = cardColor,
+                    onOpenHistory = onOpenHistory,
                     modifier = Modifier.weight(1f),
                 )
             } else if (uiState.continueWithoutCube) {
@@ -414,7 +440,10 @@ fun SmartCubeScreen(
                     cardColor = cardColor,
                     onTapTimer = viewModel::onNoCubeTimerTap,
                     onCancelInspection = viewModel::cancelNoCubeInspection,
-                    onResetTimer = viewModel::resetNoCubeTimer,
+                    onTogglePenalty = viewModel::toggleLastSolvePenalty,
+                    onDeleteLastSolve = viewModel::deleteLastSolve,
+                    onToggleSolveLock = viewModel::toggleSolveLock,
+                    onOpenHistory = onOpenHistory,
                     onToggleInspection = { next ->
                         viewModel.setInspectionEnabled(next)
                         onToggleInspection?.invoke(next)
@@ -676,12 +705,17 @@ private fun NoCubeTimerWorkspace(
     cardColor: Color,
     onTapTimer: () -> Unit,
     onCancelInspection: () -> Unit,
-    onResetTimer: () -> Unit,
+    onTogglePenalty: (SolvePenalty) -> Unit,
+    onDeleteLastSolve: () -> Unit,
+    onToggleSolveLock: (Long) -> Unit,
+    onOpenHistory: () -> Unit,
     onToggleInspection: (Boolean) -> Unit,
     onNewScramble: () -> Unit,
     onConnectCube: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var confirmDeleteDialog by remember { mutableStateOf(false) }
+
     val previewCubeState = remember(uiState.scrambleText) {
         if (uiState.scrambleText.isBlank()) {
             CubeState.solved(3)
@@ -690,6 +724,9 @@ private fun NoCubeTimerWorkspace(
                 .getOrElse { CubeState.solved(3) }
         }
     }
+
+    val lastSolve = uiState.solves.firstOrNull { it.id == uiState.lastSavedSolveId }
+        ?: uiState.solves.firstOrNull()
 
     val digitText = when {
         uiState.noCubeInspectionActive -> when (uiState.noCubeInspectionPenalty) {
@@ -701,7 +738,7 @@ private fun NoCubeTimerWorkspace(
         uiState.noCubeElapsedMs > 0L -> TimeFormatter.format(
             uiState.noCubeElapsedMs,
             timerPrecision,
-            uiState.noCubeLastPenalty,
+            lastSolve?.penalty ?: uiState.noCubeLastPenalty,
         )
         else -> TimeFormatter.format(0L, timerPrecision)
     }
@@ -723,9 +760,9 @@ private fun NoCubeTimerWorkspace(
         modifier = modifier
             .fillMaxSize()
             .background(if (hasActiveWallpaper) Color.Transparent else MaterialTheme.colorScheme.background)
-            .padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Sm)
+            .padding(horizontal = SwiftCubeSpacing.Base, vertical = 4.dp)
             .testTag("smart_cube_no_cube_workspace"),
-        verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         // Original clean monochrome scrambler strip
         Surface(
@@ -739,8 +776,8 @@ private fun NoCubeTimerWorkspace(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(
@@ -770,7 +807,7 @@ private fun NoCubeTimerWorkspace(
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     val chipPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                     OutlinedButton(
@@ -819,6 +856,23 @@ private fun NoCubeTimerWorkspace(
             }
         }
 
+        // Quick +2 / DNF / DELETE buttons matching Screenshot 1 (isolated from timer touch box)
+        if (!uiState.noCubeTimerRunning && !uiState.noCubeInspectionActive &&
+            (lastSolve != null || uiState.noCubeElapsedMs > 0L)
+        ) {
+            QuickSolvePenaltyBar(
+                currentPenalty = lastSolve?.penalty ?: uiState.noCubeLastPenalty,
+                isLocked = lastSolve?.isLocked == true,
+                onTogglePenalty = onTogglePenalty,
+                onRequestDelete = { confirmDeleteDialog = true },
+                plusTwoTestTag = "smart_cube_quick_plus2",
+                dnfTestTag = "smart_cube_quick_dnf",
+                deleteTestTag = "smart_cube_quick_delete",
+                compact = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
         // Open transparent timer area over wallpaper (NO purple card, NO personalization, NO 3D cube)
         androidx.compose.foundation.layout.BoxWithConstraints(
             modifier = Modifier
@@ -830,14 +884,14 @@ private fun NoCubeTimerWorkspace(
                 .testTag("smart_cube_no_cube_timer"),
             contentAlignment = Alignment.Center,
         ) {
-            val digitStyle = if (maxHeight < 140.dp) {
-                MaterialTheme.typography.displayMedium
-            } else {
-                MaterialTheme.typography.displayLarge
+            val digitStyle = when {
+                maxHeight < 105.dp -> MaterialTheme.typography.headlineLarge
+                maxHeight < 145.dp -> MaterialTheme.typography.displayMedium
+                else -> MaterialTheme.typography.displayLarge
             }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
                     text = digitText,
@@ -881,7 +935,7 @@ private fun NoCubeTimerWorkspace(
             }
         }
 
-        // Bottom controls row: Inspection Cancel / Reset on the left, clean 2D scramble preview on the right (NO 3D cube)
+        // Bottom controls row: Inspection Cancel OR Solve/Average/Best/Ao5/Ao12 stats on left, clean 2D scramble preview on right
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -903,16 +957,18 @@ private fun NoCubeTimerWorkspace(
                     ) {
                         Text("Cancel Inspection", maxLines = 1)
                     }
-                } else if (!uiState.noCubeTimerRunning && (uiState.noCubeElapsedMs > 0L || uiState.noCubeLastPenalty != SolvePenalty.NONE)) {
-                    OutlinedButton(
-                        onClick = onResetTimer,
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("smart_cube_no_cube_reset_button"),
-                    ) {
-                        Text("Reset", maxLines = 1)
-                    }
+                } else {
+                    SolveSummaryStatsCard(
+                        stats = uiState.stats,
+                        precision = timerPrecision,
+                        containerColor = cardColor,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        valueColor = MaterialTheme.colorScheme.onSurface,
+                        onToggleBestLock = onToggleSolveLock,
+                        onOpenHistory = null,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
             Surface(
@@ -920,8 +976,8 @@ private fun NoCubeTimerWorkspace(
                 color = cardColor,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
-                    .widthIn(min = 140.dp, max = 176.dp)
-                    .height(96.dp)
+                    .widthIn(min = 132.dp, max = 164.dp)
+                    .height(104.dp)
                     .testTag("smart_cube_no_cube_2d_preview"),
             ) {
                 Box(
@@ -937,6 +993,44 @@ private fun NoCubeTimerWorkspace(
                 }
             }
         }
+    }
+
+    if (confirmDeleteDialog) {
+        val locked = lastSolve?.isLocked == true
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDeleteDialog = false },
+            title = { Text(if (locked) "Solve is locked" else "Delete last solve?") },
+            text = {
+                Text(
+                    if (locked) {
+                        "This solve is locked to protect your best time. Unlock it first if you want to delete it."
+                    } else {
+                        "Delete the most recent solve from history?"
+                    },
+                )
+            },
+            confirmButton = {
+                if (locked && lastSolve != null) {
+                    OutlinedButton(
+                        onClick = {
+                            onToggleSolveLock(lastSolve.id)
+                            confirmDeleteDialog = false
+                        },
+                    ) { Text("Unlock solve") }
+                } else {
+                    OutlinedButton(
+                        onClick = {
+                            onDeleteLastSolve()
+                            confirmDeleteDialog = false
+                        },
+                        modifier = Modifier.testTag("smart_cube_delete_confirm_yes"),
+                    ) { Text("Delete") }
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmDeleteDialog = false }) { Text("Cancel") }
+            },
+        )
     }
 }
 
@@ -1019,9 +1113,13 @@ private fun ConnectedSmartCubeContent(
     timerPrecision: TimePrecision,
     hasActiveWallpaper: Boolean,
     cardColor: Color,
+    onOpenHistory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val conn = uiState.connectionState as? SmartCubeConnectionState.Connected
+    var confirmDeleteDialog by remember { mutableStateOf(false) }
+    val lastSolve = uiState.solves.firstOrNull { it.id == uiState.lastSavedSolveId }
+        ?: uiState.solves.firstOrNull()
 
     Column(
         modifier = modifier
@@ -1142,7 +1240,7 @@ private fun ConnectedSmartCubeContent(
                     SolvePenalty.NONE -> "${uiState.connectedInspectionRemainingSec.coerceAtLeast(0)}"
                 }
             } else {
-                TimeFormatter.format(uiState.elapsedMs, timerPrecision, uiState.lastSolvePenalty)
+                TimeFormatter.format(uiState.elapsedMs, timerPrecision, lastSolve?.penalty ?: uiState.lastSolvePenalty)
             }
             val badgeColor = when {
                 uiState.solvePhase == SmartCubeSolvePhase.INSPECTION &&
@@ -1186,6 +1284,35 @@ private fun ConnectedSmartCubeContent(
                 }
             }
         }
+
+        if (uiState.solvePhase != SmartCubeSolvePhase.RUNNING &&
+            uiState.solvePhase != SmartCubeSolvePhase.INSPECTION &&
+            lastSolve != null
+        ) {
+            QuickSolvePenaltyBar(
+                currentPenalty = lastSolve.penalty,
+                isLocked = lastSolve.isLocked,
+                onTogglePenalty = viewModel::toggleLastSolvePenalty,
+                onRequestDelete = { confirmDeleteDialog = true },
+                plusTwoTestTag = "smart_cube_connected_plus2",
+                dnfTestTag = "smart_cube_connected_dnf",
+                deleteTestTag = "smart_cube_connected_delete",
+                compact = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        SolveSummaryStatsCard(
+            stats = uiState.stats,
+            precision = timerPrecision,
+            containerColor = cardColor,
+            borderColor = MaterialTheme.colorScheme.outlineVariant,
+            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            valueColor = MaterialTheme.colorScheme.onSurface,
+            onToggleBestLock = viewModel::toggleSolveLock,
+            onOpenHistory = onOpenHistory,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         // Action row
         FlowRow(
@@ -1252,5 +1379,42 @@ private fun ConnectedSmartCubeContent(
                 }
             }
         }
+    }
+
+    if (confirmDeleteDialog) {
+        val locked = lastSolve?.isLocked == true
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDeleteDialog = false },
+            title = { Text(if (locked) "Solve is locked" else "Delete last solve?") },
+            text = {
+                Text(
+                    if (locked) {
+                        "This solve is locked to protect your best time. Unlock it first if you want to delete it."
+                    } else {
+                        "Delete the most recent smart cube solve from history?"
+                    },
+                )
+            },
+            confirmButton = {
+                if (locked && lastSolve != null) {
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.toggleSolveLock(lastSolve.id)
+                            confirmDeleteDialog = false
+                        },
+                    ) { Text("Unlock solve") }
+                } else {
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.deleteLastSolve()
+                            confirmDeleteDialog = false
+                        },
+                    ) { Text("Delete") }
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmDeleteDialog = false }) { Text("Cancel") }
+            },
+        )
     }
 }
