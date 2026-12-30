@@ -347,11 +347,12 @@ class TimerViewModel(
         viewModelScope.launch {
             val deleted = solveRepository.deleteSolve(last.id)
             if (deleted) {
-                _uiState.value = _uiState.value.copy(
-                    lastSavedSolveId = null,
-                    statusBanner = "Undid solve (${TimeFormatter.format(last.rawTimeMs, _uiState.value.settings.precision, last.penalty)}).",
-                )
+                _uiState.value = _uiState.value.copy(lastSavedSolveId = null)
                 timerEngine.resetToIdle()
+                showBanner(
+                    message = "Undid solve (${TimeFormatter.format(last.rawTimeMs, _uiState.value.settings.precision, last.penalty)}).",
+                    autoDismissAfterMs = 500L,
+                )
             } else {
                 showBanner("This solve is locked and protected.")
             }
@@ -411,7 +412,10 @@ class TimerViewModel(
     fun deleteSession(sessionId: Long) {
         viewModelScope.launch {
             val deleted = solveRepository.deleteSession(sessionId)
-            showBanner(if (deleted) "Session deleted." else "Cannot delete the last session for an event.")
+            showBanner(
+                message = if (deleted) "Session deleted." else "Cannot delete the last session for an event.",
+                autoDismissAfterMs = if (deleted) 500L else null,
+            )
         }
     }
 
@@ -496,7 +500,7 @@ class TimerViewModel(
                     _uiState.value = _uiState.value.copy(lastSavedSolveId = null)
                     timerEngine.resetToIdle()
                 }
-                showBanner("Solve deleted.")
+                showBanner("Solve deleted.", autoDismissAfterMs = 500L)
             } else {
                 showBanner("Locked solve cannot be deleted. Unlock it first.")
             }
@@ -521,7 +525,7 @@ class TimerViewModel(
                 lockedSelected > 0 -> "Deleted $deletedCount solve(s). $lockedSelected locked solve(s) kept safe."
                 else -> "Deleted $deletedCount selected solve(s)."
             }
-            showBanner(msg)
+            showBanner(msg, autoDismissAfterMs = if (deletedCount > 0 && lockedSelected == 0) 500L else null)
         }
     }
 
@@ -541,7 +545,7 @@ class TimerViewModel(
                 lockedCount > 0 -> "Cleared $cleared solve(s). $lockedCount locked solve(s) kept safe."
                 else -> "Cleared $cleared solve(s) from history."
             }
-            showBanner(msg)
+            showBanner(msg, autoDismissAfterMs = if (cleared > 0 && lockedCount == 0) 500L else null)
         }
     }
 
@@ -615,7 +619,7 @@ class TimerViewModel(
             if (_uiState.value.settings.activePresetId == presetId) {
                 restoreDefaultPreset()
             } else {
-                showBanner("Preset deleted.")
+                showBanner("Preset deleted.", autoDismissAfterMs = 500L)
             }
         }
     }
@@ -712,17 +716,30 @@ class TimerViewModel(
         _uiState.value = _uiState.value.copy(importSummary = null)
     }
 
-    fun showBanner(message: String) {
+    private var bannerDismissJob: Job? = null
+
+    fun showBanner(message: String, autoDismissAfterMs: Long? = null) {
+        bannerDismissJob?.cancel()
         _uiState.value = _uiState.value.copy(statusBanner = message)
+        if (autoDismissAfterMs != null && autoDismissAfterMs > 0L) {
+            bannerDismissJob = viewModelScope.launch {
+                kotlinx.coroutines.delay(autoDismissAfterMs)
+                if (_uiState.value.statusBanner == message) {
+                    _uiState.value = _uiState.value.copy(statusBanner = null)
+                }
+            }
+        }
     }
 
     fun dismissBanner() {
+        bannerDismissJob?.cancel()
         _uiState.value = _uiState.value.copy(statusBanner = null)
     }
 
     override fun onCleared() {
         super.onCleared()
         tickerJob?.cancel()
+        bannerDismissJob?.cancel()
         runCatching { toneGenerator?.release() }
         toneGenerator = null
     }

@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.sp
 import com.example.model.ThemeMode
 import com.example.personalization.AppBackgroundType
 import com.example.personalization.AppThemeConfig
+import com.example.personalization.OutlinedHudText
 import com.example.playground.CubeAppearanceConfig
 import com.example.playground.CubeInteractionMode
 import com.example.playground.InteractiveCube3D
@@ -134,7 +135,17 @@ fun SmartCubeScreen(
         outerThemeCfg.isUsingLiveWallpaper ||
         outerThemeCfg.hasBuiltInWallpaperOverride ||
         outerThemeCfg.backgroundType != AppBackgroundType.THEME_DEFAULT
-    val origThemeConfig = remember { AppThemeConfig() }
+    val origThemeConfig = remember(
+        outerThemeCfg.textStrokeEnabled,
+        outerThemeCfg.textStrokeColorHex,
+        outerThemeCfg.textStrokeWidthDp,
+    ) {
+        AppThemeConfig(
+            textStrokeEnabled = outerThemeCfg.textStrokeEnabled,
+            textStrokeColorHex = outerThemeCfg.textStrokeColorHex,
+            textStrokeWidthDp = outerThemeCfg.textStrokeWidthDp,
+        )
+    }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var isUiHidden by rememberSaveable { mutableStateOf(false) }
     val canToggleHide = uiState.isVirtualCubeVisible || uiState.continueWithoutCube
@@ -323,7 +334,7 @@ fun SmartCubeScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
+                            OutlinedHudText(
                                 text = "Smart Cube AR",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -341,7 +352,7 @@ fun SmartCubeScreen(
                                 connState is SmartCubeConnectionState.Error -> "Connection attention needed"
                                 else -> "Disconnected · Connect cube to unlock 3D AR"
                             }
-                            Text(
+                            OutlinedHudText(
                                 text = sub,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -876,7 +887,7 @@ private fun NoCubeTimerWorkspace(
                     .fillMaxWidth()
                     .testTag("smart_cube_no_cube_scrambler"),
             ) {
-                Text(
+                OutlinedHudText(
                     text = uiState.scrambleText.ifBlank { "Generating scramble..." },
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontFeatureSettings = "tnum",
@@ -910,18 +921,18 @@ private fun NoCubeTimerWorkspace(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
+                        OutlinedHudText(
                             text = "3×3 SCRAMBLE",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Text(
+                        OutlinedHudText(
                             text = "No cube connected",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(
+                    OutlinedHudText(
                         text = uiState.scrambleText.ifBlank { "Generating scramble..." },
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontFeatureSettings = "tnum",
@@ -1019,7 +1030,7 @@ private fun NoCubeTimerWorkspace(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
+                OutlinedHudText(
                     text = digitText,
                     style = digitStyle.copy(
                         fontWeight = FontWeight.Bold,
@@ -1030,13 +1041,13 @@ private fun NoCubeTimerWorkspace(
                     color = digitColor,
                     maxLines = 1,
                 )
-                Text(
+                OutlinedHudText(
                     text = hintText,
                     style = MaterialTheme.typography.labelMedium.copy(
                         shadow = null,
                     ),
                     color = if (hasActiveWallpaper) {
-                        MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
+                        MaterialTheme.colorScheme.onBackground.copy(alpha = 0.90f)
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
@@ -1328,7 +1339,7 @@ private fun ConnectedSmartCubeContent(
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
+                    OutlinedHudText(
                         text = uiState.scrambleText,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -1409,7 +1420,7 @@ private fun ConnectedSmartCubeContent(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(
+                    OutlinedHudText(
                         text = badgeTimeText,
                         style = MaterialTheme.typography.headlineMedium.copy(
                             fontWeight = FontWeight.Bold,
@@ -1418,7 +1429,7 @@ private fun ConnectedSmartCubeContent(
                         ),
                         color = badgeColor,
                     )
-                    Text(
+                    OutlinedHudText(
                         text = badgeSubtitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

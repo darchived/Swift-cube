@@ -5,6 +5,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -13,11 +14,18 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import com.example.changelog.ChangelogCatalog
 import com.example.model.ThemeMode
+import com.example.personalization.AppThemeConfig
+import com.example.personalization.PersonalizationTextOutlineSection
 import com.example.smartcube.DiscoveredSmartCube
 import com.example.smartcube.SmartCubeBleManager
 import com.example.smartcube.SmartCubeBrand
@@ -492,6 +500,113 @@ class StatsLockAndQuickActionsTest {
         composeRule.onNodeWithTag("timer_hide_toggle_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("timer_event_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun textStrokeConfig_defaultsBlackEnabled_roundTripsJson_andControlsToggleAndColorWheel() {
+        val def = AppThemeConfig()
+        assertTrue(def.textStrokeEnabled)
+        assertEquals(0xFF000000L, def.textStrokeColorHex)
+        assertEquals(2.0f, def.textStrokeWidthDp, 0.001f)
+
+        val custom = def.copy(
+            textStrokeEnabled = false,
+            textStrokeColorHex = 0xFF22D3EEL,
+            textStrokeWidthDp = 3.5f,
+        )
+        val parsed = AppThemeConfig.fromJson(custom.toJson())
+        assertFalse(parsed.textStrokeEnabled)
+        assertEquals(0xFF22D3EEL, parsed.textStrokeColorHex)
+        assertEquals(3.5f, parsed.textStrokeWidthDp, 0.001f)
+
+        var currentCfg by mutableStateOf(AppThemeConfig())
+        composeRule.setContent {
+            SwiftCubeTheme(themeMode = ThemeMode.DARK, dynamicColor = false, appThemeConfig = currentCfg) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    PersonalizationTextOutlineSection(
+                        cfg = currentCfg,
+                        onUpdatePreview = { transform -> currentCfg = transform(currentCfg) },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("text_stroke_enabled_switch").assertIsDisplayed()
+        composeRule.onNodeWithTag("text_stroke_width_slider").assertIsDisplayed()
+        composeRule.onNodeWithTag("text_stroke_color_wheel").assertIsDisplayed()
+
+        // Selecting preset color updates textStrokeColorHex
+        composeRule.onNodeWithTag("text_stroke_preset_cyan").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(0xFF22D3EEL, currentCfg.textStrokeColorHex)
+
+        // Turning stroke OFF hides wheel and slider cleanly
+        composeRule.onNodeWithTag("text_stroke_enabled_switch").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertFalse(currentCfg.textStrokeEnabled)
+        assertTrue(composeRule.onAllNodesWithTag("text_stroke_color_wheel").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun quickPenaltyBar_usesCompactTrashIconWithoutDeleteWord_andAutoDismissesDeleteBannerIn500ms() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var clockMs = 1_000L
+        val dao = InMemoryTimerDao()
+        val repo = SolveRepository(dao)
+        val vm = SmartCubeViewModel(
+            bleManager = SmartCubeBleManager(context),
+            solveRepository = repo,
+            scrambleService = ScrambleService(),
+            monotonicClockMs = { clockMs },
+        )
+
+        composeRule.setContent {
+            val state = vm.uiState.collectAsState().value
+            SwiftCubeTheme(themeMode = ThemeMode.DARK, dynamicColor = false) {
+                SmartCubeScreen(
+                    uiState = state,
+                    viewModel = vm,
+                    initialScramble = "R U R' U'",
+                    inspectionEnabled = false,
+                    onBack = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("smart_cube_continue_anyway_button").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("smart_cube_no_cube_timer").performClick()
+        composeRule.waitForIdle()
+        clockMs += 1_500L
+        composeRule.onNodeWithTag("smart_cube_no_cube_timer").performClick()
+        testDispatcher.scheduler.advanceTimeBy(100L)
+        testDispatcher.scheduler.runCurrent()
+        composeRule.waitForIdle()
+
+        // Compact trashcan icon button is shown WITHOUT a "DELETE" text label
+        composeRule.onNodeWithTag("smart_cube_quick_delete").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("DELETE").fetchSemanticsNodes().isEmpty())
+
+        composeRule.onNodeWithTag("smart_cube_quick_delete").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("smart_cube_delete_confirm_yes").performClick()
+        testDispatcher.scheduler.advanceTimeBy(100L)
+        testDispatcher.scheduler.runCurrent()
+
+        assertEquals("Solve deleted.", vm.uiState.value.statusNote)
+
+        // Advance past 500ms auto-dismiss window -> disappears cleanly
+        testDispatcher.scheduler.advanceTimeBy(500L)
+        testDispatcher.scheduler.runCurrent()
+        assertNull(vm.uiState.value.statusNote)
+
+        // Changelog V1.0.1 entry checks
+        val v101 = ChangelogCatalog.releases.first()
+        assertEquals("Version 1.0.1", v101.version)
+        assertEquals("First update", v101.subtitle)
+        assertTrue(v101.description.startsWith("Desc:"))
     }
 
     private class InMemoryTimerDao : TimerDao {

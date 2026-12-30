@@ -2,6 +2,7 @@ package com.example
 
 import android.graphics.Color
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -45,6 +46,7 @@ import com.example.ui.theme.resolveDarkTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         // STEP 1: Configure optional App Check with launch intent before any UI, ViewModels, or Firebase calls.
         // Returns cleanly in local-only builds (e.g., side-by-side `.diagnostic` package).

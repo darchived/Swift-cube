@@ -407,6 +407,7 @@ class SmartCubeViewModel(
         viewModelScope.launch {
             val deleted = solveRepository.deleteSolve(target.id)
             if (deleted) {
+                statusNoteDismissJob?.cancel()
                 _uiState.update {
                     it.copy(
                         lastSavedSolveId = null,
@@ -416,6 +417,12 @@ class SmartCubeViewModel(
                         lastSolvePenalty = SolvePenalty.NONE,
                         statusNote = "Solve deleted.",
                     )
+                }
+                statusNoteDismissJob = viewModelScope.launch {
+                    delay(500L)
+                    _uiState.update { st ->
+                        if (st.statusNote == "Solve deleted.") st.copy(statusNote = null) else st
+                    }
                 }
             } else {
                 _uiState.update { it.copy(statusNote = "Solve is locked. Unlock it first before deleting.") }
@@ -483,6 +490,7 @@ class SmartCubeViewModel(
     private var noCubeInspectionStartMs: Long = 0L
     private var connectedInspectionJob: Job? = null
     private var connectedInspectionStartMs: Long = 0L
+    private var statusNoteDismissJob: Job? = null
 
     private fun computeInspectionState(elapsedMs: Long, durationSec: Int): Triple<Int, Int, SolvePenalty> {
         val durationMs = durationSec.coerceIn(5, 60) * 1_000L
@@ -753,6 +761,7 @@ class SmartCubeViewModel(
     }
 
     fun clearStatusNote() {
+        statusNoteDismissJob?.cancel()
         _uiState.update { it.copy(statusNote = null) }
     }
 
@@ -887,6 +896,7 @@ class SmartCubeViewModel(
     }
 
     override fun onCleared() {
+        statusNoteDismissJob?.cancel()
         stopTimerLoop()
         stopConnectedInspectionLoop()
         stopNoCubeTimerLoop()

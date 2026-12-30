@@ -125,6 +125,11 @@ data class AppThemeConfig(
     val scramblePreviewSize: PreviewSizePreset = PreviewSizePreset.COMPACT,
     val scramblePreviewPosition: PreviewPositionPreset = PreviewPositionPreset.BOTTOM,
 
+    // HUD & Timer text outline/stroke for live-wallpaper readability (default black #000000 ON)
+    val textStrokeEnabled: Boolean = true,
+    val textStrokeColorHex: Long = 0xFF000000L,
+    val textStrokeWidthDp: Float = 2.0f, // 0.5f..5.0f
+
     // Assistant personalization
     val assistantName: String = "SWIFT Assistant",
     val assistantLanguage: String = "en",
@@ -256,6 +261,9 @@ data class AppThemeConfig(
         put("scramblePreviewEnabled", scramblePreviewEnabled)
         put("scramblePreviewSize", scramblePreviewSize.storageKey)
         put("scramblePreviewPosition", scramblePreviewPosition.storageKey)
+        put("textStrokeEnabled", textStrokeEnabled)
+        put("textStrokeColorHex", textStrokeColorHex)
+        put("textStrokeWidthDp", textStrokeWidthDp.toDouble())
         put("assistantName", assistantName)
         put("assistantLanguage", assistantLanguage)
         put("assistantCompactBubbles", assistantCompactBubbles)
@@ -339,6 +347,9 @@ data class AppThemeConfig(
             scramblePreviewEnabled = obj.optBoolean("scramblePreviewEnabled", true),
             scramblePreviewSize = PreviewSizePreset.fromKey(obj.optString("scramblePreviewSize", "")),
             scramblePreviewPosition = PreviewPositionPreset.fromKey(obj.optString("scramblePreviewPosition", "")),
+            textStrokeEnabled = obj.optBoolean("textStrokeEnabled", true),
+            textStrokeColorHex = obj.optLong("textStrokeColorHex", 0xFF000000L) or 0xFF000000L,
+            textStrokeWidthDp = optFiniteFloat(obj, "textStrokeWidthDp", 2.0).coerceIn(0.5f, 5.0f),
             assistantName = obj.optString("assistantName", "SWIFT Assistant").ifBlank { "SWIFT Assistant" }.take(28),
             assistantLanguage = obj.optString("assistantLanguage", "en").ifBlank { "en" },
             assistantCompactBubbles = obj.optBoolean("assistantCompactBubbles", false),

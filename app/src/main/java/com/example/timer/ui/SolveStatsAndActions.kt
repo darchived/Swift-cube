@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.personalization.OutlinedHudText
 import com.example.timer.model.SolvePenalty
 import com.example.timer.model.TimeFormatter
 import com.example.timer.model.TimePrecision
@@ -46,8 +47,8 @@ import com.example.timer.model.TimerFontId
 import com.example.timer.model.TimerStats
 
 /**
- * Prominent [+2] [DNF] [DELETE] pill row for both Timer and Smart Cube AR,
- * matching the speedcubing quick-penalty layout while honoring solve locks.
+ * Clean, borderless, background-free [+2] [DNF] [Trashcan] quick action bar
+ * for both Timer and Smart Cube AR, with user-configurable text outline stroke.
  */
 @Composable
 fun QuickSolvePenaltyBar(
@@ -61,26 +62,26 @@ fun QuickSolvePenaltyBar(
     deleteTestTag: String = "quick_action_delete",
     compact: Boolean = false,
 ) {
-    val greenBorder = Color(0xFF3FA35B)
-    val greenFill = Color(0xFF1F6E37).copy(alpha = 0.28f)
-    val redBorder = Color(0xFFD96565)
-    val redFill = Color(0xFF6E2121).copy(alpha = 0.24f)
-    val neutralFill = Color(0xFF121614).copy(alpha = 0.78f)
-
     val plusTwoSelected = currentPenalty == SolvePenalty.PLUS_TWO
     val dnfSelected = currentPenalty == SolvePenalty.DNF
-    val horizPad = if (compact) 10.dp else 12.dp
+    val horizPad = if (compact) 10.dp else 14.dp
+
+    val plusTwoColor = if (plusTwoSelected) Color(0xFFFBBF24) else Color(0xFFF8FAFC)
+    val dnfColor = if (dnfSelected) Color(0xFFEF4444) else Color(0xFFFCA5A5)
+    val deleteTint = if (isLocked) Color(0xFFFBBF24) else Color(0xFFF87171)
 
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
             onClick = { onTogglePenalty(SolvePenalty.PLUS_TWO) },
             shape = RoundedCornerShape(8.dp),
-            color = if (plusTwoSelected) greenFill else neutralFill,
-            border = BorderStroke(1.25.dp, if (plusTwoSelected) Color(0xFF4ADE80) else greenBorder),
+            color = Color.Transparent,
+            border = null,
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .heightIn(min = 48.dp)
                 .testTag(plusTwoTestTag),
@@ -89,12 +90,12 @@ fun QuickSolvePenaltyBar(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.padding(horizontal = horizPad, vertical = 8.dp),
             ) {
-                Text(
+                OutlinedHudText(
                     text = "+2",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = if (plusTwoSelected) FontWeight.ExtraBold else FontWeight.Bold,
                     ),
-                    color = Color.White,
+                    color = plusTwoColor,
                     maxLines = 1,
                 )
             }
@@ -103,8 +104,10 @@ fun QuickSolvePenaltyBar(
         Surface(
             onClick = { onTogglePenalty(SolvePenalty.DNF) },
             shape = RoundedCornerShape(8.dp),
-            color = if (dnfSelected) greenFill else neutralFill,
-            border = BorderStroke(1.25.dp, if (dnfSelected) Color(0xFF4ADE80) else greenBorder),
+            color = Color.Transparent,
+            border = null,
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .heightIn(min = 48.dp)
                 .testTag(dnfTestTag),
@@ -113,46 +116,29 @@ fun QuickSolvePenaltyBar(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.padding(horizontal = horizPad, vertical = 8.dp),
             ) {
-                Text(
+                OutlinedHudText(
                     text = "DNF",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = if (dnfSelected) FontWeight.ExtraBold else FontWeight.Bold,
                     ),
-                    color = Color.White,
+                    color = dnfColor,
                     maxLines = 1,
                 )
             }
         }
 
-        Surface(
+        IconButton(
             onClick = onRequestDelete,
-            shape = RoundedCornerShape(8.dp),
-            color = if (isLocked) neutralFill else redFill,
-            border = BorderStroke(1.25.dp, if (isLocked) Color(0xFFF59E0B) else redBorder),
             modifier = Modifier
                 .heightIn(min = 48.dp)
                 .testTag(deleteTestTag),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = horizPad, vertical = 8.dp),
-            ) {
-                Icon(
-                    imageVector = if (isLocked) Icons.Outlined.Lock else Icons.Outlined.DeleteOutline,
-                    contentDescription = if (isLocked) "Solve locked" else "Delete last solve",
-                    tint = if (isLocked) Color(0xFFFBBF24) else Color(0xFFF87171),
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "DELETE",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    color = if (isLocked) Color(0xFFFBBF24) else Color(0xFFF87171),
-                    maxLines = 1,
-                )
-            }
+            Icon(
+                imageVector = if (isLocked) Icons.Outlined.Lock else Icons.Outlined.DeleteOutline,
+                contentDescription = if (isLocked) "Solve locked" else "Delete last solve",
+                tint = deleteTint,
+                modifier = Modifier.size(21.dp),
+            )
         }
     }
 }
@@ -391,13 +377,13 @@ private fun StatMetricInline(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
+        OutlinedHudText(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
             color = labelColor,
             maxLines = 1,
         )
-        Text(
+        OutlinedHudText(
             text = value,
             style = MaterialTheme.typography.labelMedium.copy(
                 fontFamily = monoFont,

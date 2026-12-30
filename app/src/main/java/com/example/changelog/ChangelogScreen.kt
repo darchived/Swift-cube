@@ -48,6 +48,7 @@ data class ChangelogItem(
 
 data class ChangelogRelease(
     val version: String,
+    val subtitle: String = "",
     val description: String,
     val additions: List<ChangelogItem>,
     val fixes: List<ChangelogItem>,
@@ -56,25 +57,38 @@ data class ChangelogRelease(
 object ChangelogCatalog {
     val releases: List<ChangelogRelease> = listOf(
         ChangelogRelease(
-            version = "V1.0.1",
-            description = "Cleaner transparent wallpaper views, Hide/Unhide eye focus mode on both Timer and Smart Cube AR, instant post-solve +2 / DNF / Delete actions, and speedcubing Sub-X / Ao5 / Ao12 / Best Lock stats.",
+            version = "Version 1.0.1",
+            subtitle = "First update",
+            description = "Desc: Major visual polish & usability update — live-wallpaper text outlines with Color Wheel customization, clean borderless +2 / DNF / Trashcan actions, 0.5s delete notices, Hide/Unhide Eye mode, speedcubing Sub-X & Ao5/Ao12 stats, and an always-awake screen while cubing.",
             additions = listOf(
                 ChangelogItem(
-                    text = "Hide / Unhide Eye toggle on both Timer and Smart Cube AR — hides extra bars and shows only the scrambler, small preview, Average & Best (plus the live 3D Magic Cube when a Smart Cube is connected).",
+                    text = "Text & Timer Outline + Color Wheel — customizable crisp black (#000000) stroke around the scrambler, timer digits, stats, and quick actions so everything stays readable over bright live wallpapers, with a toggle switch and full Color Wheel.",
+                    targetRoute = PlatformModules.ROUTE_THEME_EDITOR,
+                ),
+                ChangelogItem(
+                    text = "Hide / Unhide Eye toggle on both Timer and Smart Cube AR — hides extra bars and shows only the scrambler, small 2D preview, Average & Best (plus the live 3D Magic Cube when connected).",
                     targetRoute = PlatformModules.ROUTE_TIMER,
                 ),
                 ChangelogItem(
                     text = "Speedcubing Sub-X Average (10+ solves), Best Solve Lock, Ao5 & Ao12 stats on both Timer and Smart Cube AR, plus Clear (type yes) and Select-to-Delete in History.",
                     targetRoute = PlatformModules.ROUTE_TIMER_HISTORY,
                 ),
+                ChangelogItem(
+                    text = "Keep Screen Awake — keeps your screen active while Swift Cube is open so short device screen timeouts never interrupt inspection or long sessions.",
+                    targetRoute = PlatformModules.ROUTE_TIMER,
+                ),
             ),
             fixes = listOf(
                 ChangelogItem(
-                    text = "Fixed +2 / DNF / Delete buttons so they only appear right after a solve finishes saving on both Timer and Smart Cube AR.",
+                    text = "Redesigned +2, DNF, and Trashcan buttons with no bulky borders, backgrounds, or shadows, and gated them to appear only right after finishing and saving a solve on both Timer and Smart Cube AR.",
                     targetRoute = PlatformModules.ROUTE_SMART_CUBE,
                 ),
                 ChangelogItem(
-                    text = "Removed heavy dark shadows and shrunk the bulky bottom preview & toolbars so your custom wallpaper stays crisp and clearly visible.",
+                    text = "Delete confirmation notices now auto-dismiss cleanly in 0.5 seconds, and Smart Cube AR preserves its clean monochrome look while letting your wallpaper shine through.",
+                    targetRoute = PlatformModules.ROUTE_SMART_CUBE,
+                ),
+                ChangelogItem(
+                    text = "Removed heavy shadows and shrunk oversized toolbars & bottom previews on both Timer and Smart Cube AR.",
                     targetRoute = PlatformModules.ROUTE_TIMER,
                 ),
             ),
@@ -229,12 +243,19 @@ fun ChangelogScreen(
                         .padding(SwiftCubeSpacing.Base),
                     verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
                 ) {
-                    // Version
+                    // Version + optional update subtitle
                     Text(
                         text = release.version,
                         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary,
                     )
+                    if (release.subtitle.isNotBlank()) {
+                        Text(
+                            text = release.subtitle,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
 
                     // Description
                     Text(

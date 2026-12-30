@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.personalization.OutlinedHudText
 import com.example.personalization.applyUiStyleBlend
 import com.example.timer.cube.ScramblePreviewMode
 import com.example.timer.cube.ScramblePreviewPanel
@@ -410,7 +411,7 @@ fun TimerVisualPreviewSurface(
                                 suppressShadow = hasActiveWallpaper,
                             ),
                         ) {
-                            Text(
+                            OutlinedHudText(
                                 text = "$eventLabel · $sessionName",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.secondaryText,
@@ -431,7 +432,7 @@ fun TimerVisualPreviewSurface(
                                     suppressShadow = hasActiveWallpaper,
                                 ),
                             ) {
-                                Text(
+                                OutlinedHudText(
                                     text = externalTimerStatusLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.timerText,
@@ -484,7 +485,7 @@ fun TimerVisualPreviewSurface(
                             .testTag("timer_scramble_panel"),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
+                        OutlinedHudText(
                             text = scrambleText,
                             style = TextStyle(
                                 fontFamily = scrambleFont,
@@ -634,7 +635,7 @@ fun TimerVisualPreviewSurface(
                                 .horizontalScroll(rememberScrollState())
                                 .padding(horizontal = 10.dp, vertical = 4.dp * scaleFactor),
                         ) {
-                            Text(
+                            OutlinedHudText(
                                 text = "RECENT",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.secondaryText,
@@ -646,7 +647,7 @@ fun TimerVisualPreviewSurface(
                                     border = panelBorder,
                                     shape = RoundedCornerShape((style.panelCornerRadiusDp * 0.5f).coerceAtLeast(4f).dp),
                                 ) {
-                                    Text(
+                                    OutlinedHudText(
                                         text = label,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.timerText,
@@ -776,7 +777,7 @@ fun TimerVisualPreviewSurface(
                         TimerTextAlign.END -> Alignment.End
                     },
                 ) {
-                    Text(
+                    OutlinedHudText(
                         text = displayedText,
                         style = TextStyle(
                             fontFamily = timerFont,
@@ -805,7 +806,7 @@ fun TimerVisualPreviewSurface(
                         )
                     } else if (!isMiniPreview && !isMinimalTimer) {
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text(
+                        OutlinedHudText(
                             text = timerHintText,
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.secondaryText,
@@ -1198,12 +1199,12 @@ private fun MiniStat(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier,
     ) {
-        Text(
+        OutlinedHudText(
             text = label.uppercase(),
             style = MaterialTheme.typography.labelSmall,
             color = labelColor,
         )
-        Text(
+        OutlinedHudText(
             text = value,
             style = TextStyle(
                 fontFamily = resolveTimerFont(com.example.timer.model.TimerFontId.JETBRAINS_MONO),

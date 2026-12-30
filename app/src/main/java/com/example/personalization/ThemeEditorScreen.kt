@@ -346,8 +346,12 @@ fun ThemeEditorScreen(
                     )
                 }
 
-                4 -> { // Timer & 2D Preview
+                4 -> { // Timer & 2D Preview + Text Outline & Color Wheel
                     PersonalizationTimerSection(
+                        cfg = cfg,
+                        onUpdatePreview = editConfig,
+                    )
+                    PersonalizationTextOutlineSection(
                         cfg = cfg,
                         onUpdatePreview = editConfig,
                     )
@@ -431,6 +435,10 @@ fun ThemeEditorScreen(
                             }
                         }
                     }
+                    PersonalizationTextOutlineSection(
+                        cfg = cfg,
+                        onUpdatePreview = editConfig,
+                    )
                 }
 
                 7 -> { // Layout & Motion

@@ -79,6 +79,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.example.personalization.AppBackgroundType
+import com.example.personalization.OutlinedHudText
 import com.example.personalization.PersonalizationColorMath
 import com.example.personalization.applyUiStyleBlend
 import com.example.timer.model.SolvePenalty
@@ -299,7 +300,7 @@ fun TimerScreen(
                             modifier = Modifier.heightIn(min = 48.dp).testTag("timer_event_button"),
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
-                                Text(
+                                OutlinedHudText(
                                     text = uiState.activeEvent.shortLabel,
                                     style = MaterialTheme.typography.labelLarge,
                                     color = colors.timerText,
@@ -318,7 +319,7 @@ fun TimerScreen(
                             modifier = Modifier.weight(1f, fill = false).heightIn(min = 48.dp).testTag("timer_session_button"),
                         ) {
                             Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.padding(horizontal = 10.dp)) {
-                                Text(
+                                OutlinedHudText(
                                     text = uiState.activeSession?.name ?: "Session",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = colors.timerText,
@@ -485,7 +486,7 @@ fun TimerScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = SwiftCubeSpacing.Base, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
+                    OutlinedHudText(
                         text = banner,
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.timerText,
@@ -636,7 +637,7 @@ fun TimerScreen(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
+                        OutlinedHudText(
                             text = if (uiState.settings.inspectionEnabled) "Tap inspect · Hold" else "Hold to start",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.secondaryText,
