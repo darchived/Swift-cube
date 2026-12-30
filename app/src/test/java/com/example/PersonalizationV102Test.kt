@@ -503,13 +503,13 @@ class PersonalizationV102Test {
         assertTrue(FirebaseApp.getApps(context).isEmpty())
         val file = newTempDataStoreFile()
         val repo = newRepo(file)
-        val vm = ThemeViewModel(repo)
-        vm.updateConfig {
-            it.copy(
-                selectedWallpaperId = WallpaperId.SOFT_MONOCHROME.storageKey,
-                accentPreset = AccentColorPreset.ORANGE,
-            )
-        }
+        // This test isolates offline DataStore persistence with no FirebaseApp.
+        // ViewModel coroutine scheduling is covered by the other ViewModel tests.
+        val offlineConfig = AppThemeConfig(
+            selectedWallpaperId = WallpaperId.SOFT_MONOCHROME.storageKey,
+            accentPreset = AccentColorPreset.ORANGE,
+        )
+        repo.saveActiveTheme(offlineConfig, BuiltInAppThemes.swiftMono.id)
         val saved = awaitConfig(repo) { it.resolvedWallpaper == WallpaperId.SOFT_MONOCHROME }
         assertEquals(WallpaperId.SOFT_MONOCHROME, saved.resolvedWallpaper)
         assertEquals(AccentColorPreset.ORANGE, saved.accentPreset)
