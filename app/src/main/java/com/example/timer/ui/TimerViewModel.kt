@@ -197,6 +197,10 @@ class TimerViewModel(
     // ---- Timer input ----
 
     fun onTimerPressDown() {
+        val currentPhase = timerEngine.snapshot.value.phase
+        if (currentPhase != TimerPhase.RUNNING && _uiState.value.lastSavedSolveId != null) {
+            _uiState.value = _uiState.value.copy(lastSavedSolveId = null)
+        }
         val completed = timerEngine.onPressDown()
         if (completed != null) {
             if (_uiState.value.settings.soundEffectsEnabled) {
@@ -490,6 +494,7 @@ class TimerViewModel(
             if (deleted) {
                 if (_uiState.value.lastSavedSolveId == solveId) {
                     _uiState.value = _uiState.value.copy(lastSavedSolveId = null)
+                    timerEngine.resetToIdle()
                 }
                 showBanner("Solve deleted.")
             } else {
@@ -508,6 +513,7 @@ class TimerViewModel(
                 val stillExists = solves.any { it.id == _uiState.value.lastSavedSolveId && it.isLocked }
                 if (!stillExists) {
                     _uiState.value = _uiState.value.copy(lastSavedSolveId = null)
+                    timerEngine.resetToIdle()
                 }
             }
             val msg = when {
@@ -524,7 +530,12 @@ class TimerViewModel(
         val lockedCount = _uiState.value.solves.count { it.isLocked }
         viewModelScope.launch {
             val cleared = solveRepository.clearUnlockedSolvesForSession(sessionId)
-            _uiState.value = _uiState.value.copy(lastSavedSolveId = null)
+            val prevLast = _uiState.value.lastSavedSolveId
+            val lastLocked = prevLast != null && _uiState.value.solves.any { it.id == prevLast && it.isLocked }
+            if (!lastLocked) {
+                _uiState.value = _uiState.value.copy(lastSavedSolveId = null)
+                timerEngine.resetToIdle()
+            }
             val msg = when {
                 cleared == 0 && lockedCount > 0 -> "Only locked solves remain ($lockedCount protected)."
                 lockedCount > 0 -> "Cleared $cleared solve(s). $lockedCount locked solve(s) kept safe."

@@ -56,6 +56,30 @@ data class ChangelogRelease(
 object ChangelogCatalog {
     val releases: List<ChangelogRelease> = listOf(
         ChangelogRelease(
+            version = "V1.0.1",
+            description = "Cleaner transparent wallpaper views, Hide/Unhide eye focus mode on both Timer and Smart Cube AR, instant post-solve +2 / DNF / Delete actions, and speedcubing Sub-X / Ao5 / Ao12 / Best Lock stats.",
+            additions = listOf(
+                ChangelogItem(
+                    text = "Hide / Unhide Eye toggle on both Timer and Smart Cube AR — hides extra bars and shows only the scrambler, small preview, Average & Best (plus the live 3D Magic Cube when a Smart Cube is connected).",
+                    targetRoute = PlatformModules.ROUTE_TIMER,
+                ),
+                ChangelogItem(
+                    text = "Speedcubing Sub-X Average (10+ solves), Best Solve Lock, Ao5 & Ao12 stats on both Timer and Smart Cube AR, plus Clear (type yes) and Select-to-Delete in History.",
+                    targetRoute = PlatformModules.ROUTE_TIMER_HISTORY,
+                ),
+            ),
+            fixes = listOf(
+                ChangelogItem(
+                    text = "Fixed +2 / DNF / Delete buttons so they only appear right after a solve finishes saving on both Timer and Smart Cube AR.",
+                    targetRoute = PlatformModules.ROUTE_SMART_CUBE,
+                ),
+                ChangelogItem(
+                    text = "Removed heavy dark shadows and shrunk the bulky bottom preview & toolbars so your custom wallpaper stays crisp and clearly visible.",
+                    targetRoute = PlatformModules.ROUTE_TIMER,
+                ),
+            ),
+        ),
+        ChangelogRelease(
             version = "V1.0.0",
             description = "Full local-first release. Accounts, passwords, cloud profiles, and Google Sign-In are gone so everything stays fast and private on your device. SWIFT AI Assistant stays built in.",
             additions = listOf(

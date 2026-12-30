@@ -271,14 +271,15 @@ fun Modifier.applyUiStyleBlend(
     forButton: Boolean = false,
     isAccentControl: Boolean = false,
     maxCornerDp: Float = 28f,
+    suppressShadow: Boolean = false,
 ): Modifier {
     val layers = config.activeStyleLayers
     val hasGlass = UiStyleLayer.GLASS in layers || (!config.useDefaultPalette && config.hudBarFillStyle == HudBarFillStyle.GLASS && UiStyleLayer.SOLID !in layers)
     val hasOutline = UiStyleLayer.OUTLINE in layers
-    val hasShadow = UiStyleLayer.SOFT_SHADOW in layers
-    val hasNeu = UiStyleLayer.NEUMORPHIC in layers
-    val has3d = UiStyleLayer.RAISED_3D in layers
-    val hasBrutalist = UiStyleLayer.BRUTALIST in layers
+    val hasShadow = !suppressShadow && (UiStyleLayer.SOFT_SHADOW in layers)
+    val hasNeu = !suppressShadow && (UiStyleLayer.NEUMORPHIC in layers)
+    val has3d = !suppressShadow && (UiStyleLayer.RAISED_3D in layers)
+    val hasBrutalist = !suppressShadow && (UiStyleLayer.BRUTALIST in layers)
 
     val cornerDp = config.resolveBlendCornerRadiusDp(maxDp = maxCornerDp, forButton = forButton)
     val shape = RoundedCornerShape(cornerDp)

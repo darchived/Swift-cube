@@ -174,6 +174,7 @@ class V100FullReleaseTest {
         val validRoutes = setOf(
             PlatformModules.ROUTE_HOME,
             PlatformModules.ROUTE_TIMER,
+            PlatformModules.ROUTE_TIMER_HISTORY,
             PlatformModules.ROUTE_PLAY,
             PlatformModules.ROUTE_SETTINGS,
             PlatformModules.ROUTE_SMART_CUBE,
@@ -184,7 +185,7 @@ class V100FullReleaseTest {
             PlatformModules.ROUTE_ASSISTANT,
         )
         assertTrue(ChangelogCatalog.releases.isNotEmpty())
-        val v100 = ChangelogCatalog.releases.first()
+        val v100 = ChangelogCatalog.releases.first { it.version == "V1.0.0" }
         assertEquals("V1.0.0", v100.version)
         assertTrue(v100.description.isNotBlank())
         assertTrue(v100.additions.isNotEmpty())

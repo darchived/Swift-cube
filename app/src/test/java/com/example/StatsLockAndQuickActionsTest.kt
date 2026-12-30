@@ -2,10 +2,15 @@ package com.example
 
 import android.content.Context
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -13,13 +18,20 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.model.ThemeMode
+import com.example.smartcube.DiscoveredSmartCube
 import com.example.smartcube.SmartCubeBleManager
+import com.example.smartcube.SmartCubeBrand
+import com.example.smartcube.SmartCubeConnectionState
 import com.example.smartcube.SmartCubeScreen
+import com.example.smartcube.SmartCubeSolvePhase
+import com.example.smartcube.SmartCubeUiState
 import com.example.smartcube.SmartCubeViewModel
+import com.example.timer.data.BackupManager
 import com.example.timer.data.SessionEntity
 import com.example.timer.data.SolveEntity
 import com.example.timer.data.SolveRepository
 import com.example.timer.data.TimerDao
+import com.example.timer.data.TimerPreferencesRepository
 import com.example.timer.model.CubeEvent
 import com.example.timer.model.SolvePenalty
 import com.example.timer.model.SolveRecord
@@ -27,10 +39,14 @@ import com.example.timer.model.StatisticsCalculator
 import com.example.timer.model.SubTierCalculator
 import com.example.timer.model.TimePrecision
 import com.example.timer.model.TimerBehaviorSettings
+import com.example.timer.model.TimerPhase
+import com.example.timer.model.TimerSnapshot
 import com.example.timer.scramble.ScrambleService
 import com.example.timer.ui.HistoryAndStatsScreen
 import com.example.timer.ui.SolveStatsDisplayFormatter
+import com.example.timer.ui.TimerScreen
 import com.example.timer.ui.TimerUiState
+import com.example.timer.ui.TimerViewModel
 import com.example.ui.theme.SwiftCubeTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -248,15 +264,18 @@ class StatsLockAndQuickActionsTest {
     }
 
     @Test
-    fun smartCubeScreen_noCubeTimer_showsQuickPenaltyBarAndStatsSummary() {
+    fun smartCubeScreen_noCubeTimer_showsQuickPenaltyBarOnlyAfterFinishAndSupportsHideToggle() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         var clockMs = 1_000L
+        val dao = InMemoryTimerDao()
+        val repo = SolveRepository(dao)
         val vm = SmartCubeViewModel(
             bleManager = SmartCubeBleManager(context),
-            solveRepository = SolveRepository(InMemoryTimerDao()),
+            solveRepository = repo,
             scrambleService = ScrambleService(),
             monotonicClockMs = { clockMs },
         )
+        var settingsClicks = 0
 
         composeRule.setContent {
             val state = vm.uiState.collectAsState().value
@@ -269,13 +288,22 @@ class StatsLockAndQuickActionsTest {
                     inspectionDurationSec = 15,
                     inspectionAudioAlerts = false,
                     onBack = {},
+                    onOpenSettings = { settingsClicks++ },
                 )
             }
         }
 
-        // Enter NoCube workspace and record a quick 2.50s solve
+        // Enter NoCube workspace — quick [+2]/[DNF]/[DELETE] MUST NOT appear before a solve finishes!
         composeRule.onNodeWithTag("smart_cube_continue_anyway_button").performClick()
         composeRule.waitForIdle()
+
+        assertTrue(composeRule.onAllNodesWithTag("smart_cube_quick_plus2").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("smart_cube_quick_dnf").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("smart_cube_quick_delete").fetchSemanticsNodes().isEmpty())
+
+        // Settings gear next to 3 dots works
+        composeRule.onNodeWithTag("smart_cube_quick_settings_button").assertIsDisplayed().performClick()
+        assertEquals(1, settingsClicks)
 
         composeRule.onNodeWithTag("solve_summary_stats_card").assertIsDisplayed()
         composeRule.onNodeWithText("SOLVE:").assertIsDisplayed()
@@ -284,7 +312,7 @@ class StatsLockAndQuickActionsTest {
         composeRule.onNodeWithText("AO5:").assertIsDisplayed()
         composeRule.onNodeWithText("AO12:").assertIsDisplayed()
 
-        // Start & stop timer to unlock [+2] [DNF] [DELETE]
+        // Start & stop timer to finish & save -> unlocks [+2] [DNF] [DELETE]
         composeRule.onNodeWithTag("smart_cube_no_cube_timer").performClick()
         composeRule.waitForIdle()
         clockMs += 2_500L
@@ -293,9 +321,177 @@ class StatsLockAndQuickActionsTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("smart_cube_quick_plus2").assertIsDisplayed().performClick()
+        testDispatcher.scheduler.advanceUntilIdle()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("smart_cube_quick_dnf").assertIsDisplayed()
-        composeRule.onNodeWithTag("smart_cube_quick_delete").assertIsDisplayed()
+        composeRule.onNodeWithTag("smart_cube_quick_delete").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("smart_cube_delete_confirm_yes").performClick()
+        testDispatcher.scheduler.advanceUntilIdle()
+        composeRule.waitForIdle()
+
+        // Deleting must clear lastSavedSolveId and hide the quick penalty bar cleanly (never fall back to older solves!)
+        assertTrue(composeRule.onAllNodesWithTag("smart_cube_quick_plus2").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("smart_cube_quick_delete").fetchSemanticsNodes().isEmpty())
+
+        // Hide/Unhide eye toggle -> hides extra controls/buttons, keeps scrambler + 2D preview + AVERAGE + BEST, NO 3D cube
+        composeRule.onNodeWithTag("smart_cube_hide_toggle_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithTag("smart_cube_inspection_toggle").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("smart_cube_no_cube_new_scramble").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("SOLVE:").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("AO5:").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("smart_cube_virtual_3d").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("smart_cube_no_cube_scrambler").assertIsDisplayed()
+        composeRule.onNodeWithTag("smart_cube_no_cube_2d_preview").assertIsDisplayed()
+        composeRule.onNodeWithText("AVERAGE:").assertIsDisplayed()
+        composeRule.onNodeWithText("BEST:").assertIsDisplayed()
+
+        // Unhide back to full controls
+        composeRule.onNodeWithTag("smart_cube_hide_toggle_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("smart_cube_inspection_toggle").assertIsDisplayed()
+        composeRule.onNodeWithText("SOLVE:").assertIsDisplayed()
+    }
+
+    @Test
+    fun smartCubeScreen_connectedAndHidden_keeps3dMagicCubeWithAvgBestScramblerAnd2dPreview() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val vm = SmartCubeViewModel(
+            bleManager = SmartCubeBleManager(context),
+            solveRepository = SolveRepository(InMemoryTimerDao()),
+            scrambleService = ScrambleService(),
+        )
+        val connectedState = SmartCubeUiState(
+            connectionState = SmartCubeConnectionState.Connected(
+                device = DiscoveredSmartCube("GAN356 i3", "AA:BB:CC:DD:EE:FF", -54, SmartCubeBrand.GAN),
+                supportsGyro = true,
+                batteryPercent = 90,
+            ),
+            scrambleText = "R U R' U' F2 L2",
+            solvePhase = SmartCubeSolvePhase.SOLVED,
+            elapsedMs = 9_420L,
+            solves = listOf(SolveRecord(1L, "333", 1L, 9_420L, SolvePenalty.NONE, "R U R' U' F2 L2", 1_000L, "")),
+            stats = StatisticsCalculator.calculate(
+                listOf(SolveRecord(1L, "333", 1L, 9_420L, SolvePenalty.NONE, "R U R' U' F2 L2", 1_000L, "")),
+            ),
+            lastSavedSolveId = 1L,
+        )
+
+        composeRule.setContent {
+            SwiftCubeTheme(themeMode = ThemeMode.DARK, dynamicColor = false) {
+                SmartCubeScreen(
+                    uiState = connectedState,
+                    viewModel = vm,
+                    onBack = {},
+                )
+            }
+        }
+
+        // Quick bar shows when SOLVED + lastSavedSolveId matches
+        composeRule.onNodeWithTag("smart_cube_connected_plus2").assertIsDisplayed()
+        composeRule.onNodeWithTag("smart_cube_virtual_3d").assertIsDisplayed()
+        composeRule.onNodeWithTag("smart_cube_reset_sync_button").assertIsDisplayed()
+
+        // Toggle Hide -> 3D Magic Cube + Scrambler + 2D preview + AVERAGE & BEST remain visible; action buttons hide
+        composeRule.onNodeWithTag("smart_cube_hide_toggle_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("smart_cube_virtual_3d").assertIsDisplayed()
+        composeRule.onNodeWithTag("smart_cube_connected_scrambler").assertIsDisplayed()
+        composeRule.onNodeWithTag("smart_cube_connected_2d_preview").assertIsDisplayed()
+        composeRule.onNodeWithText("AVERAGE:").assertIsDisplayed()
+        composeRule.onNodeWithText("BEST:").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("smart_cube_reset_sync_button").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("SOLVE:").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun timerScreen_quickBarStrictlyGatesOnSavedSolve_andHideEyeShowsOnlyCleanHud() {
+        val repo = SolveRepository(InMemoryTimerDao())
+        val prefs = object : TimerPreferencesRepository {
+            private val settingsFlow = MutableStateFlow(TimerBehaviorSettings())
+            private val presetsFlow = MutableStateFlow(emptyList<com.example.timer.model.TimerPreset>())
+            override val settings: Flow<TimerBehaviorSettings> = settingsFlow
+            override val customPresets: Flow<List<com.example.timer.model.TimerPreset>> = presetsFlow
+            override suspend fun saveSettings(settings: TimerBehaviorSettings) {
+                settingsFlow.value = settings
+            }
+            override suspend fun saveCustomPresets(presets: List<com.example.timer.model.TimerPreset>) {
+                presetsFlow.value = presets
+            }
+            override suspend fun copyBackgroundImage(sourceUri: android.net.Uri): String? = null
+            override suspend fun deleteBackgroundImage(path: String?) = Unit
+        }
+        val scramble = ScrambleService()
+        val vm = TimerViewModel(
+            solveRepository = repo,
+            timerPreferencesRepository = prefs,
+            scrambleService = scramble,
+            backupManager = BackupManager(repo),
+        )
+        val existingSolve = SolveRecord(7L, "333", 1L, 11_120L, SolvePenalty.NONE, "R U R'", 1_000L, "")
+        var timerUiState by mutableStateOf(
+            TimerUiState(
+                activeEvent = CubeEvent.THREE,
+                activeSession = SessionEntity(1L, "Main", "333", 0L, true),
+                solves = listOf(existingSolve),
+                stats = StatisticsCalculator.calculate(listOf(existingSolve)),
+                snapshot = TimerSnapshot(phase = TimerPhase.IDLE),
+                scrambleHistory = listOf("R U R' U' L2 D2"),
+                scrambleIndex = 0,
+                lastSavedSolveId = null,
+            ),
+        )
+        var settingsClicks = 0
+
+        composeRule.setContent {
+            SwiftCubeTheme(themeMode = ThemeMode.DARK, dynamicColor = false) {
+                TimerScreen(
+                    uiState = timerUiState,
+                    viewModel = vm,
+                    onOpenHistory = {},
+                    onOpenCustomize = {},
+                    onOpenSettings = { settingsClicks++ },
+                    onFullscreenChanged = {},
+                )
+            }
+        }
+
+        // Initially lastSavedSolveId == null -> [+2] [DNF] [DELETE] MUST NOT show even with solves in history!
+        assertTrue(composeRule.onAllNodesWithTag("timer_quick_plus2").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("timer_quick_settings_button").assertIsDisplayed().performClick()
+        assertEquals(1, settingsClicks)
+
+        // When a solve just finished saving (IDLE + lastSavedSolveId != null) -> bar appears
+        timerUiState = timerUiState.copy(lastSavedSolveId = 7L, snapshot = TimerSnapshot(phase = TimerPhase.IDLE, elapsedMs = 11_120L))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("timer_quick_plus2").assertIsDisplayed()
+        composeRule.onNodeWithTag("timer_quick_dnf").assertIsDisplayed()
+        composeRule.onNodeWithTag("timer_quick_delete").assertIsDisplayed()
+
+        // During inspection -> bar hides
+        timerUiState = timerUiState.copy(snapshot = TimerSnapshot(phase = TimerPhase.INSPECTION))
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithTag("timer_quick_plus2").fetchSemanticsNodes().isEmpty())
+
+        // Back to IDLE and test Eye Hide/Unhide toggle
+        timerUiState = timerUiState.copy(snapshot = TimerSnapshot(phase = TimerPhase.IDLE), lastSavedSolveId = null)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("timer_hide_toggle_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(composeRule.onAllNodesWithTag("timer_event_button").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("timer_new_scramble_button").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("AO5:").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("timer_scramble_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("timer_preview_panel").assertIsDisplayed()
+        composeRule.onNodeWithText("AVERAGE:").assertIsDisplayed()
+        composeRule.onNodeWithText("BEST:").assertIsDisplayed()
+
+        // Unhide back
+        composeRule.onNodeWithTag("timer_hide_toggle_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("timer_event_button").assertIsDisplayed()
     }
 
     private class InMemoryTimerDao : TimerDao {

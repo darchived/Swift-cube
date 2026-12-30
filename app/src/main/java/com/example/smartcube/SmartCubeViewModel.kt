@@ -144,7 +144,7 @@ class SmartCubeViewModel(
                 val session = sessions.firstOrNull { it.isDefault }
                     ?: sessions.firstOrNull()
                     ?: solveRepository.ensureDefaultSessionForEvent(CubeEvent.THREE.id)
-                if (session.id != activeSessionId) {
+                if (session.id != activeSessionId || solveObserverJob?.isActive != true) {
                     activeSessionId = session.id
                     solveObserverJob?.cancel()
                     solveObserverJob = viewModelScope.launch {
@@ -196,6 +196,7 @@ class SmartCubeViewModel(
         _uiState.update {
             it.copy(
                 continueWithoutCube = true,
+                lastSavedSolveId = null,
                 statusNote = null,
             )
         }
@@ -212,6 +213,7 @@ class SmartCubeViewModel(
                 continueWithoutCube = false,
                 noCubeTimerRunning = false,
                 noCubeInspectionActive = false,
+                lastSavedSolveId = null,
             )
         }
     }
@@ -276,6 +278,7 @@ class SmartCubeViewModel(
                         noCubeTimerRunning = true,
                         noCubeElapsedMs = 0L,
                         noCubeLastPenalty = accruedPenalty,
+                        lastSavedSolveId = null,
                     )
                 }
                 startNoCubeTimerLoop()
@@ -290,6 +293,7 @@ class SmartCubeViewModel(
                         noCubeInspectionWarningLevel = 0,
                         noCubeLastPenalty = SolvePenalty.NONE,
                         noCubeElapsedMs = 0L,
+                        lastSavedSolveId = null,
                     )
                 }
                 startNoCubeInspectionLoop()
@@ -301,6 +305,7 @@ class SmartCubeViewModel(
                         noCubeTimerRunning = true,
                         noCubeElapsedMs = 0L,
                         noCubeLastPenalty = SolvePenalty.NONE,
+                        lastSavedSolveId = null,
                     )
                 }
                 startNoCubeTimerLoop()
@@ -364,8 +369,9 @@ class SmartCubeViewModel(
 
     fun toggleLastSolvePenalty(penalty: SolvePenalty) {
         val current = _uiState.value
-        val target = current.solves.firstOrNull { it.id == current.lastSavedSolveId }
-            ?: current.solves.firstOrNull()
+        val target = current.lastSavedSolveId?.let { id ->
+            current.solves.firstOrNull { it.id == id }
+        }
         if (target == null) {
             if (current.noCubeElapsedMs > 0L) {
                 val next = if (current.noCubeLastPenalty == penalty) SolvePenalty.NONE else penalty
@@ -387,8 +393,9 @@ class SmartCubeViewModel(
 
     fun deleteLastSolve() {
         val current = _uiState.value
-        val target = current.solves.firstOrNull { it.id == current.lastSavedSolveId }
-            ?: current.solves.firstOrNull()
+        val target = current.lastSavedSolveId?.let { id ->
+            current.solves.firstOrNull { it.id == id }
+        }
         if (target == null) {
             resetNoCubeTimer()
             return
@@ -445,6 +452,7 @@ class SmartCubeViewModel(
                 moveHistory = emptyList(),
                 lastMove = null,
                 savedLastSolve = false,
+                lastSavedSolveId = null,
                 lastSolvePenalty = SolvePenalty.NONE,
                 connectedInspectionRemainingSec = current.inspectionDurationSec,
                 connectedInspectionPenalty = SolvePenalty.NONE,
@@ -618,6 +626,7 @@ class SmartCubeViewModel(
                 moveHistory = emptyList(),
                 lastMove = null,
                 activeTurnAnimation = null,
+                lastSavedSolveId = null,
                 lastSolvePenalty = SolvePenalty.NONE,
                 connectedInspectionPenalty = SolvePenalty.NONE,
                 connectedInspectionWarningLevel = 0,
@@ -642,6 +651,7 @@ class SmartCubeViewModel(
                 elapsedMs = 0L,
                 scrambleMatched = false,
                 savedLastSolve = false,
+                lastSavedSolveId = null,
                 lastSolvePenalty = SolvePenalty.NONE,
                 connectedInspectionPenalty = SolvePenalty.NONE,
                 connectedInspectionWarningLevel = 0,
@@ -760,6 +770,7 @@ class SmartCubeViewModel(
         var nextHistory = state.moveHistory + event.moveNotation
         var nextMatched = state.scrambleMatched
         var nextSaved = state.savedLastSolve
+        var nextSavedId = state.lastSavedSolveId
         var nextNote = state.statusNote
         var nextPenalty = state.lastSolvePenalty
 
@@ -774,6 +785,7 @@ class SmartCubeViewModel(
             nextElapsed = 0L
             nextHistory = listOf(event.moveNotation)
             nextSaved = false
+            nextSavedId = null
             nextPenalty = accruedPenalty
             nextNote = null
             startTimerLoop()
@@ -792,6 +804,7 @@ class SmartCubeViewModel(
                 nextPhase = SmartCubeSolvePhase.RUNNING
                 nextElapsed = 0L
                 nextSaved = false
+                nextSavedId = null
                 nextPenalty = SolvePenalty.NONE
                 startTimerLoop()
             }
@@ -802,6 +815,7 @@ class SmartCubeViewModel(
             nextElapsed = 0L
             nextHistory = listOf(event.moveNotation)
             nextSaved = false
+            nextSavedId = null
             nextMatched = false
             nextPenalty = SolvePenalty.NONE
             startTimerLoop()
@@ -832,6 +846,7 @@ class SmartCubeViewModel(
                 elapsedMs = nextElapsed,
                 scrambleMatched = nextMatched,
                 savedLastSolve = nextSaved,
+                lastSavedSolveId = nextSavedId,
                 statusNote = nextNote,
                 lastSolvePenalty = nextPenalty,
             )

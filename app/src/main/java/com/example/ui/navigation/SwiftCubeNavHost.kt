@@ -486,11 +486,10 @@ fun SwiftCubeAppShell(
                                         hudBarShape = com.example.personalization.HudBarShape.BUBBLE,
                                         cornerRadiusDp = 32f,
                                         hudBarFillStyle = HudBarFillStyle.GLASS,
-                                        hudFillOpacity = 0.72f,
+                                        hudFillOpacity = if (hasActiveWallpaper) 0.38f else 0.72f,
                                         uiStyleLayers = listOf(
                                             com.example.personalization.UiStyleLayer.PILL.storageKey,
                                             com.example.personalization.UiStyleLayer.GLASS.storageKey,
-                                            com.example.personalization.UiStyleLayer.SOFT_SHADOW.storageKey,
                                         ),
                                     )
                                 } else {
@@ -506,6 +505,7 @@ fun SwiftCubeAppShell(
                                 },
                                 forButton = true,
                                 maxCornerDp = 34f,
+                                suppressShadow = hasActiveWallpaper,
                             )
                         Box(
                             modifier = Modifier.fillMaxWidth(),

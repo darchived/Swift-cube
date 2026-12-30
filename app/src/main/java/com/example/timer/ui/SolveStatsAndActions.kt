@@ -189,6 +189,7 @@ object SolveStatsDisplayFormatter {
  * Compact 5-line speedcubing summary block (SOLVE, AVERAGE + Sub-X, BEST + Lock, AO5, AO12)
  * shared by Smart Cube AR and Timer.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SolveSummaryStatsCard(
     stats: TimerStats,
@@ -200,6 +201,9 @@ fun SolveSummaryStatsCard(
     onToggleBestLock: ((Long) -> Unit)?,
     onOpenHistory: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    showHiddenOnlyAvgAndBest: Boolean = false,
+    minimalTransparent: Boolean = false,
+    compactGrid: Boolean = false,
 ) {
     var showWcaInfo by remember { mutableStateOf(false) }
     val monoFont = remember { resolveTimerFont(TimerFontId.JETBRAINS_MONO) }
@@ -211,179 +215,158 @@ fun SolveSummaryStatsCard(
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+        color = if (minimalTransparent) Color.Transparent else containerColor,
+        border = if (minimalTransparent) null else BorderStroke(1.dp, borderColor),
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
         modifier = modifier.testTag("solve_summary_stats_card"),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(
+                    horizontal = if (minimalTransparent) 4.dp else 10.dp,
+                    vertical = if (minimalTransparent || compactGrid) 2.dp else 6.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            if (compactGrid && !showHiddenOnlyAvgAndBest) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Text(
-                        text = "SOLVE:",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = labelColor,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = "${stats.totalCount}",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = monoFont,
-                            fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = valueColor,
-                        maxLines = 1,
-                    )
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(1.dp),
+                    ) {
+                        StatMetricInline("SOLVE:", "${stats.totalCount}", monoFont, labelColor, valueColor)
+                        StatMetricInline("BEST:", bestText, monoFont, labelColor, valueColor, boldValue = true)
+                        StatMetricInline("AVERAGE:", averageText, monoFont, labelColor, valueColor)
+                    }
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(1.dp),
+                    ) {
+                        StatMetricInline("AO5:", ao5Text, monoFont, labelColor, valueColor)
+                        StatMetricInline("AO12:", ao12Text, monoFont, labelColor, valueColor)
+                    }
                 }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            } else {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
                 ) {
-                    Text(
-                        text = "AVERAGE:",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = labelColor,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = averageText,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = monoFont,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = valueColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "BEST:",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = labelColor,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = bestText,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = monoFont,
-                            fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = valueColor,
-                        maxLines = 1,
-                    )
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "AO5:",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = labelColor,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = ao5Text,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = monoFont,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = valueColor,
-                        maxLines = 1,
-                    )
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "AO12:",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = labelColor,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = ao12Text,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = monoFont,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = valueColor,
-                        maxLines = 1,
-                    )
+                    if (!showHiddenOnlyAvgAndBest) {
+                        StatMetricInline("SOLVE:", "${stats.totalCount}", monoFont, labelColor, valueColor, boldValue = true)
+                    }
+                    StatMetricInline("AVERAGE:", averageText, monoFont, labelColor, valueColor)
+                    StatMetricInline("BEST:", bestText, monoFont, labelColor, valueColor, boldValue = true)
+                    if (!showHiddenOnlyAvgAndBest) {
+                        StatMetricInline("AO5:", ao5Text, monoFont, labelColor, valueColor)
+                        StatMetricInline("AO12:", ao12Text, monoFont, labelColor, valueColor)
+                    }
                 }
             }
 
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (onOpenHistory != null) {
+            if (!showHiddenOnlyAvgAndBest) {
+                val bestId = stats.bestSingleSolveId
+                if (compactGrid) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (onOpenHistory != null) {
+                            IconButton(
+                                onClick = onOpenHistory,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("stats_open_history_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.History,
+                                    contentDescription = "Open solve history",
+                                    tint = labelColor,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
                         IconButton(
-                            onClick = onOpenHistory,
+                            onClick = { showWcaInfo = true },
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
-                                .testTag("stats_open_history_button"),
+                                .testTag("stats_wca_info_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.History,
-                                contentDescription = "Open solve history",
+                                imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                                contentDescription = "How Sub, Ao5 and Ao12 work",
                                 tint = labelColor,
                                 modifier = Modifier.size(16.dp),
                             )
                         }
+                        if (bestId != null && onToggleBestLock != null) {
+                            IconButton(
+                                onClick = { onToggleBestLock(bestId) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("stats_lock_best_button"),
+                            ) {
+                                Icon(
+                                    imageVector = if (stats.bestSingleIsLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                                    contentDescription = if (stats.bestSingleIsLocked) "Unlock best solve" else "Lock best solve",
+                                    tint = if (stats.bestSingleIsLocked) Color(0xFFFBBF24) else labelColor,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
                     }
-                    IconButton(
-                        onClick = { showWcaInfo = true },
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("stats_wca_info_button"),
+                } else {
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
-                            contentDescription = "How Sub, Ao5 and Ao12 work",
-                            tint = labelColor,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-                val bestId = stats.bestSingleSolveId
-                if (bestId != null && onToggleBestLock != null) {
-                    IconButton(
-                        onClick = { onToggleBestLock(bestId) },
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("stats_lock_best_button"),
-                    ) {
-                        Icon(
-                            imageVector = if (stats.bestSingleIsLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
-                            contentDescription = if (stats.bestSingleIsLocked) "Unlock best solve" else "Lock best solve",
-                            tint = if (stats.bestSingleIsLocked) Color(0xFFFBBF24) else labelColor,
-                            modifier = Modifier.size(16.dp),
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (onOpenHistory != null) {
+                                IconButton(
+                                    onClick = onOpenHistory,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("stats_open_history_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.History,
+                                        contentDescription = "Open solve history",
+                                        tint = labelColor,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { showWcaInfo = true },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("stats_wca_info_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                                    contentDescription = "How Sub, Ao5 and Ao12 work",
+                                    tint = labelColor,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                        if (bestId != null && onToggleBestLock != null) {
+                            IconButton(
+                                onClick = { onToggleBestLock(bestId) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("stats_lock_best_button"),
+                            ) {
+                                Icon(
+                                    imageVector = if (stats.bestSingleIsLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                                    contentDescription = if (stats.bestSingleIsLocked) "Unlock best solve" else "Lock best solve",
+                                    tint = if (stats.bestSingleIsLocked) Color(0xFFFBBF24) else labelColor,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -392,6 +375,39 @@ fun SolveSummaryStatsCard(
 
     if (showWcaInfo) {
         WcaAndSubInfoDialog(onDismiss = { showWcaInfo = false })
+    }
+}
+
+@Composable
+private fun StatMetricInline(
+    label: String,
+    value: String,
+    monoFont: androidx.compose.ui.text.font.FontFamily,
+    labelColor: Color,
+    valueColor: Color,
+    boldValue: Boolean = false,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = labelColor,
+            maxLines = 1,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontFamily = monoFont,
+                fontWeight = if (boldValue) FontWeight.Bold else FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
+            ),
+            color = valueColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

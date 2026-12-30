@@ -287,11 +287,16 @@ fun TimerVisualPreviewSurface(
     onTimerPressDown: (() -> Unit)? = null,
     onTimerPressUp: ((Boolean) -> Unit)? = null,
     onToggleBestLock: ((Long) -> Unit)? = null,
+    isUiHidden: Boolean = false,
     topOverlayInset: Dp = 0.dp,
     bottomOverlayInset: Dp = 0.dp,
 ) {
     val colors = resolveTimerColors(style)
     val themeCfg = LocalAppThemeConfig.current
+    val hasActiveWallpaper = themeCfg.isUsingCustomWallpaper ||
+        themeCfg.isUsingLiveWallpaper ||
+        themeCfg.hasBuiltInWallpaperOverride ||
+        themeCfg.backgroundType != com.example.personalization.AppBackgroundType.THEME_DEFAULT
     val blendBase = if (themeCfg.useDefaultPalette) colors.panel else MaterialTheme.colorScheme.surfaceContainerLow
     val blendBorder = if (themeCfg.useDefaultPalette) colors.border else MaterialTheme.colorScheme.outlineVariant
     val scaleFactor = if (isMiniPreview) 0.54f else 1f
@@ -402,6 +407,7 @@ fun TimerVisualPreviewSurface(
                                 secondaryColor = MaterialTheme.colorScheme.secondary,
                                 borderColor = blendBorder,
                                 maxCornerDp = 20f,
+                                suppressShadow = hasActiveWallpaper,
                             ),
                         ) {
                             Text(
@@ -422,6 +428,7 @@ fun TimerVisualPreviewSurface(
                                     secondaryColor = MaterialTheme.colorScheme.secondary,
                                     borderColor = blendBorder,
                                     maxCornerDp = 20f,
+                                    suppressShadow = hasActiveWallpaper,
                                 ),
                             ) {
                                 Text(
@@ -445,8 +452,21 @@ fun TimerVisualPreviewSurface(
 
             val scrambleBlock: @Composable () -> Unit = {
                 if (!isTimingOrHolding && style.isPanelVisible(TimerDashboardPanel.SCRAMBLE) && scrambleText.isNotBlank()) {
-                    Box(
-                        modifier = Modifier
+                    val scrambleBgMod = if (isUiHidden || hasActiveWallpaper) {
+                        Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (isUiHidden) {
+                                    Modifier
+                                } else {
+                                    Modifier.background(
+                                        blendBase.copy(alpha = 0.24f),
+                                        shape = RoundedCornerShape(12.dp),
+                                    )
+                                },
+                            )
+                    } else {
+                        Modifier
                             .fillMaxWidth()
                             .applyUiStyleBlend(
                                 config = themeCfg,
@@ -455,7 +475,11 @@ fun TimerVisualPreviewSurface(
                                 secondaryColor = MaterialTheme.colorScheme.secondary,
                                 borderColor = blendBorder,
                                 maxCornerDp = 22f,
+                                suppressShadow = true,
                             )
+                    }
+                    Box(
+                        modifier = scrambleBgMod
                             .then(consumeNonTimerTouch)
                             .testTag("timer_scramble_panel"),
                         contentAlignment = Alignment.Center,
@@ -472,13 +496,13 @@ fun TimerVisualPreviewSurface(
                             ),
                             maxLines = if (isMiniPreview) 2 else 4,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp * scaleFactor),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = if (isUiHidden) 4.dp else 8.dp * scaleFactor),
                         )
                     }
                 }
             }
 
-            val previewBlock: @Composable () -> Unit = {
+            val previewBlock: @Composable (Modifier) -> Unit = { extraMod ->
                 if (style.isPanelVisible(TimerDashboardPanel.PREVIEW) &&
                     !isMiniPreview &&
                     !isTimingOrHolding &&
@@ -488,9 +512,10 @@ fun TimerVisualPreviewSurface(
                         event = activeEvent,
                         scramble = scrambleText,
                         mode = ScramblePreviewMode.fromKey(style.scramblePreviewMode),
-                        height = if (isTabletExpanded) 160.dp else 118.dp,
-                        onModeChanged = onPreviewModeChanged,
-                        modifier = Modifier
+                        height = if (isUiHidden) 66.dp else if (isTabletExpanded) 110.dp else 74.dp,
+                        onModeChanged = if (isUiHidden) null else onPreviewModeChanged,
+                        compactClean = true,
+                        modifier = extraMod
                             .then(consumeNonTimerTouch)
                             .testTag("timer_preview_panel"),
                     )
@@ -503,18 +528,27 @@ fun TimerVisualPreviewSurface(
             }
             val statsStrip: @Composable () -> Unit = {
                 if (!isTimingOrHolding && style.isPanelVisible(TimerDashboardPanel.STATS)) {
-                    Box(
-                        modifier = Modifier
+                    val stripMod = if (hasActiveWallpaper) {
+                        Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp * scaleFactor)
+                            .heightIn(min = 40.dp * scaleFactor)
+                            .background(blendBase.copy(alpha = 0.22f), shape = RoundedCornerShape(12.dp))
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 44.dp * scaleFactor)
                             .applyUiStyleBlend(
                                 config = themeCfg,
                                 baseColor = blendBase,
                                 primaryColor = MaterialTheme.colorScheme.primary,
                                 secondaryColor = MaterialTheme.colorScheme.secondary,
                                 borderColor = blendBorder,
-                                maxCornerDp = 22f,
+                                maxCornerDp = 18f,
+                                suppressShadow = true,
                             )
+                    }
+                    Box(
+                        modifier = stripMod
                             .then(consumeNonTimerTouch)
                             .testTag("timer_stats_panel"),
                         contentAlignment = Alignment.CenterStart,
@@ -523,8 +557,8 @@ fun TimerVisualPreviewSurface(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 14.dp, vertical = 8.dp * scaleFactor),
-                            horizontalArrangement = Arrangement.spacedBy(18.dp),
+                                .padding(horizontal = 10.dp, vertical = 6.dp * scaleFactor),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             MiniStat("Solve", "${stats.totalCount}", colors.secondaryText, colors.timerText)
@@ -567,29 +601,38 @@ fun TimerVisualPreviewSurface(
                     style.isPanelVisible(TimerDashboardPanel.RECENT_SOLVES) &&
                     recentLabels.isNotEmpty()
                 ) {
-                    Box(
-                        modifier = Modifier
+                    val recentMod = if (hasActiveWallpaper) {
+                        Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 44.dp * scaleFactor)
+                            .heightIn(min = 34.dp * scaleFactor)
+                            .background(blendBase.copy(alpha = 0.18f), shape = RoundedCornerShape(10.dp))
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 36.dp * scaleFactor)
                             .applyUiStyleBlend(
                                 config = themeCfg,
                                 baseColor = blendBase,
                                 primaryColor = MaterialTheme.colorScheme.primary,
                                 secondaryColor = MaterialTheme.colorScheme.secondary,
                                 borderColor = blendBorder,
-                                maxCornerDp = 22f,
+                                maxCornerDp = 16f,
+                                suppressShadow = true,
                             )
+                    }
+                    Box(
+                        modifier = recentMod
                             .then(consumeNonTimerTouch)
                             .testTag("timer_recent_solves_panel"),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 14.dp, vertical = 8.dp * scaleFactor),
+                                .padding(horizontal = 10.dp, vertical = 4.dp * scaleFactor),
                         ) {
                             Text(
                                 text = "RECENT",
@@ -743,15 +786,7 @@ fun TimerVisualPreviewSurface(
                             color = digitColor,
                             textAlign = timerAlign,
                             fontFeatureSettings = "tnum",
-                            shadow = if (style.boostTextContrast && !style.useThemeColors) {
-                                androidx.compose.ui.graphics.Shadow(
-                                    color = Color.Black.copy(alpha = 0.5f),
-                                    offset = Offset(0f, 1.5f),
-                                    blurRadius = 3f,
-                                )
-                            } else {
-                                null
-                            },
+                            shadow = null,
                         ),
                         maxLines = 1,
                         modifier = if (style.timerFullWidth) Modifier.fillMaxWidth() else Modifier,
@@ -790,6 +825,40 @@ fun TimerVisualPreviewSurface(
                 if (isTimingOrHolding) {
                     // Full distraction-free digits centered over the persistent touch Box.
                     digitsVisualContent(Modifier.fillMaxSize())
+                } else if (isUiHidden && !isMiniPreview) {
+                    // Hide/Unhide Eye mode: ONLY scrambler, timer digits, small preview + Average & Best.
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = topOverlayInset, bottom = bottomOverlayInset),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        scrambleBlock()
+                        digitsVisualContent(Modifier.weight(1f).fillMaxWidth())
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(consumeNonTimerTouch)
+                                .testTag("timer_hidden_hud_row"),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Bottom,
+                        ) {
+                            previewBlock(Modifier.width(96.dp))
+                            SolveSummaryStatsCard(
+                                stats = stats,
+                                precision = precision,
+                                containerColor = Color.Transparent,
+                                borderColor = Color.Transparent,
+                                labelColor = colors.secondaryText,
+                                valueColor = colors.timerText,
+                                onToggleBestLock = null,
+                                onOpenHistory = null,
+                                showHiddenOnlyAvgAndBest = true,
+                                minimalTransparent = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
                 } else {
                     Box(
                         modifier = Modifier
@@ -827,7 +896,7 @@ fun TimerVisualPreviewSurface(
                                 ) {
                                     effectiveOrder.forEach { panel ->
                                         when (panel) {
-                                            TimerDashboardPanel.PREVIEW -> previewBlock()
+                                            TimerDashboardPanel.PREVIEW -> previewBlock(Modifier.fillMaxWidth())
                                             TimerDashboardPanel.STATS -> statsStrip()
                                             TimerDashboardPanel.RECENT_SOLVES -> recentStrip()
                                             TimerDashboardPanel.GOALS -> goalsPanel()
@@ -859,7 +928,7 @@ fun TimerVisualPreviewSurface(
                                                     .fillMaxWidth()
                                                     .heightIn(min = 180.dp),
                                             )
-                                            TimerDashboardPanel.PREVIEW -> previewBlock()
+                                            TimerDashboardPanel.PREVIEW -> previewBlock(Modifier.fillMaxWidth())
                                             TimerDashboardPanel.STATS -> statsStrip()
                                             TimerDashboardPanel.RECENT_SOLVES -> recentStrip()
                                             TimerDashboardPanel.GOALS -> goalsPanel()
@@ -870,18 +939,31 @@ fun TimerVisualPreviewSurface(
                             } else {
                                 Column(
                                     modifier = Modifier.fillMaxSize(),
-                                    verticalArrangement = Arrangement.spacedBy(panelSpacing),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    effectiveOrder.forEach { panel ->
-                                        when (panel) {
-                                            TimerDashboardPanel.SESSION_BAR -> sessionChip()
-                                            TimerDashboardPanel.SCRAMBLE -> if (style.scramblePlacement != ScramblePlacement.BOTTOM) scrambleBlock()
-                                            TimerDashboardPanel.TIMER -> digitsVisualContent(Modifier.weight(1f).fillMaxWidth())
-                                            TimerDashboardPanel.PREVIEW -> previewBlock()
-                                            TimerDashboardPanel.STATS -> statsStrip()
-                                            TimerDashboardPanel.RECENT_SOLVES -> recentStrip()
-                                            TimerDashboardPanel.GOALS -> goalsPanel()
-                                            TimerDashboardPanel.CHART -> chartPanel()
+                                    if (style.scramblePlacement != ScramblePlacement.BOTTOM) scrambleBlock()
+                                    digitsVisualContent(Modifier.weight(1f).fillMaxWidth())
+                                    val showPreview = style.isPanelVisible(TimerDashboardPanel.PREVIEW) && !isMiniPreview && scrambleText.isNotBlank()
+                                    val showStats = style.isPanelVisible(TimerDashboardPanel.STATS)
+                                    val showRecent = style.isPanelVisible(TimerDashboardPanel.RECENT_SOLVES) && recentLabels.isNotEmpty()
+                                    if (showPreview || showStats || showRecent) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.Bottom,
+                                        ) {
+                                            if (showStats || showRecent) {
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                ) {
+                                                    if (showStats) statsStrip()
+                                                    if (showRecent) recentStrip()
+                                                }
+                                            }
+                                            if (showPreview) {
+                                                previewBlock(Modifier.width(104.dp))
+                                            }
                                         }
                                     }
                                     if (style.scramblePlacement == ScramblePlacement.BOTTOM) scrambleBlock()

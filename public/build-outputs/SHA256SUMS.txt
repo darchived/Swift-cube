@@ -1,1 +1,1 @@
-e9226256bb4d86660b118d1a5ac520672ecd82d5b69da1f5d7683e1aa1953bfe  public/build-outputs/SWIFT-CUBE-v1.0.0-debug.apk
+6ba6610d496460cb331a45d317ddd0985af9209eca0dd101d27e17cd08978e62  v1.0.1-fixed-release.apk

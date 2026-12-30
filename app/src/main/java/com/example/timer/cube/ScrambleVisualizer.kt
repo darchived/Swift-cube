@@ -335,6 +335,7 @@ fun ScramblePreviewPanel(
     modifier: Modifier = Modifier,
     height: Dp = 156.dp,
     onModeChanged: ((ScramblePreviewMode) -> Unit)? = null,
+    compactClean: Boolean = false,
 ) {
     val cubeState = remember(event, scramble) {
         if (scramble.isBlank()) {
@@ -345,6 +346,103 @@ fun ScramblePreviewPanel(
     }
 
     val themeCfg = LocalAppThemeConfig.current
+    val hasActiveWallpaper = themeCfg.isUsingCustomWallpaper ||
+        themeCfg.isUsingLiveWallpaper ||
+        themeCfg.hasBuiltInWallpaperOverride ||
+        themeCfg.backgroundType != com.example.personalization.AppBackgroundType.THEME_DEFAULT
+
+    if (compactClean) {
+        Column(
+            modifier = modifier
+                .then(
+                    if (hasActiveWallpaper) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .background(
+                                MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f),
+                                shape = MaterialTheme.shapes.small,
+                            )
+                    },
+                )
+                .padding(2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            if (cubeState == null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(height.coerceAtMost(84.dp))
+                        .testTag("scramble_preview_unsupported"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = CubeState.unsupportedReason(event),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(height),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (mode == ScramblePreviewMode.THREE_D) {
+                        ScramblePreview3D(cubeState = cubeState, showResetButton = false)
+                    } else {
+                        ScrambleDiagram2D(cubeState = cubeState)
+                    }
+                }
+                if (onModeChanged != null) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ScramblePreviewMode.entries.forEach { option ->
+                            Surface(
+                                onClick = { onModeChanged(option) },
+                                shape = MaterialTheme.shapes.small,
+                                color = if (mode == option) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                                } else {
+                                    Color.Transparent
+                                },
+                                border = if (mode == option) null else androidx.compose.foundation.BorderStroke(
+                                    0.75.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                                ),
+                                shadowElevation = 0.dp,
+                                tonalElevation = 0.dp,
+                                modifier = Modifier
+                                    .heightIn(min = SwiftCubeSpacing.MinTouchTarget)
+                                    .testTag("preview_mode_${option.storageKey}"),
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        text = option.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (mode == option) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
     val scrambleCardMod = if (themeCfg.useDefaultPalette) {
         modifier
             .fillMaxWidth()
@@ -367,6 +465,7 @@ fun ScramblePreviewPanel(
                 secondaryColor = MaterialTheme.colorScheme.secondary,
                 borderColor = Color(themeCfg.borderColorHex.toInt()),
                 maxCornerDp = 24f,
+                suppressShadow = hasActiveWallpaper,
             )
     }
     Column(

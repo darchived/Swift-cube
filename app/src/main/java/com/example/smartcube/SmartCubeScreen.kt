@@ -2,6 +2,7 @@ package com.example.smartcube
 
 import android.media.AudioManager
 import android.media.ToneGenerator
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -10,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -47,6 +50,8 @@ import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SignalCellularAlt
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -64,13 +69,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -132,6 +136,18 @@ fun SmartCubeScreen(
         outerThemeCfg.backgroundType != AppBackgroundType.THEME_DEFAULT
     val origThemeConfig = remember { AppThemeConfig() }
     var showOverflowMenu by remember { mutableStateOf(false) }
+    var isUiHidden by rememberSaveable { mutableStateOf(false) }
+    val canToggleHide = uiState.isVirtualCubeVisible || uiState.continueWithoutCube
+
+    LaunchedEffect(canToggleHide) {
+        if (!canToggleHide && isUiHidden) {
+            isUiHidden = false
+        }
+    }
+
+    BackHandler(enabled = isUiHidden && !showOverflowMenu) {
+        isUiHidden = false
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
@@ -190,12 +206,12 @@ fun SmartCubeScreen(
     ) {
         val rootBg = if (hasActiveWallpaper) Color.Transparent else MaterialTheme.colorScheme.background
         val headerColor = if (hasActiveWallpaper) {
-            MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
+            MaterialTheme.colorScheme.surface.copy(alpha = 0.36f)
         } else {
             MaterialTheme.colorScheme.surface
         }
         val cardColor = if (hasActiveWallpaper) {
-            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.80f)
+            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.24f)
         } else {
             MaterialTheme.colorScheme.surfaceContainerLow
         }
@@ -205,165 +221,243 @@ fun SmartCubeScreen(
                 .fillMaxSize()
                 .background(rootBg),
         ) {
-            // Original clean monochrome top header bar
-            Surface(
-                color = headerColor,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            if (isUiHidden && canToggleHide) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                        .padding(horizontal = SwiftCubeSpacing.Sm, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(
-                        onClick = {
-                            viewModel.stopScan()
-                            onBack()
-                        },
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("smart_cube_back_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    Icon(
-                        imageVector = if (uiState.isVirtualCubeVisible) {
-                            Icons.Outlined.BluetoothConnected
-                        } else {
-                            Icons.Outlined.Bluetooth
-                        },
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Smart Cube AR",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        val connState = uiState.connectionState
-                        val sub = when {
-                            uiState.isVirtualCubeVisible && connState is SmartCubeConnectionState.Connected ->
-                                "${connState.device.name} · Connected"
-                            uiState.continueWithoutCube -> "No cube connected · Timer & 2D preview only"
-                            connState is SmartCubeConnectionState.Connecting ->
-                                "Connecting to ${connState.device.name}..."
-                            connState is SmartCubeConnectionState.Scanning -> "Scanning nearby BLE smart cubes..."
-                            connState is SmartCubeConnectionState.Error -> "Connection attention needed"
-                            else -> "Disconnected · Connect cube to unlock 3D AR"
-                        }
-                        Text(
-                            text = sub,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                     if (uiState.isVirtualCubeVisible) {
-                        IconButton(
-                            onClick = viewModel::disconnect,
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("smart_cube_disconnect_button"),
+                        Surface(
+                            color = headerColor,
+                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                            shape = RoundedCornerShape(10.dp),
+                            shadowElevation = 0.dp,
+                            tonalElevation = 0.dp,
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.LinkOff,
-                                contentDescription = "Disconnect smart cube",
-                                tint = MaterialTheme.colorScheme.error,
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.BluetoothConnected,
+                                    contentDescription = "Connected",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = (uiState.connectionState as? SmartCubeConnectionState.Connected)?.device?.name ?: "Smart Cube",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
+                    } else {
+                        Spacer(modifier = Modifier.width(1.dp))
                     }
-                    IconButton(
-                        onClick = onOpenHistory,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("smart_cube_history_button"),
+                    Surface(
+                        color = headerColor,
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        shape = RoundedCornerShape(10.dp),
+                        shadowElevation = 0.dp,
+                        tonalElevation = 0.dp,
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.History,
-                            contentDescription = "Solve history",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    Box {
                         IconButton(
-                            onClick = { showOverflowMenu = true },
+                            onClick = { isUiHidden = false },
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
-                                .testTag("smart_cube_more_menu_button"),
+                                .testTag("smart_cube_hide_toggle_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.MoreVert,
-                                contentDescription = "More options",
+                                imageVector = Icons.Outlined.VisibilityOff,
+                                contentDescription = "Show controls",
                                 tint = MaterialTheme.colorScheme.onSurface,
                             )
                         }
-                        DropdownMenu(
-                            expanded = showOverflowMenu,
-                            onDismissRequest = { showOverflowMenu = false },
+                    }
+                }
+            } else {
+                // Original clean monochrome top header bar (zero heavy shadow over wallpaper)
+                Surface(
+                    color = headerColor,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (hasActiveWallpaper) 0.55f else 1f)),
+                    shadowElevation = 0.dp,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(
+                            onClick = {
+                                viewModel.stopScan()
+                                onBack()
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("smart_cube_back_button"),
                         ) {
-                            DropdownMenuItem(
-                                text = { Text("Solve History") },
-                                leadingIcon = { Icon(Icons.Outlined.History, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onOpenHistory()
-                                },
-                                modifier = Modifier.testTag("smart_cube_menu_history"),
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                contentDescription = "Back",
+                                tint = MaterialTheme.colorScheme.onSurface,
                             )
-                            if (uiState.continueWithoutCube && !uiState.isVirtualCubeVisible) {
+                        }
+                        Icon(
+                            imageVector = if (uiState.isVirtualCubeVisible) {
+                                Icons.Outlined.BluetoothConnected
+                            } else {
+                                Icons.Outlined.Bluetooth
+                            },
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Smart Cube AR",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val connState = uiState.connectionState
+                            val sub = when {
+                                uiState.isVirtualCubeVisible && connState is SmartCubeConnectionState.Connected ->
+                                    "${connState.device.name} · Connected"
+                                uiState.continueWithoutCube -> "No cube connected · Timer & 2D preview"
+                                connState is SmartCubeConnectionState.Connecting ->
+                                    "Connecting to ${connState.device.name}..."
+                                connState is SmartCubeConnectionState.Scanning -> "Scanning nearby BLE smart cubes..."
+                                connState is SmartCubeConnectionState.Error -> "Connection attention needed"
+                                else -> "Disconnected · Connect cube to unlock 3D AR"
+                            }
+                            Text(
+                                text = sub,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (uiState.isVirtualCubeVisible) {
+                            IconButton(
+                                onClick = viewModel::disconnect,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("smart_cube_disconnect_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.LinkOff,
+                                    contentDescription = "Disconnect smart cube",
+                                    tint = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                        if (canToggleHide) {
+                            IconButton(
+                                onClick = { isUiHidden = true },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("smart_cube_hide_toggle_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Visibility,
+                                    contentDescription = "Hide extra controls",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("smart_cube_quick_settings_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = "Settings",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Box {
+                            IconButton(
+                                onClick = { showOverflowMenu = true },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("smart_cube_more_menu_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.MoreVert,
+                                    contentDescription = "More options",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showOverflowMenu,
+                                onDismissRequest = { showOverflowMenu = false },
+                            ) {
                                 DropdownMenuItem(
-                                    text = { Text("Connect Smart Cube") },
-                                    leadingIcon = { Icon(Icons.Outlined.Bluetooth, contentDescription = null) },
+                                    text = { Text("Solve History") },
+                                    leadingIcon = { Icon(Icons.Outlined.History, contentDescription = null) },
                                     onClick = {
                                         showOverflowMenu = false
-                                        viewModel.exitNoCubeMode()
+                                        onOpenHistory()
+                                    },
+                                    modifier = Modifier.testTag("smart_cube_menu_history"),
+                                )
+                                if (uiState.continueWithoutCube && !uiState.isVirtualCubeVisible) {
+                                    DropdownMenuItem(
+                                        text = { Text("Connect Smart Cube") },
+                                        leadingIcon = { Icon(Icons.Outlined.Bluetooth, contentDescription = null) },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            viewModel.exitNoCubeMode()
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("Music Player") },
+                                    leadingIcon = { Icon(Icons.Outlined.MusicNote, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onOpenMusicPlayer()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Config & Archive") },
+                                    leadingIcon = { Icon(Icons.Outlined.Archive, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onOpenConfigArchive()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("What's New") },
+                                    leadingIcon = { Icon(Icons.Outlined.History, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onOpenChangelog()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Settings") },
+                                    leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onOpenSettings()
                                     },
                                 )
                             }
-                            DropdownMenuItem(
-                                text = { Text("Music Player") },
-                                leadingIcon = { Icon(Icons.Outlined.MusicNote, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onOpenMusicPlayer()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Config & Archive") },
-                                leadingIcon = { Icon(Icons.Outlined.Archive, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onOpenConfigArchive()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("What's New") },
-                                leadingIcon = { Icon(Icons.Outlined.History, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onOpenChangelog()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Settings") },
-                                leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onOpenSettings()
-                                },
-                            )
                         }
                     }
                 }
@@ -372,13 +466,13 @@ fun SmartCubeScreen(
             // Transient status note / error banner
             val activeError = (uiState.connectionState as? SmartCubeConnectionState.Error)?.message
             val bannerText = activeError ?: uiState.statusNote
-            AnimatedVisibility(visible = !bannerText.isNullOrBlank()) {
+            AnimatedVisibility(visible = !isUiHidden && !bannerText.isNullOrBlank()) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = if (activeError != null) {
                         MaterialTheme.colorScheme.errorContainer
                     } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
+                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (hasActiveWallpaper) 0.55f else 1f)
                     },
                     border = BorderStroke(
                         1.dp,
@@ -388,6 +482,8 @@ fun SmartCubeScreen(
                             MaterialTheme.colorScheme.outlineVariant
                         },
                     ),
+                    shadowElevation = 0.dp,
+                    tonalElevation = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = SwiftCubeSpacing.Base, vertical = 6.dp),
@@ -429,6 +525,7 @@ fun SmartCubeScreen(
                     timerPrecision = timerPrecision,
                     hasActiveWallpaper = hasActiveWallpaper,
                     cardColor = cardColor,
+                    isUiHidden = isUiHidden,
                     onOpenHistory = onOpenHistory,
                     modifier = Modifier.weight(1f),
                 )
@@ -438,6 +535,7 @@ fun SmartCubeScreen(
                     timerPrecision = timerPrecision,
                     hasActiveWallpaper = hasActiveWallpaper,
                     cardColor = cardColor,
+                    isUiHidden = isUiHidden,
                     onTapTimer = viewModel::onNoCubeTimerTap,
                     onCancelInspection = viewModel::cancelNoCubeInspection,
                     onTogglePenalty = viewModel::toggleLastSolvePenalty,
@@ -703,6 +801,7 @@ private fun NoCubeTimerWorkspace(
     timerPrecision: TimePrecision,
     hasActiveWallpaper: Boolean,
     cardColor: Color,
+    isUiHidden: Boolean,
     onTapTimer: () -> Unit,
     onCancelInspection: () -> Unit,
     onTogglePenalty: (SolvePenalty) -> Unit,
@@ -725,8 +824,9 @@ private fun NoCubeTimerWorkspace(
         }
     }
 
-    val lastSolve = uiState.solves.firstOrNull { it.id == uiState.lastSavedSolveId }
-        ?: uiState.solves.firstOrNull()
+    val lastSolve = uiState.lastSavedSolveId?.let { id ->
+        uiState.solves.firstOrNull { it.id == id }
+    }
 
     val digitText = when {
         uiState.noCubeInspectionActive -> when (uiState.noCubeInspectionPenalty) {
@@ -764,38 +864,18 @@ private fun NoCubeTimerWorkspace(
             .testTag("smart_cube_no_cube_workspace"),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        // Original clean monochrome scrambler strip
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = cardColor,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("smart_cube_no_cube_scrambler"),
-        ) {
-            Column(
+        if (isUiHidden) {
+            // Hidden focus mode: show ONLY clean scrambler text without extra toolbar buttons
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (hasActiveWallpaper) Color.Black.copy(alpha = 0.20f) else Color.Transparent,
+                border = null,
+                shadowElevation = 0.dp,
+                tonalElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .testTag("smart_cube_no_cube_scrambler"),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "3×3 SCRAMBLE",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "No cube connected",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
                 Text(
                     text = uiState.scrambleText.ifBlank { "Generating scramble..." },
                     style = MaterialTheme.typography.bodyMedium.copy(
@@ -803,66 +883,112 @@ private fun NoCubeTimerWorkspace(
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            }
+        } else {
+            // Original clean monochrome scrambler strip (shadow-free)
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = cardColor,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (hasActiveWallpaper) 0.55f else 1f)),
+                shadowElevation = 0.dp,
+                tonalElevation = 0.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("smart_cube_no_cube_scrambler"),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    val chipPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                    OutlinedButton(
-                        onClick = onNewScramble,
-                        enabled = !uiState.scrambleLoading && !uiState.noCubeTimerRunning && !uiState.noCubeInspectionActive,
-                        contentPadding = chipPadding,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("smart_cube_no_cube_new_scramble"),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("New Scramble", maxLines = 1)
-                    }
-                    OutlinedButton(
-                        onClick = { onToggleInspection(!uiState.inspectionEnabled) },
-                        enabled = !uiState.noCubeTimerRunning,
-                        contentPadding = chipPadding,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("smart_cube_inspection_toggle"),
-                    ) {
-                        Icon(Icons.Outlined.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (uiState.inspectionEnabled) {
-                                "Inspection: ${uiState.inspectionDurationSec}s"
-                            } else {
-                                "Inspection: Off"
-                            },
-                            maxLines = 1,
+                            text = "3×3 SCRAMBLE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "No cube connected",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    OutlinedButton(
-                        onClick = onConnectCube,
-                        contentPadding = chipPadding,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("smart_cube_no_cube_troubleshoot"),
+                    Text(
+                        text = uiState.scrambleText.ifBlank { "Generating scramble..." },
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(Icons.Outlined.Bluetooth, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Connect", maxLines = 1)
+                        val chipPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        OutlinedButton(
+                            onClick = onNewScramble,
+                            enabled = !uiState.scrambleLoading && !uiState.noCubeTimerRunning && !uiState.noCubeInspectionActive,
+                            contentPadding = chipPadding,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("smart_cube_no_cube_new_scramble"),
+                        ) {
+                            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("New Scramble", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { onToggleInspection(!uiState.inspectionEnabled) },
+                            enabled = !uiState.noCubeTimerRunning,
+                            contentPadding = chipPadding,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("smart_cube_inspection_toggle"),
+                        ) {
+                            Icon(Icons.Outlined.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (uiState.inspectionEnabled) {
+                                    "Inspection: ${uiState.inspectionDurationSec}s"
+                                } else {
+                                    "Inspection: Off"
+                                },
+                                maxLines = 1,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onConnectCube,
+                            contentPadding = chipPadding,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("smart_cube_no_cube_troubleshoot"),
+                        ) {
+                            Icon(Icons.Outlined.Bluetooth, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Connect", maxLines = 1)
+                        }
                     }
                 }
             }
         }
 
-        // Quick +2 / DNF / DELETE buttons matching Screenshot 1 (isolated from timer touch box)
+        // Strict gating: [+2] [DNF] [DELETE] appears ONLY right after a solve finishes saving
         if (!uiState.noCubeTimerRunning && !uiState.noCubeInspectionActive &&
-            (lastSolve != null || uiState.noCubeElapsedMs > 0L)
+            uiState.noCubeElapsedMs > 0L && lastSolve != null
         ) {
             QuickSolvePenaltyBar(
-                currentPenalty = lastSolve?.penalty ?: uiState.noCubeLastPenalty,
-                isLocked = lastSolve?.isLocked == true,
+                currentPenalty = lastSolve.penalty,
+                isLocked = lastSolve.isLocked,
                 onTogglePenalty = onTogglePenalty,
                 onRequestDelete = { confirmDeleteDialog = true },
                 plusTwoTestTag = "smart_cube_quick_plus2",
@@ -873,7 +999,7 @@ private fun NoCubeTimerWorkspace(
             )
         }
 
-        // Open transparent timer area over wallpaper (NO purple card, NO personalization, NO 3D cube)
+        // Open transparent timer area over wallpaper (NO shadows blocking wallpaper, NO 3D cube)
         androidx.compose.foundation.layout.BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
@@ -899,15 +1025,7 @@ private fun NoCubeTimerWorkspace(
                         fontWeight = FontWeight.Bold,
                         fontFeatureSettings = "tnum",
                         letterSpacing = 0.5.sp,
-                        shadow = if (hasActiveWallpaper) {
-                            Shadow(
-                                color = Color.Black.copy(alpha = 0.72f),
-                                offset = Offset(0f, 2f),
-                                blurRadius = 6f,
-                            )
-                        } else {
-                            null
-                        },
+                        shadow = null,
                     ),
                     color = digitColor,
                     maxLines = 1,
@@ -915,15 +1033,7 @@ private fun NoCubeTimerWorkspace(
                 Text(
                     text = hintText,
                     style = MaterialTheme.typography.labelMedium.copy(
-                        shadow = if (hasActiveWallpaper) {
-                            Shadow(
-                                color = Color.Black.copy(alpha = 0.7f),
-                                offset = Offset(0f, 1f),
-                                blurRadius = 4f,
-                            )
-                        } else {
-                            null
-                        },
+                        shadow = null,
                     ),
                     color = if (hasActiveWallpaper) {
                         MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
@@ -935,7 +1045,7 @@ private fun NoCubeTimerWorkspace(
             }
         }
 
-        // Bottom controls row: Inspection Cancel OR Solve/Average/Best/Ao5/Ao12 stats on left, clean 2D scramble preview on right
+        // Bottom controls row: Inspection Cancel OR Stats (Average & Best when hidden; full 5-row when visible) + compact 2D scramble preview
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -962,28 +1072,36 @@ private fun NoCubeTimerWorkspace(
                         stats = uiState.stats,
                         precision = timerPrecision,
                         containerColor = cardColor,
-                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (hasActiveWallpaper) 0.55f else 1f),
                         labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         valueColor = MaterialTheme.colorScheme.onSurface,
                         onToggleBestLock = onToggleSolveLock,
                         onOpenHistory = null,
+                        showHiddenOnlyAvgAndBest = isUiHidden,
+                        minimalTransparent = isUiHidden || hasActiveWallpaper,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = cardColor,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shape = RoundedCornerShape(10.dp),
+                color = if (hasActiveWallpaper && isUiHidden) Color.Transparent else cardColor,
+                border = if (isUiHidden && hasActiveWallpaper) {
+                    null
+                } else {
+                    BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (hasActiveWallpaper) 0.5f else 1f))
+                },
+                shadowElevation = 0.dp,
+                tonalElevation = 0.dp,
                 modifier = Modifier
-                    .widthIn(min = 132.dp, max = 164.dp)
-                    .height(104.dp)
+                    .widthIn(min = if (isUiHidden) 96.dp else 112.dp, max = if (isUiHidden) 118.dp else 142.dp)
+                    .height(if (isUiHidden) 76.dp else 88.dp)
                     .testTag("smart_cube_no_cube_2d_preview"),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(6.dp),
+                        .padding(4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     ScrambleDiagram2D(
@@ -1113,68 +1231,82 @@ private fun ConnectedSmartCubeContent(
     timerPrecision: TimePrecision,
     hasActiveWallpaper: Boolean,
     cardColor: Color,
+    isUiHidden: Boolean,
     onOpenHistory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val conn = uiState.connectionState as? SmartCubeConnectionState.Connected
     var confirmDeleteDialog by remember { mutableStateOf(false) }
-    val lastSolve = uiState.solves.firstOrNull { it.id == uiState.lastSavedSolveId }
-        ?: uiState.solves.firstOrNull()
+    val lastSolve = uiState.lastSavedSolveId?.let { id ->
+        uiState.solves.firstOrNull { it.id == id }
+    }
+    val previewCubeState = remember(uiState.scrambleText) {
+        if (uiState.scrambleText.isBlank()) {
+            CubeState.solved(3)
+        } else {
+            runCatching { CubeState.solved(3).applyScramble(uiState.scrambleText) }
+                .getOrElse { CubeState.solved(3) }
+        }
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(if (hasActiveWallpaper) Color.Transparent else MaterialTheme.colorScheme.background)
-            .padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Xs)
+            .padding(horizontal = SwiftCubeSpacing.Base, vertical = 2.dp)
             .testTag("smart_cube_connected_view"),
-        verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        // Original monochrome device telemetry strip
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = cardColor,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+        if (!isUiHidden) {
+            // Original monochrome device telemetry strip
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = cardColor,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (hasActiveWallpaper) 0.55f else 1f)),
+                shadowElevation = 0.dp,
+                tonalElevation = 0.dp,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    text = conn?.device?.brand?.displayName ?: "Smart Cube",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    if (conn?.batteryPercent != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Outlined.BatteryStd,
-                                contentDescription = "Battery",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = "${conn.batteryPercent}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
                     Text(
-                        text = if (conn?.supportsGyro == true) "GYRO" else "NO GYRO",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = conn?.device?.brand?.displayName ?: "Smart Cube",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (conn?.batteryPercent != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Outlined.BatteryStd,
+                                    contentDescription = "Battery",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = "${conn.batteryPercent}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                        Text(
+                            text = if (conn?.supportsGyro == true) "GYRO" else "NO GYRO",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -1182,14 +1314,18 @@ private fun ConnectedSmartCubeContent(
         if (uiState.scrambleText.isNotBlank()) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = cardColor,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
+                color = if (isUiHidden && hasActiveWallpaper) Color.Black.copy(alpha = 0.20f) else cardColor,
+                border = if (isUiHidden) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (hasActiveWallpaper) 0.55f else 1f)),
+                shadowElevation = 0.dp,
+                tonalElevation = 0.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("smart_cube_connected_scrambler"),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -1197,8 +1333,9 @@ private fun ConnectedSmartCubeContent(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
-                        maxLines = 3,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        textAlign = if (isUiHidden) TextAlign.Center else TextAlign.Start,
                     )
                     if (uiState.scrambleMatched) {
                         Spacer(modifier = Modifier.width(6.dp))
@@ -1213,7 +1350,7 @@ private fun ConnectedSmartCubeContent(
             }
         }
 
-        // Live 3D AR cube — ONLY rendered when a real BLE smart cube is connected!
+        // Live 3D AR magic cube — ONLY rendered when a real BLE smart cube is connected (remains visible in hidden mode too)!
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -1221,17 +1358,21 @@ private fun ConnectedSmartCubeContent(
                 .testTag("smart_cube_virtual_3d_container"),
             contentAlignment = Alignment.Center,
         ) {
-            InteractiveCube3D(
-                cubeState = uiState.cubeState,
-                appearance = appearance,
-                cameraState = uiState.cameraState,
-                onCameraChanged = viewModel::onCameraChanged,
-                interactionMode = CubeInteractionMode.ORBIT,
-                activeAnimation = uiState.activeTurnAnimation,
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("smart_cube_virtual_3d"),
-            )
+            ) {
+                InteractiveCube3D(
+                    cubeState = uiState.cubeState,
+                    appearance = appearance,
+                    cameraState = uiState.cameraState,
+                    onCameraChanged = viewModel::onCameraChanged,
+                    interactionMode = CubeInteractionMode.ORBIT,
+                    activeAnimation = uiState.activeTurnAnimation,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             // Compact original monochrome timer & inspection/TPS badge
             val badgeTimeText = if (uiState.solvePhase == SmartCubeSolvePhase.INSPECTION) {
                 when (uiState.connectedInspectionPenalty) {
@@ -1256,8 +1397,10 @@ private fun ConnectedSmartCubeContent(
             }
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (hasActiveWallpaper) 0.45f else 0.88f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                shadowElevation = 0.dp,
+                tonalElevation = 0.dp,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 6.dp),
@@ -1285,10 +1428,8 @@ private fun ConnectedSmartCubeContent(
             }
         }
 
-        if (uiState.solvePhase != SmartCubeSolvePhase.RUNNING &&
-            uiState.solvePhase != SmartCubeSolvePhase.INSPECTION &&
-            lastSolve != null
-        ) {
+        // Strict gating: [+2] [DNF] [DELETE] appears ONLY right after a connected solve finishes saving
+        if (uiState.solvePhase == SmartCubeSolvePhase.SOLVED && lastSolve != null) {
             QuickSolvePenaltyBar(
                 currentPenalty = lastSolve.penalty,
                 isLocked = lastSolve.isLocked,
@@ -1302,80 +1443,130 @@ private fun ConnectedSmartCubeContent(
             )
         }
 
-        SolveSummaryStatsCard(
-            stats = uiState.stats,
-            precision = timerPrecision,
-            containerColor = cardColor,
-            borderColor = MaterialTheme.colorScheme.outlineVariant,
-            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            valueColor = MaterialTheme.colorScheme.onSurface,
-            onToggleBestLock = viewModel::toggleSolveLock,
-            onOpenHistory = onOpenHistory,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        if (isUiHidden) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = SwiftCubeSpacing.Xs),
+                horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                SolveSummaryStatsCard(
+                    stats = uiState.stats,
+                    precision = timerPrecision,
+                    containerColor = cardColor,
+                    borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    valueColor = MaterialTheme.colorScheme.onSurface,
+                    onToggleBestLock = viewModel::toggleSolveLock,
+                    onOpenHistory = null,
+                    showHiddenOnlyAvgAndBest = true,
+                    minimalTransparent = true,
+                    modifier = Modifier.weight(1f),
+                )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (hasActiveWallpaper) Color.Transparent else cardColor,
+                    border = if (hasActiveWallpaper) null else BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shadowElevation = 0.dp,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier
+                        .widthIn(min = 96.dp, max = 118.dp)
+                        .height(76.dp)
+                        .testTag("smart_cube_connected_2d_preview"),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ScrambleDiagram2D(
+                            cubeState = previewCubeState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        } else {
+            SolveSummaryStatsCard(
+                stats = uiState.stats,
+                precision = timerPrecision,
+                containerColor = cardColor,
+                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (hasActiveWallpaper) 0.55f else 1f),
+                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                valueColor = MaterialTheme.colorScheme.onSurface,
+                onToggleBestLock = viewModel::toggleSolveLock,
+                onOpenHistory = onOpenHistory,
+                minimalTransparent = hasActiveWallpaper,
+                compactGrid = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
 
-        // Action row
-        FlowRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = SwiftCubeSpacing.Sm),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (uiState.solvePhase == SmartCubeSolvePhase.INSPECTION) {
-                OutlinedButton(
-                    onClick = viewModel::cancelConnectedInspection,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("smart_cube_connected_cancel_inspect_button"),
-                ) {
-                    Text("Cancel Inspect")
-                }
-            } else if (uiState.inspectionEnabled && uiState.solvePhase != SmartCubeSolvePhase.RUNNING) {
-                OutlinedButton(
-                    onClick = viewModel::startConnectedInspection,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("smart_cube_connected_inspect_button"),
-                ) {
-                    Icon(Icons.Outlined.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Inspect (${uiState.inspectionDurationSec}s)")
-                }
-            }
-            OutlinedButton(
-                onClick = viewModel::resetToSolved,
+            // Action row (single compact scrollable row so the 3D cube retains full height)
+            Row(
                 modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("smart_cube_reset_sync_button"),
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(bottom = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Reset Sync")
-            }
-            OutlinedButton(
-                onClick = viewModel::generateNewScramble,
-                enabled = !uiState.scrambleLoading,
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("smart_cube_new_scramble_button"),
-            ) {
-                Text("New Scramble")
-            }
-            AnimatedVisibility(
-                visible = uiState.solvePhase == SmartCubeSolvePhase.SOLVED && !uiState.savedLastSolve,
-                enter = fadeIn(),
-                exit = fadeOut(),
-            ) {
-                Button(
-                    onClick = viewModel::saveLastSolve,
+                if (uiState.solvePhase == SmartCubeSolvePhase.INSPECTION) {
+                    OutlinedButton(
+                        onClick = viewModel::cancelConnectedInspection,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("smart_cube_connected_cancel_inspect_button"),
+                    ) {
+                        Text("Cancel Inspect")
+                    }
+                } else if (uiState.inspectionEnabled && uiState.solvePhase != SmartCubeSolvePhase.RUNNING) {
+                    OutlinedButton(
+                        onClick = viewModel::startConnectedInspection,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("smart_cube_connected_inspect_button"),
+                    ) {
+                        Icon(Icons.Outlined.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Inspect (${uiState.inspectionDurationSec}s)")
+                    }
+                }
+                OutlinedButton(
+                    onClick = viewModel::resetToSolved,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .testTag("smart_cube_save_solve_button"),
+                        .testTag("smart_cube_reset_sync_button"),
                 ) {
-                    Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Save Solve")
+                    Text("Reset Sync")
+                }
+                OutlinedButton(
+                    onClick = viewModel::generateNewScramble,
+                    enabled = !uiState.scrambleLoading,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("smart_cube_new_scramble_button"),
+                ) {
+                    Text("New Scramble")
+                }
+                AnimatedVisibility(
+                    visible = uiState.solvePhase == SmartCubeSolvePhase.SOLVED && !uiState.savedLastSolve,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                ) {
+                    Button(
+                        onClick = viewModel::saveLastSolve,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("smart_cube_save_solve_button"),
+                    ) {
+                        Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Save Solve")
+                    }
                 }
             }
         }
