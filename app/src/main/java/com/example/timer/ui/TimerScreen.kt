@@ -696,6 +696,9 @@ fun TimerScreen(
             onToggleFullscreen = {
                 viewModel.updateSettings { it.copy(fullscreenMode = !it.fullscreenMode) }
             },
+            onUpdateSettingsInspection = { enabled ->
+                viewModel.updateSettings { it.copy(inspectionEnabled = enabled) }
+            },
             onUpdateStyle = { transform -> viewModel.updateStyle(transform) },
         )
     }

@@ -1,5 +1,7 @@
 package com.example.smartcube
 
+import android.media.AudioManager
+import android.media.ToneGenerator
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -7,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -28,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.BluetoothSearching
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.BatteryStd
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.BluetoothConnected
@@ -37,16 +42,15 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SignalCellularAlt
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,19 +58,19 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.widthIn
-import com.example.timer.cube.CubeState
-import com.example.timer.cube.ScrambleDiagram2D
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -74,13 +78,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.ThemeMode
+import com.example.personalization.AppBackgroundType
 import com.example.personalization.AppThemeConfig
 import com.example.playground.CubeAppearanceConfig
 import com.example.playground.CubeInteractionMode
 import com.example.playground.InteractiveCube3D
+import com.example.timer.cube.CubeState
+import com.example.timer.cube.ScrambleDiagram2D
+import com.example.timer.model.SolvePenalty
 import com.example.timer.model.TimeFormatter
 import com.example.timer.model.TimePrecision
 import com.example.ui.components.SectionHeader
+import com.example.ui.theme.LocalAppThemeConfig
 import com.example.ui.theme.SwiftCubeSpacing
 import com.example.ui.theme.SwiftCubeTheme
 
@@ -99,6 +108,10 @@ fun SmartCubeScreen(
     initialScramble: String = "",
     appearance: CubeAppearanceConfig = CubeAppearanceConfig(),
     timerPrecision: TimePrecision = TimePrecision.CENTISECONDS,
+    inspectionEnabled: Boolean = true,
+    inspectionDurationSec: Int = 15,
+    inspectionAudioAlerts: Boolean = true,
+    onToggleInspection: ((Boolean) -> Unit)? = null,
     onBack: () -> Unit,
     onOpenSettings: () -> Unit = {},
     onOpenConfigArchive: () -> Unit = {},
@@ -106,6 +119,13 @@ fun SmartCubeScreen(
     onOpenChangelog: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    // Check whether the user configured an app-wide wallpaper so it shines behind Smart Cube AR,
+    // while keeping Smart Cube AR's own cards, buttons, and colors strictly in clean original monochrome.
+    val outerThemeCfg = LocalAppThemeConfig.current
+    val hasActiveWallpaper = outerThemeCfg.isUsingCustomWallpaper ||
+        outerThemeCfg.isUsingLiveWallpaper ||
+        outerThemeCfg.hasBuiltInWallpaperOverride ||
+        outerThemeCfg.backgroundType != AppBackgroundType.THEME_DEFAULT
     val origThemeConfig = remember { AppThemeConfig() }
     var showOverflowMenu by remember { mutableStateOf(false) }
 
@@ -123,20 +143,67 @@ fun SmartCubeScreen(
         viewModel.refreshDeviceStatus()
     }
 
-    // Smart Cube AR stays strictly isolated from user personalization, wallpapers, and custom themes.
+    LaunchedEffect(inspectionEnabled, inspectionDurationSec) {
+        viewModel.syncInspectionConfig(inspectionEnabled, inspectionDurationSec)
+    }
+
+    var lastAudioWarnLevel by remember { mutableIntStateOf(0) }
+    var toneGen by remember { mutableStateOf<ToneGenerator?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { toneGen?.release() }
+            toneGen = null
+        }
+    }
+    val activeWarnLevel = when {
+        uiState.noCubeInspectionActive -> uiState.noCubeInspectionWarningLevel
+        uiState.solvePhase == SmartCubeSolvePhase.INSPECTION -> uiState.connectedInspectionWarningLevel
+        else -> 0
+    }
+    LaunchedEffect(activeWarnLevel, inspectionAudioAlerts) {
+        if (activeWarnLevel == 0) {
+            lastAudioWarnLevel = 0
+            return@LaunchedEffect
+        }
+        if (activeWarnLevel > lastAudioWarnLevel && inspectionAudioAlerts) {
+            runCatching {
+                val gen = toneGen ?: ToneGenerator(AudioManager.STREAM_NOTIFICATION, 75).also {
+                    toneGen = it
+                }
+                val tone = if (activeWarnLevel >= 3) ToneGenerator.TONE_PROP_BEEP2 else ToneGenerator.TONE_PROP_BEEP
+                gen.startTone(tone, 180)
+            }
+        }
+        lastAudioWarnLevel = activeWarnLevel
+    }
+
+    // Smart Cube AR UI stays in clean original dark monochrome (isolated from custom UI theme tinting),
+    // with transparent root background so the user's wallpaper remains visible behind the screen.
     SwiftCubeTheme(
         themeMode = ThemeMode.DARK,
         dynamicColor = false,
         appThemeConfig = origThemeConfig,
     ) {
+        val rootBg = if (hasActiveWallpaper) Color.Transparent else MaterialTheme.colorScheme.background
+        val headerColor = if (hasActiveWallpaper) {
+            MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
+        } else {
+            MaterialTheme.colorScheme.surface
+        }
+        val cardColor = if (hasActiveWallpaper) {
+            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.80f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        }
+
         Column(
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
+                .background(rootBg),
         ) {
             // Original clean monochrome top header bar
             Surface(
-                color = MaterialTheme.colorScheme.surface,
+                color = headerColor,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -335,14 +402,23 @@ fun SmartCubeScreen(
                     viewModel = viewModel,
                     appearance = appearance,
                     timerPrecision = timerPrecision,
+                    hasActiveWallpaper = hasActiveWallpaper,
+                    cardColor = cardColor,
                     modifier = Modifier.weight(1f),
                 )
             } else if (uiState.continueWithoutCube) {
                 NoCubeTimerWorkspace(
                     uiState = uiState,
                     timerPrecision = timerPrecision,
-                    onToggleTimer = viewModel::toggleNoCubeTimer,
+                    hasActiveWallpaper = hasActiveWallpaper,
+                    cardColor = cardColor,
+                    onTapTimer = viewModel::onNoCubeTimerTap,
+                    onCancelInspection = viewModel::cancelNoCubeInspection,
                     onResetTimer = viewModel::resetNoCubeTimer,
+                    onToggleInspection = { next ->
+                        viewModel.setInspectionEnabled(next)
+                        onToggleInspection?.invoke(next)
+                    },
                     onNewScramble = viewModel::generateNewScramble,
                     onConnectCube = viewModel::exitNoCubeMode,
                     modifier = Modifier.weight(1f),
@@ -350,6 +426,7 @@ fun SmartCubeScreen(
             } else {
                 DisconnectedSmartCubeContent(
                     uiState = uiState,
+                    cardColor = cardColor,
                     onRequestScan = {
                         if (uiState.connectionState is SmartCubeConnectionState.Scanning) {
                             viewModel.stopScan()
@@ -371,6 +448,7 @@ fun SmartCubeScreen(
 @Composable
 private fun DisconnectedSmartCubeContent(
     uiState: SmartCubeUiState,
+    cardColor: Color,
     onRequestScan: () -> Unit,
     onConnect: (DiscoveredSmartCube) -> Unit,
     onContinueAnyway: () -> Unit,
@@ -391,7 +469,7 @@ private fun DisconnectedSmartCubeContent(
             // Radar hero card — original monochrome surface, NO 3D virtual cube shown here
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = cardColor,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -533,7 +611,7 @@ private fun DisconnectedSmartCubeContent(
         ) { brand ->
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = cardColor,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -584,17 +662,22 @@ private fun DisconnectedSmartCubeContent(
 /**
  * V1.0.0 "Continue Anyway" workspace when no real BLE smart cube is connected.
  * Strictly renders NO 3D virtual cube — ONLY:
- * - Timer (tap to start/stop)
- * - Scrambler
+ * - Timer + WCA Inspection countdown
+ * - Scrambler + quick Inspection toggle
  * - Small 2D scramble preview
  * - Vertical 3-dots menu in top header (Settings, Configs, Music, Changelog, Connect Cube)
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NoCubeTimerWorkspace(
     uiState: SmartCubeUiState,
     timerPrecision: TimePrecision,
-    onToggleTimer: () -> Unit,
+    hasActiveWallpaper: Boolean,
+    cardColor: Color,
+    onTapTimer: () -> Unit,
+    onCancelInspection: () -> Unit,
     onResetTimer: () -> Unit,
+    onToggleInspection: (Boolean) -> Unit,
     onNewScramble: () -> Unit,
     onConnectCube: () -> Unit,
     modifier: Modifier = Modifier,
@@ -608,18 +691,46 @@ private fun NoCubeTimerWorkspace(
         }
     }
 
+    val digitText = when {
+        uiState.noCubeInspectionActive -> when (uiState.noCubeInspectionPenalty) {
+            SolvePenalty.DNF -> "DNF"
+            SolvePenalty.PLUS_TWO -> "+2"
+            SolvePenalty.NONE -> "${uiState.noCubeInspectionRemainingSec.coerceAtLeast(0)}"
+        }
+        uiState.noCubeTimerRunning -> TimeFormatter.format(uiState.noCubeElapsedMs, timerPrecision)
+        uiState.noCubeElapsedMs > 0L -> TimeFormatter.format(
+            uiState.noCubeElapsedMs,
+            timerPrecision,
+            uiState.noCubeLastPenalty,
+        )
+        else -> TimeFormatter.format(0L, timerPrecision)
+    }
+
+    val digitColor = when {
+        uiState.noCubeInspectionActive && uiState.noCubeInspectionWarningLevel >= 3 -> Color(0xFFD94848)
+        uiState.noCubeInspectionActive && uiState.noCubeInspectionWarningLevel >= 1 -> Color(0xFFD9822B)
+        else -> MaterialTheme.colorScheme.onBackground
+    }
+
+    val hintText = when {
+        uiState.noCubeTimerRunning -> "Tap anywhere to stop"
+        uiState.noCubeInspectionActive -> "Inspecting · Tap timer to start solve"
+        uiState.inspectionEnabled -> "Tap to inspect (${uiState.inspectionDurationSec}s)"
+        else -> "Tap to start timer"
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (hasActiveWallpaper) Color.Transparent else MaterialTheme.colorScheme.background)
             .padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Sm)
             .testTag("smart_cube_no_cube_workspace"),
-        verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Md),
+        verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
     ) {
         // Original clean monochrome scrambler strip
         Surface(
             shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = cardColor,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
@@ -628,7 +739,7 @@ private fun NoCubeTimerWorkspace(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -656,96 +767,167 @@ private fun NoCubeTimerWorkspace(
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                 )
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    val chipPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                     OutlinedButton(
                         onClick = onNewScramble,
-                        enabled = !uiState.scrambleLoading,
+                        enabled = !uiState.scrambleLoading && !uiState.noCubeTimerRunning && !uiState.noCubeInspectionActive,
+                        contentPadding = chipPadding,
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("smart_cube_no_cube_new_scramble"),
                     ) {
                         Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("New Scramble")
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("New Scramble", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { onToggleInspection(!uiState.inspectionEnabled) },
+                        enabled = !uiState.noCubeTimerRunning,
+                        contentPadding = chipPadding,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("smart_cube_inspection_toggle"),
+                    ) {
+                        Icon(Icons.Outlined.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (uiState.inspectionEnabled) {
+                                "Inspection: ${uiState.inspectionDurationSec}s"
+                            } else {
+                                "Inspection: Off"
+                            },
+                            maxLines = 1,
+                        )
                     }
                     OutlinedButton(
                         onClick = onConnectCube,
+                        contentPadding = chipPadding,
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("smart_cube_no_cube_troubleshoot"),
                     ) {
                         Icon(Icons.Outlined.Bluetooth, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Connect")
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Connect", maxLines = 1)
                     }
                 }
             }
         }
 
-        // Open clean original monochrome timer area (NO purple card, NO personalization, NO 3D cube)
-        Box(
+        // Open transparent timer area over wallpaper (NO purple card, NO personalization, NO 3D cube)
+        androidx.compose.foundation.layout.BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.background)
-                .clickable(onClick = onToggleTimer)
+                .background(if (hasActiveWallpaper) Color.Transparent else MaterialTheme.colorScheme.background)
+                .clickable(onClick = onTapTimer)
                 .testTag("smart_cube_no_cube_timer"),
             contentAlignment = Alignment.Center,
         ) {
+            val digitStyle = if (maxHeight < 140.dp) {
+                MaterialTheme.typography.displayMedium
+            } else {
+                MaterialTheme.typography.displayLarge
+            }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = TimeFormatter.format(uiState.noCubeElapsedMs, timerPrecision),
-                    style = MaterialTheme.typography.displayLarge.copy(
+                    text = digitText,
+                    style = digitStyle.copy(
                         fontWeight = FontWeight.Bold,
                         fontFeatureSettings = "tnum",
                         letterSpacing = 0.5.sp,
+                        shadow = if (hasActiveWallpaper) {
+                            Shadow(
+                                color = Color.Black.copy(alpha = 0.72f),
+                                offset = Offset(0f, 2f),
+                                blurRadius = 6f,
+                            )
+                        } else {
+                            null
+                        },
                     ),
-                    color = MaterialTheme.colorScheme.onBackground,
+                    color = digitColor,
                     maxLines = 1,
                 )
                 Text(
-                    text = if (uiState.noCubeTimerRunning) "Tap anywhere to stop" else "Tap to start timer",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = hintText,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        shadow = if (hasActiveWallpaper) {
+                            Shadow(
+                                color = Color.Black.copy(alpha = 0.7f),
+                                offset = Offset(0f, 1f),
+                                blurRadius = 4f,
+                            )
+                        } else {
+                            null
+                        },
+                    ),
+                    color = if (hasActiveWallpaper) {
+                        MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    textAlign = TextAlign.Center,
                 )
-                if (!uiState.noCubeTimerRunning && uiState.noCubeElapsedMs > 0L) {
-                    OutlinedButton(
-                        onClick = onResetTimer,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Text("Reset")
-                    }
-                }
             }
         }
 
-        // Small clean monochrome 2D scramble preview (NO 3D virtual cube)
-        Box(
+        // Bottom controls row: Inspection Cancel / Reset on the left, clean 2D scramble preview on the right (NO 3D cube)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = SwiftCubeSpacing.Sm),
-            contentAlignment = Alignment.CenterEnd,
+                .padding(bottom = SwiftCubeSpacing.Xs),
+            horizontalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
+            verticalAlignment = Alignment.Bottom,
         ) {
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (uiState.noCubeInspectionActive) {
+                    OutlinedButton(
+                        onClick = onCancelInspection,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("smart_cube_cancel_inspection_button"),
+                    ) {
+                        Text("Cancel Inspection", maxLines = 1)
+                    }
+                } else if (!uiState.noCubeTimerRunning && (uiState.noCubeElapsedMs > 0L || uiState.noCubeLastPenalty != SolvePenalty.NONE)) {
+                    OutlinedButton(
+                        onClick = onResetTimer,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("smart_cube_no_cube_reset_button"),
+                    ) {
+                        Text("Reset", maxLines = 1)
+                    }
+                }
+            }
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = cardColor,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
-                    .widthIn(min = 148.dp, max = 188.dp)
-                    .height(112.dp)
+                    .widthIn(min = 140.dp, max = 176.dp)
+                    .height(96.dp)
                     .testTag("smart_cube_no_cube_2d_preview"),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(8.dp),
+                        .padding(6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     ScrambleDiagram2D(
@@ -835,6 +1017,8 @@ private fun ConnectedSmartCubeContent(
     viewModel: SmartCubeViewModel,
     appearance: CubeAppearanceConfig,
     timerPrecision: TimePrecision,
+    hasActiveWallpaper: Boolean,
+    cardColor: Color,
     modifier: Modifier = Modifier,
 ) {
     val conn = uiState.connectionState as? SmartCubeConnectionState.Connected
@@ -842,7 +1026,7 @@ private fun ConnectedSmartCubeContent(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (hasActiveWallpaper) Color.Transparent else MaterialTheme.colorScheme.background)
             .padding(horizontal = SwiftCubeSpacing.Base, vertical = SwiftCubeSpacing.Xs)
             .testTag("smart_cube_connected_view"),
         verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm),
@@ -850,7 +1034,7 @@ private fun ConnectedSmartCubeContent(
         // Original monochrome device telemetry strip
         Surface(
             shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = cardColor,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -900,7 +1084,7 @@ private fun ConnectedSmartCubeContent(
         if (uiState.scrambleText.isNotBlank()) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = cardColor,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -950,10 +1134,31 @@ private fun ConnectedSmartCubeContent(
                     .fillMaxSize()
                     .testTag("smart_cube_virtual_3d"),
             )
-            // Compact original monochrome timer & TPS badge
+            // Compact original monochrome timer & inspection/TPS badge
+            val badgeTimeText = if (uiState.solvePhase == SmartCubeSolvePhase.INSPECTION) {
+                when (uiState.connectedInspectionPenalty) {
+                    SolvePenalty.DNF -> "DNF"
+                    SolvePenalty.PLUS_TWO -> "+2"
+                    SolvePenalty.NONE -> "${uiState.connectedInspectionRemainingSec.coerceAtLeast(0)}"
+                }
+            } else {
+                TimeFormatter.format(uiState.elapsedMs, timerPrecision, uiState.lastSolvePenalty)
+            }
+            val badgeColor = when {
+                uiState.solvePhase == SmartCubeSolvePhase.INSPECTION &&
+                    uiState.connectedInspectionWarningLevel >= 3 -> Color(0xFFD94848)
+                uiState.solvePhase == SmartCubeSolvePhase.INSPECTION &&
+                    uiState.connectedInspectionWarningLevel >= 1 -> Color(0xFFD9822B)
+                else -> MaterialTheme.colorScheme.onSurface
+            }
+            val badgeSubtitle = if (uiState.solvePhase == SmartCubeSolvePhase.INSPECTION) {
+                "Inspecting · Turn any face to start"
+            } else {
+                "${uiState.solvePhase.label} · ${uiState.moveHistory.size} moves · ${"%.1f".format(uiState.tps)} TPS"
+            }
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -964,16 +1169,16 @@ private fun ConnectedSmartCubeContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = TimeFormatter.format(uiState.elapsedMs, timerPrecision),
+                        text = badgeTimeText,
                         style = MaterialTheme.typography.headlineMedium.copy(
                             fontWeight = FontWeight.Bold,
                             fontFeatureSettings = "tnum",
                             letterSpacing = 0.5.sp,
                         ),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = badgeColor,
                     )
                     Text(
-                        text = "${uiState.solvePhase.label} · ${uiState.moveHistory.size} moves · ${"%.1f".format(uiState.tps)} TPS",
+                        text = badgeSubtitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -990,6 +1195,27 @@ private fun ConnectedSmartCubeContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (uiState.solvePhase == SmartCubeSolvePhase.INSPECTION) {
+                OutlinedButton(
+                    onClick = viewModel::cancelConnectedInspection,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("smart_cube_connected_cancel_inspect_button"),
+                ) {
+                    Text("Cancel Inspect")
+                }
+            } else if (uiState.inspectionEnabled && uiState.solvePhase != SmartCubeSolvePhase.RUNNING) {
+                OutlinedButton(
+                    onClick = viewModel::startConnectedInspection,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("smart_cube_connected_inspect_button"),
+                ) {
+                    Icon(Icons.Outlined.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Inspect (${uiState.inspectionDurationSec}s)")
+                }
+            }
             OutlinedButton(
                 onClick = viewModel::resetToSolved,
                 modifier = Modifier

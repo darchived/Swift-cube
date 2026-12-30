@@ -40,6 +40,17 @@ data class SmartCubeUiState(
     val continueWithoutCube: Boolean = false,
     val noCubeTimerRunning: Boolean = false,
     val noCubeElapsedMs: Long = 0L,
+    val inspectionEnabled: Boolean = true,
+    val inspectionDurationSec: Int = 15,
+    val noCubeInspectionActive: Boolean = false,
+    val noCubeInspectionRemainingSec: Int = 15,
+    val noCubeInspectionPenalty: SolvePenalty = SolvePenalty.NONE,
+    val noCubeInspectionWarningLevel: Int = 0,
+    val noCubeLastPenalty: SolvePenalty = SolvePenalty.NONE,
+    val connectedInspectionRemainingSec: Int = 15,
+    val connectedInspectionPenalty: SolvePenalty = SolvePenalty.NONE,
+    val connectedInspectionWarningLevel: Int = 0,
+    val lastSolvePenalty: SolvePenalty = SolvePenalty.NONE,
 ) {
     /**
      * Strict CubePulse rule: NEVER reveal the virtual 3D AR cube unless a real BLE
@@ -151,6 +162,7 @@ class SmartCubeViewModel(
 
     fun enterNoCubeMode() {
         bleManager.stopScan()
+        stopConnectedInspectionLoop()
         _uiState.update {
             it.copy(
                 continueWithoutCube = true,
@@ -164,49 +176,280 @@ class SmartCubeViewModel(
 
     fun exitNoCubeMode() {
         stopNoCubeTimerLoop()
+        stopNoCubeInspectionLoop()
         _uiState.update {
             it.copy(
                 continueWithoutCube = false,
                 noCubeTimerRunning = false,
+                noCubeInspectionActive = false,
             )
         }
     }
 
+    fun syncInspectionConfig(enabled: Boolean, durationSec: Int) {
+        val safeSec = durationSec.coerceIn(5, 60)
+        _uiState.update { state ->
+            val cancelNoCubeInsp = !enabled && state.noCubeInspectionActive
+            val cancelConnInsp = !enabled && state.solvePhase == SmartCubeSolvePhase.INSPECTION
+            if (cancelNoCubeInsp) stopNoCubeInspectionLoop()
+            if (cancelConnInsp) stopConnectedInspectionLoop()
+            state.copy(
+                inspectionEnabled = enabled,
+                inspectionDurationSec = safeSec,
+                noCubeInspectionActive = if (cancelNoCubeInsp) false else state.noCubeInspectionActive,
+                noCubeInspectionRemainingSec = if (!state.noCubeInspectionActive) safeSec else state.noCubeInspectionRemainingSec,
+                solvePhase = if (cancelConnInsp) SmartCubeSolvePhase.READY else state.solvePhase,
+                connectedInspectionRemainingSec = if (state.solvePhase != SmartCubeSolvePhase.INSPECTION) safeSec else state.connectedInspectionRemainingSec,
+            )
+        }
+    }
+
+    fun setInspectionEnabled(enabled: Boolean) {
+        syncInspectionConfig(enabled, _uiState.value.inspectionDurationSec)
+    }
+
     fun toggleNoCubeTimer() {
+        onNoCubeTimerTap()
+    }
+
+    fun onNoCubeTimerTap() {
         val current = _uiState.value
-        if (current.noCubeTimerRunning) {
-            stopNoCubeTimerLoop()
-            val finalMs = (monotonicClockMs() - noCubeStartMs).coerceAtLeast(1L)
-            _uiState.update {
-                it.copy(
-                    noCubeTimerRunning = false,
-                    noCubeElapsedMs = finalMs,
-                )
+        val now = monotonicClockMs()
+        when {
+            current.noCubeTimerRunning -> {
+                stopNoCubeTimerLoop()
+                val finalMs = (now - noCubeStartMs).coerceAtLeast(1L)
+                _uiState.update {
+                    it.copy(
+                        noCubeTimerRunning = false,
+                        noCubeElapsedMs = finalMs,
+                    )
+                }
             }
-        } else {
-            noCubeStartMs = monotonicClockMs()
-            _uiState.update {
-                it.copy(
-                    noCubeTimerRunning = true,
-                    noCubeElapsedMs = 0L,
+            current.noCubeInspectionActive -> {
+                stopNoCubeInspectionLoop()
+                val (_, _, accruedPenalty) = computeInspectionState(
+                    elapsedMs = (now - noCubeInspectionStartMs).coerceAtLeast(0L),
+                    durationSec = current.inspectionDurationSec,
                 )
+                noCubeStartMs = now
+                _uiState.update {
+                    it.copy(
+                        noCubeInspectionActive = false,
+                        noCubeTimerRunning = true,
+                        noCubeElapsedMs = 0L,
+                        noCubeLastPenalty = accruedPenalty,
+                    )
+                }
+                startNoCubeTimerLoop()
             }
-            startNoCubeTimerLoop()
+            current.inspectionEnabled -> {
+                noCubeInspectionStartMs = now
+                _uiState.update {
+                    it.copy(
+                        noCubeInspectionActive = true,
+                        noCubeInspectionRemainingSec = current.inspectionDurationSec,
+                        noCubeInspectionPenalty = SolvePenalty.NONE,
+                        noCubeInspectionWarningLevel = 0,
+                        noCubeLastPenalty = SolvePenalty.NONE,
+                        noCubeElapsedMs = 0L,
+                    )
+                }
+                startNoCubeInspectionLoop()
+            }
+            else -> {
+                noCubeStartMs = now
+                _uiState.update {
+                    it.copy(
+                        noCubeTimerRunning = true,
+                        noCubeElapsedMs = 0L,
+                        noCubeLastPenalty = SolvePenalty.NONE,
+                    )
+                }
+                startNoCubeTimerLoop()
+            }
+        }
+    }
+
+    fun cancelNoCubeInspection() {
+        stopNoCubeInspectionLoop()
+        _uiState.update {
+            it.copy(
+                noCubeInspectionActive = false,
+                noCubeInspectionRemainingSec = it.inspectionDurationSec,
+                noCubeInspectionPenalty = SolvePenalty.NONE,
+                noCubeInspectionWarningLevel = 0,
+                noCubeLastPenalty = SolvePenalty.NONE,
+            )
         }
     }
 
     fun resetNoCubeTimer() {
         stopNoCubeTimerLoop()
+        stopNoCubeInspectionLoop()
         _uiState.update {
             it.copy(
                 noCubeTimerRunning = false,
                 noCubeElapsedMs = 0L,
+                noCubeInspectionActive = false,
+                noCubeInspectionRemainingSec = it.inspectionDurationSec,
+                noCubeInspectionPenalty = SolvePenalty.NONE,
+                noCubeInspectionWarningLevel = 0,
+                noCubeLastPenalty = SolvePenalty.NONE,
+            )
+        }
+    }
+
+    fun startConnectedInspection() {
+        val current = _uiState.value
+        if (!current.connectionState.isConnected || current.solvePhase == SmartCubeSolvePhase.RUNNING) return
+        val now = monotonicClockMs()
+        connectedInspectionStartMs = now
+        _uiState.update {
+            it.copy(
+                solvePhase = SmartCubeSolvePhase.INSPECTION,
+                elapsedMs = 0L,
+                moveHistory = emptyList(),
+                lastMove = null,
+                savedLastSolve = false,
+                lastSolvePenalty = SolvePenalty.NONE,
+                connectedInspectionRemainingSec = current.inspectionDurationSec,
+                connectedInspectionPenalty = SolvePenalty.NONE,
+                connectedInspectionWarningLevel = 0,
+                statusNote = "Inspecting (${current.inspectionDurationSec}s) — turn any face to start.",
+            )
+        }
+        startConnectedInspectionLoop()
+    }
+
+    fun cancelConnectedInspection() {
+        stopConnectedInspectionLoop()
+        _uiState.update {
+            it.copy(
+                solvePhase = SmartCubeSolvePhase.READY,
+                connectedInspectionRemainingSec = it.inspectionDurationSec,
+                connectedInspectionPenalty = SolvePenalty.NONE,
+                connectedInspectionWarningLevel = 0,
+                lastSolvePenalty = SolvePenalty.NONE,
+                statusNote = null,
             )
         }
     }
 
     private var noCubeTimerJob: Job? = null
     private var noCubeStartMs: Long = 0L
+    private var noCubeInspectionJob: Job? = null
+    private var noCubeInspectionStartMs: Long = 0L
+    private var connectedInspectionJob: Job? = null
+    private var connectedInspectionStartMs: Long = 0L
+
+    private fun computeInspectionState(elapsedMs: Long, durationSec: Int): Triple<Int, Int, SolvePenalty> {
+        val durationMs = durationSec.coerceIn(5, 60) * 1_000L
+        val remainingSec = kotlin.math.ceil((durationMs - elapsedMs) / 1_000.0).toInt()
+        val penalty = when {
+            elapsedMs >= durationMs + 2_000L -> SolvePenalty.DNF
+            elapsedMs >= durationMs -> SolvePenalty.PLUS_TWO
+            else -> SolvePenalty.NONE
+        }
+        val warningLevel = when {
+            elapsedMs >= durationMs + 2_000L -> 4
+            elapsedMs >= durationMs -> 3
+            elapsedMs >= (durationSec - 3).coerceAtLeast(1) * 1_000L -> 2
+            elapsedMs >= (durationSec - 7).coerceAtLeast(1) * 1_000L -> 1
+            else -> 0
+        }
+        return Triple(remainingSec, warningLevel, penalty)
+    }
+
+    internal fun tickInspectionsForTest() {
+        val now = monotonicClockMs()
+        _uiState.update { st ->
+            var updated = st
+            if (st.noCubeInspectionActive) {
+                val (rem, warn, pen) = computeInspectionState(
+                    elapsedMs = (now - noCubeInspectionStartMs).coerceAtLeast(0L),
+                    durationSec = st.inspectionDurationSec,
+                )
+                updated = updated.copy(
+                    noCubeInspectionRemainingSec = rem,
+                    noCubeInspectionWarningLevel = warn,
+                    noCubeInspectionPenalty = pen,
+                )
+            }
+            if (st.solvePhase == SmartCubeSolvePhase.INSPECTION) {
+                val (rem, warn, pen) = computeInspectionState(
+                    elapsedMs = (now - connectedInspectionStartMs).coerceAtLeast(0L),
+                    durationSec = st.inspectionDurationSec,
+                )
+                updated = updated.copy(
+                    connectedInspectionRemainingSec = rem,
+                    connectedInspectionWarningLevel = warn,
+                    connectedInspectionPenalty = pen,
+                )
+            }
+            updated
+        }
+    }
+
+    private fun startNoCubeInspectionLoop() {
+        noCubeInspectionJob?.cancel()
+        noCubeInspectionJob = viewModelScope.launch {
+            while (true) {
+                delay(100L)
+                val now = monotonicClockMs()
+                _uiState.update { st ->
+                    if (!st.noCubeInspectionActive) {
+                        st
+                    } else {
+                        val (rem, warn, pen) = computeInspectionState(
+                            elapsedMs = (now - noCubeInspectionStartMs).coerceAtLeast(0L),
+                            durationSec = st.inspectionDurationSec,
+                        )
+                        st.copy(
+                            noCubeInspectionRemainingSec = rem,
+                            noCubeInspectionWarningLevel = warn,
+                            noCubeInspectionPenalty = pen,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopNoCubeInspectionLoop() {
+        noCubeInspectionJob?.cancel()
+        noCubeInspectionJob = null
+    }
+
+    private fun startConnectedInspectionLoop() {
+        connectedInspectionJob?.cancel()
+        connectedInspectionJob = viewModelScope.launch {
+            while (true) {
+                delay(100L)
+                val now = monotonicClockMs()
+                _uiState.update { st ->
+                    if (st.solvePhase != SmartCubeSolvePhase.INSPECTION) {
+                        st
+                    } else {
+                        val (rem, warn, pen) = computeInspectionState(
+                            elapsedMs = (now - connectedInspectionStartMs).coerceAtLeast(0L),
+                            durationSec = st.inspectionDurationSec,
+                        )
+                        st.copy(
+                            connectedInspectionRemainingSec = rem,
+                            connectedInspectionWarningLevel = warn,
+                            connectedInspectionPenalty = pen,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopConnectedInspectionLoop() {
+        connectedInspectionJob?.cancel()
+        connectedInspectionJob = null
+    }
 
     private fun startNoCubeTimerLoop() {
         noCubeTimerJob?.cancel()
@@ -232,6 +475,7 @@ class SmartCubeViewModel(
 
     fun disconnect() {
         stopTimerLoop()
+        stopConnectedInspectionLoop()
         bleManager.disconnect()
         _uiState.update {
             it.copy(
@@ -241,6 +485,9 @@ class SmartCubeViewModel(
                 moveHistory = emptyList(),
                 lastMove = null,
                 activeTurnAnimation = null,
+                lastSolvePenalty = SolvePenalty.NONE,
+                connectedInspectionPenalty = SolvePenalty.NONE,
+                connectedInspectionWarningLevel = 0,
             )
         }
     }
@@ -251,6 +498,7 @@ class SmartCubeViewModel(
 
     fun resetToSolved() {
         stopTimerLoop()
+        stopConnectedInspectionLoop()
         _uiState.update {
             it.copy(
                 cubeState = CubeState.solved(3),
@@ -261,6 +509,9 @@ class SmartCubeViewModel(
                 elapsedMs = 0L,
                 scrambleMatched = false,
                 savedLastSolve = false,
+                lastSolvePenalty = SolvePenalty.NONE,
+                connectedInspectionPenalty = SolvePenalty.NONE,
+                connectedInspectionWarningLevel = 0,
                 statusNote = "Synced virtual cube to solved state.",
             )
         }
@@ -273,6 +524,7 @@ class SmartCubeViewModel(
                 is ScrambleResult.Success -> {
                     targetScrambledState = CubeState.solved(3).applyScramble(res.notation)
                     stopTimerLoop()
+                    stopConnectedInspectionLoop()
                     _uiState.update {
                         it.copy(
                             scrambleText = res.notation,
@@ -282,6 +534,7 @@ class SmartCubeViewModel(
                             elapsedMs = 0L,
                             moveHistory = emptyList(),
                             savedLastSolve = false,
+                            lastSolvePenalty = SolvePenalty.NONE,
                         )
                     }
                 }
@@ -320,7 +573,7 @@ class SmartCubeViewModel(
                     eventId = CubeEvent.THREE.id,
                     sessionId = session.id,
                     rawTimeMs = current.elapsedMs,
-                    penalty = SolvePenalty.NONE,
+                    penalty = current.lastSolvePenalty,
                     scramble = current.scrambleText,
                     note = "Smart Cube AR · $deviceName (${current.moveHistory.size} moves)",
                 )
@@ -358,18 +611,38 @@ class SmartCubeViewModel(
         var nextMatched = state.scrambleMatched
         var nextSaved = state.savedLastSolve
         var nextNote = state.statusNote
+        var nextPenalty = state.lastSolvePenalty
 
-        if (state.solvePhase == SmartCubeSolvePhase.READY) {
+        if (state.solvePhase == SmartCubeSolvePhase.INSPECTION) {
+            stopConnectedInspectionLoop()
+            val (_, _, accruedPenalty) = computeInspectionState(
+                elapsedMs = (now - connectedInspectionStartMs).coerceAtLeast(0L),
+                durationSec = state.inspectionDurationSec,
+            )
+            solveStartMs = now
+            nextPhase = SmartCubeSolvePhase.RUNNING
+            nextElapsed = 0L
+            nextHistory = listOf(event.moveNotation)
+            nextSaved = false
+            nextPenalty = accruedPenalty
+            nextNote = null
+            startTimerLoop()
+        } else if (state.solvePhase == SmartCubeSolvePhase.READY) {
             val target = targetScrambledState
             if (!nextMatched && target != null && afterState == target) {
                 nextMatched = true
                 nextHistory = emptyList()
-                nextNote = "Scramble matched — turn any face to start."
+                nextNote = if (state.inspectionEnabled) {
+                    "Scramble matched — tap Inspect or turn any face to start."
+                } else {
+                    "Scramble matched — turn any face to start."
+                }
             } else {
                 solveStartMs = now
                 nextPhase = SmartCubeSolvePhase.RUNNING
                 nextElapsed = 0L
                 nextSaved = false
+                nextPenalty = SolvePenalty.NONE
                 startTimerLoop()
             }
         } else if (state.solvePhase == SmartCubeSolvePhase.SOLVED) {
@@ -380,6 +653,7 @@ class SmartCubeViewModel(
             nextHistory = listOf(event.moveNotation)
             nextSaved = false
             nextMatched = false
+            nextPenalty = SolvePenalty.NONE
             startTimerLoop()
         } else if (state.solvePhase == SmartCubeSolvePhase.RUNNING) {
             nextElapsed = (now - solveStartMs).coerceAtLeast(1L)
@@ -409,6 +683,7 @@ class SmartCubeViewModel(
                 scrambleMatched = nextMatched,
                 savedLastSolve = nextSaved,
                 statusNote = nextNote,
+                lastSolvePenalty = nextPenalty,
             )
         }
     }
@@ -437,7 +712,9 @@ class SmartCubeViewModel(
 
     override fun onCleared() {
         stopTimerLoop()
+        stopConnectedInspectionLoop()
         stopNoCubeTimerLoop()
+        stopNoCubeInspectionLoop()
         bleManager.stopScan()
         super.onCleared()
     }

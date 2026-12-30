@@ -157,6 +157,7 @@ sealed interface SmartCubeConnectionState {
 
 enum class SmartCubeSolvePhase(val label: String) {
     READY("Waiting for first turn"),
+    INSPECTION("Inspecting"),
     RUNNING("Solving"),
     SOLVED("Solved"),
 }

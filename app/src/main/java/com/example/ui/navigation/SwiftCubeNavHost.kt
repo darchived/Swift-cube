@@ -269,15 +269,16 @@ fun SwiftCubeAppShell(
         activeThemeCfg.isUsingLiveWallpaper ||
         activeThemeCfg.hasBuiltInWallpaperOverride ||
         activeThemeCfg.backgroundType != AppBackgroundType.THEME_DEFAULT
-    val rootSurfaceColor = if (isSmartCubeRoute) {
-        Color(0xFF0A0A0A)
-    } else if (hasActiveWallpaper) {
+    val rootSurfaceColor = if (hasActiveWallpaper) {
         Color.Transparent
+    } else if (isSmartCubeRoute) {
+        Color(0xFF0A0A0A)
     } else {
         MaterialTheme.colorScheme.background
     }
     androidx.compose.runtime.LaunchedEffect(isSmartCubeRoute) {
-        onImmersiveArChanged(isSmartCubeRoute)
+        // Keep the user's selected wallpaper visible behind Smart Cube AR too.
+        onImmersiveArChanged(false)
     }
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose { onImmersiveArChanged(false) }
@@ -821,6 +822,12 @@ private fun SwiftCubeNavHost(
                     initialScramble = active3x3Scramble,
                     appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
                     timerPrecision = timerUiState?.settings?.precision ?: TimePrecision.CENTISECONDS,
+                    inspectionEnabled = timerUiState?.settings?.inspectionEnabled ?: true,
+                    inspectionDurationSec = timerUiState?.settings?.inspectionDurationSec ?: 15,
+                    inspectionAudioAlerts = timerUiState?.settings?.inspectionAudioAlerts ?: true,
+                    onToggleInspection = timerViewModel?.let { tvm ->
+                        { enabled -> tvm.updateSettings { it.copy(inspectionEnabled = enabled) } }
+                    },
                     onBack = { navController.popBackStack() },
                     onOpenSettings = { navController.navigate(PlatformModules.ROUTE_SETTINGS) },
                     onOpenConfigArchive = { navController.navigate(PlatformModules.ROUTE_CONFIG_ARCHIVE) },
@@ -843,6 +850,12 @@ private fun SwiftCubeNavHost(
                     initialScramble = active3x3Scramble,
                     appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
                     timerPrecision = timerUiState?.settings?.precision ?: TimePrecision.CENTISECONDS,
+                    inspectionEnabled = timerUiState?.settings?.inspectionEnabled ?: true,
+                    inspectionDurationSec = timerUiState?.settings?.inspectionDurationSec ?: 15,
+                    inspectionAudioAlerts = timerUiState?.settings?.inspectionAudioAlerts ?: true,
+                    onToggleInspection = timerViewModel?.let { tvm ->
+                        { enabled -> tvm.updateSettings { it.copy(inspectionEnabled = enabled) } }
+                    },
                     onBack = { navController.popBackStack() },
                     onOpenSettings = { navController.navigate(PlatformModules.ROUTE_SETTINGS) },
                     onOpenConfigArchive = { navController.navigate(PlatformModules.ROUTE_CONFIG_ARCHIVE) },
@@ -864,6 +877,12 @@ private fun SwiftCubeNavHost(
                     initialScramble = active3x3Scramble,
                     appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
                     timerPrecision = timerUiState?.settings?.precision ?: TimePrecision.CENTISECONDS,
+                    inspectionEnabled = timerUiState?.settings?.inspectionEnabled ?: true,
+                    inspectionDurationSec = timerUiState?.settings?.inspectionDurationSec ?: 15,
+                    inspectionAudioAlerts = timerUiState?.settings?.inspectionAudioAlerts ?: true,
+                    onToggleInspection = timerViewModel?.let { tvm ->
+                        { enabled -> tvm.updateSettings { it.copy(inspectionEnabled = enabled) } }
+                    },
                     onBack = { navController.popBackStack() },
                     onOpenSettings = { navController.navigate(PlatformModules.ROUTE_SETTINGS) },
                     onOpenConfigArchive = { navController.navigate(PlatformModules.ROUTE_CONFIG_ARCHIVE) },

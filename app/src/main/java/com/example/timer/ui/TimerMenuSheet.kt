@@ -102,6 +102,7 @@ fun TimerMenuSheet(
     onOpenChangelog: () -> Unit = {},
     externalTimerStatusLabel: String? = null,
     onToggleFullscreen: () -> Unit,
+    onUpdateSettingsInspection: (Boolean) -> Unit = {},
     onUpdateStyle: ((com.example.timer.model.TimerStyleConfig) -> com.example.timer.model.TimerStyleConfig) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -441,6 +442,13 @@ fun TimerMenuSheet(
             Column(verticalArrangement = Arrangement.spacedBy(SwiftCubeSpacing.Sm)) {
                 SectionHeader(title = "7. Display and Layout")
                 HairlinePanel {
+                    MenuSwitchRow(
+                        title = "WCA Inspection (${uiState.settings.inspectionDurationSec}s)",
+                        checked = uiState.settings.inspectionEnabled,
+                        onCheckedChange = { v -> onUpdateSettingsInspection(v) },
+                        testTag = "menu_toggle_inspection",
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     MenuSwitchRow(
                         title = "Fullscreen mode",
                         checked = uiState.settings.fullscreenMode,
