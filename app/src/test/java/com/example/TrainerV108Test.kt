@@ -17,6 +17,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * SWIFT CUBE Trainer v1.0.8-testing verification suite.
@@ -24,6 +27,8 @@ import org.junit.Test
  * OLL/PLL starting-state invariants, playback restoration, method independence,
  * notations coverage, and progress persistence serialization.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class TrainerV108Test {
 
     @Test

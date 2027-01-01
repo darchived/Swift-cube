@@ -86,8 +86,8 @@ jobs:
             echo "Computed versionCode out of allowed monotonic range (>= 15): ($CI_VERSION_CODE)" >&2
             exit 1
           fi
-          CI_VERSION_NAME="1.0.2"
-          CI_DISPLAY_VERSION="v1.0.2"
+          CI_VERSION_NAME="1.0.8-testing"
+          CI_DISPLAY_VERSION="v1.0.8-testing"
           BUILD_DATE_UTC="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
 
           echo "CI_VERSION_CODE=${CI_VERSION_CODE}" >> "$GITHUB_ENV"

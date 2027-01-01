@@ -440,8 +440,10 @@ class SwiftCubePhase5Test {
         composeTestRule.onNodeWithTag("home_row_method_book").performScrollTo().assertTextContains("4-stage coach", substring = true)
         composeTestRule.onNodeWithTag("home_row_method_book").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Method Book").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("method_book_back_button").performClick()
+        composeTestRule.onNodeWithTag("trainer_home_algorithms").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("trainer_home_methods").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("trainer_home_notations").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("trainer_header_back").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("home_row_method_book").assertIsDisplayed()
     }
