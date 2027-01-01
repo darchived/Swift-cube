@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -836,25 +837,17 @@ private fun SwiftCubeNavHost(
             }
         }
         composable(PlatformModules.ROUTE_METHOD_BOOK) {
-            if (methodBookViewModel != null && methodBookUiState != null) {
-                MethodBookScreen(
-                    uiState = methodBookUiState,
-                    viewModel = methodBookViewModel,
-                    appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
-                    onSendStateToPlayground = { cubeState ->
-                        playgroundViewModel?.restoreCubeStateFromJson(cubeState.serialize())
-                        navController.navigate(PlatformModules.ROUTE_PLAYGROUND)
-                    },
-                    onOpenAssistant = { navController.navigate(PlatformModules.ROUTE_ASSISTANT) },
-                    onBack = { navController.popBackStack() },
-                )
-            } else {
-                val methodModule = PlatformModules.findById("method_book") ?: PlatformModules.all.first()
-                ModuleStatusScreen(
-                    module = methodModule,
-                    onBack = { navController.popBackStack() },
-                )
+            val trainerContext = LocalContext.current
+            val trainerRepo = remember(trainerContext) {
+                com.example.trainer.DataStoreTrainerProgressRepository.create(trainerContext)
             }
+            val trainerVm: com.example.trainer.TrainerViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+                factory = com.example.trainer.TrainerViewModel.Factory(trainerRepo),
+            )
+            com.example.trainer.TrainerRootScreen(
+                viewModel = trainerVm,
+                onExitTrainer = { navController.popBackStack() },
+            )
         }
         composable(PlatformModules.ROUTE_TRAINING) {
             if (trainingViewModel != null && trainingUiState != null) {

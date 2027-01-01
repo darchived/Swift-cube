@@ -17,8 +17,8 @@ android {
     minSdk = 24
     targetSdk = 37
     val baseVersionCode = 15
-    val baseVersionName = "1.0.2"
-    val baseDisplayVersion = "v1.0.2"
+    val baseVersionName = "1.0.8-testing"
+    val baseDisplayVersion = "v1.0.8-testing"
     val ciVersionCode = System.getenv("CI_VERSION_CODE")?.toIntOrNull()?.takeIf { it in baseVersionCode..2_100_000_000 }
     val ciVersionName = System.getenv("CI_VERSION_NAME")?.takeIf { it.isNotBlank() }
     val ciDisplayVersion = System.getenv("CI_DISPLAY_VERSION")?.takeIf { it.isNotBlank() }?.replace("\"", "")

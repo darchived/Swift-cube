@@ -9,7 +9,7 @@ object AppVersion {
     val applicationId: String = BuildConfig.APPLICATION_ID
     const val PUBLISHER = "ST3RLIGHT"
     const val TEAM = "STARDEVS"
-    const val RELEASE_VERSION = "v1.0.2"
-    const val CURRENT_PHASE = "v1.0.2 — Personalization Engine"
-    const val RELEASE_STATUS = "Debug build verified; production signing & device install pending"
+    const val RELEASE_VERSION = "v1.0.8-testing"
+    const val CURRENT_PHASE = "v1.0.8-testing — SWIFT CUBE Trainer Rebuild"
+    const val RELEASE_STATUS = "Private testing build pending user review & GitHub approval"
 }
