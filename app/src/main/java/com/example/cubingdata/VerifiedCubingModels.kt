@@ -39,7 +39,7 @@ data class VerifiedOllCase(
     val difficulty: String,
 ) {
     val setupNotation: String by lazy {
-        VerifiedCubeMath.setupYellowOnTop(alg)
+        VerifiedCubeMath.setupOllWithPll(number, alg)
     }
 
     val symmetryWeight4ths: Int by lazy {
@@ -121,13 +121,69 @@ data class NotationGuideToken(
  * Pure mathematical helper computing Yellow-on-top setups and exact WCA uniform random-state
  * symmetry orbits directly from CubeState permutations — zero hardcoded/fabricated weights.
  */
+data class MatchedPllContinuation(
+    val pllCase: VerifiedPllCase,
+    val preAufToken: String?,
+    val fullMovesNotation: String,
+)
+
 object VerifiedCubeMath {
 
-    fun yellowTopSolvedBase(): CubeState = CubeState.solved(3).applyScramble("z2")
+    fun yellowTopSolvedBase(): CubeState = CubeState.solvedYellowTop(3)
 
     fun setupYellowOnTop(alg: String): String {
         val inv = CubeState.invertNotation(alg, 3) ?: return "z2"
         return "z2 $inv"
+    }
+
+    /**
+     * Generates a unique pre-OLL setup seeded with a real non-trivial unsolved PLL permutation
+     * (`z2 + inv(pll) + preAuf + inv(oll)`), so executing [alg] orients U yellow and preserves F2L
+     * while leaving the cube NOT yet solved and ready for matching PLL continuation.
+     */
+    fun setupOllWithPll(ollNumber: Int, alg: String): String {
+        val invOll = CubeState.invertNotation(alg, 3) ?: return "z2"
+        val pllList = VerifiedPllCatalog.all
+        if (pllList.isEmpty()) return "z2 $invOll"
+        val pll = pllList[(ollNumber - 1).coerceAtLeast(0) % pllList.size]
+        val invPll = CubeState.invertNotation(pll.alg, 3) ?: return "z2 $invOll"
+        val aufOptions = listOf("", "U", "U'", "U2")
+        val preAuf = aufOptions[(ollNumber * 3) % aufOptions.size]
+        return if (preAuf.isEmpty()) {
+            "z2 $invPll $invOll"
+        } else {
+            "z2 $invPll $preAuf $invOll"
+        }
+    }
+
+    /**
+     * Dynamically matches the exact post-OLL [CubeState] against all 21 PLL cases
+     * (with any required pre-AUF: none, U, U', or U2). Returns null if OLL is incomplete
+     * or the cube is already solved up to AUF.
+     */
+    fun matchPostOllPll(postOllState: CubeState): MatchedPllContinuation? {
+        if (!com.example.methodbook.CubeGoalEvaluator.evaluate(postOllState, ChallengeObjective.OLL_FULL_FACE_SOLVED).isSatisfied) {
+            return null
+        }
+        if (com.example.methodbook.CubeGoalEvaluator.evaluate(postOllState, ChallengeObjective.SOLVED_UP_TO_AUF).isSatisfied) {
+            return null
+        }
+        val aufOptions = listOf("", "U", "U'", "U2")
+        for (preAuf in aufOptions) {
+            val aligned = if (preAuf.isEmpty()) postOllState else postOllState.applyScramble(preAuf)
+            for (pll in VerifiedPllCatalog.all) {
+                val solvedAttempt = aligned.applyScramble(pll.alg)
+                if (com.example.methodbook.CubeGoalEvaluator.evaluate(solvedAttempt, ChallengeObjective.SOLVED_UP_TO_AUF).isSatisfied) {
+                    val fullMoves = if (preAuf.isEmpty()) pll.alg else "$preAuf ${pll.alg}"
+                    return MatchedPllContinuation(
+                        pllCase = pll,
+                        preAufToken = preAuf.takeIf { it.isNotEmpty() },
+                        fullMovesNotation = fullMoves,
+                    )
+                }
+            }
+        }
+        return null
     }
 
     fun setupWhiteTop2x2(alg: String): String {

@@ -4,6 +4,7 @@
     <string name="nav_home">Home</string>
     <string name="nav_timer">Timer</string>
     <string name="nav_play">Play</string>
+    <string name="nav_learning_book">Learning Book</string>
     <string name="nav_community">Community</string>
     <string name="nav_settings">Settings</string>
     <string name="action_back">Back</string>
@@ -59,6 +60,8 @@
     <string name="home_quick_play_sub">3D Playground &amp; Solver active</string>
     <string name="home_quick_learn_title">Training Lab</string>
     <string name="home_quick_learn_sub">Cross · F2L · OLL/PLL active</string>
+    <string name="home_quick_learning_book_title">Learning Book</string>
+    <string name="home_quick_learning_book_sub">3D &amp; 2D Trainer · CFOP, Roux &amp; BM</string>
     <string name="home_quick_smart_cube_title">Smart Cube AR</string>
     <string name="home_quick_smart_cube_sub">BLE cube sync &amp; Continue Anyway</string>
     <string name="home_quick_social_title">Community</string>

@@ -30,6 +30,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
+import com.example.training.trainer.TrainerAlgCollectionId
+import com.example.training.trainer.TrainerArea
+import com.example.training.trainer.TrainerCubeVisualMode
+import com.example.training.trainer.TrainerLessonSpec
+import com.example.training.trainer.TrainerLessonStage
+import com.example.training.trainer.TrainerMethodTrackId
+import com.example.training.trainer.TrainerNotationGroupId
+import com.example.training.trainer.TrainerWorkspaceController
 import kotlinx.coroutines.launch
 
 class TrainingViewModel(
@@ -69,7 +77,16 @@ class TrainingViewModel(
     private var inspectionTimerJob: Job? = null
     private var liveStopwatchJob: Job? = null
 
+    private val trainerController = TrainerWorkspaceController(
+        scope = viewModelScope,
+        trainingRepository = trainingRepository,
+        buildTurnAnim = ::buildTurnAnim,
+        readState = { _uiState.value.trainer },
+        updateState = { transform -> _uiState.update { cur -> cur.copy(trainer = transform(cur.trainer)) } },
+    )
+
     init {
+        trainerController.startObservingProgress()
         viewModelScope.launch {
             combine(
                 trainingRepository.progressState,
@@ -200,6 +217,53 @@ class TrainingViewModel(
     fun dismissBanner() {
         _uiState.update { it.copy(bannerMessage = null) }
     }
+
+    // ==================== SWIFT CUBE TRAINER (V2 WORKSPACE) ====================
+
+    fun selectTrainerArea(area: TrainerArea) = trainerController.selectArea(area)
+    fun showTrainerHomeOverview() = trainerController.showHomeOverview()
+    fun selectTrainerAlgCollection(collection: TrainerAlgCollectionId) = trainerController.selectAlgCollection(collection)
+    fun backToTrainerAlgCollections() = trainerController.backToAlgCollections()
+    fun selectTrainerAlgGroupFilter(group: String?) = trainerController.selectAlgGroupFilter(group)
+    fun setTrainerAlgSearchQuery(query: String) = trainerController.setAlgSearchQuery(query)
+    fun selectTrainerMethodTrack(track: TrainerMethodTrackId) = trainerController.selectMethodTrack(track)
+    fun backToTrainerMethodsList() = trainerController.backToMethodsList()
+    fun selectTrainerNotationGroup(group: TrainerNotationGroupId) = trainerController.selectNotationGroup(group)
+    fun openTrainerLesson(lesson: TrainerLessonSpec, trackLessons: List<TrainerLessonSpec>) = trainerController.openLesson(lesson, trackLessons)
+    fun trainerCloseLesson() = trainerController.closeLesson()
+    fun selectTrainerStage(stage: TrainerLessonStage) = trainerController.selectStage(stage)
+    fun selectTrainerVisualMode(mode: TrainerCubeVisualMode) = trainerController.selectVisualMode(mode)
+    fun trainerStepperReplay() = trainerController.stepperReplay()
+    fun trainerStepperReverse() = trainerController.stepperReverse()
+    fun trainerStepperPlayPause() = trainerController.stepperPlayPause()
+    fun trainerStepperForward() = trainerController.stepperForward()
+    fun trainerStepperJumpTo(stepIndex: Int) = trainerController.stepperJumpTo(stepIndex)
+    fun trainerPracticeMove(token: String) = trainerController.practiceMove(token)
+    fun trainerPracticeParsedMove(move: ParsedCubeMove) = trainerController.practiceParsedMove(move)
+    fun trainerPracticeUndo() = trainerController.practiceUndo()
+    fun trainerPracticeReset() = trainerController.practiceReset()
+    fun trainerStartPllContinuation(fromPractice: Boolean) = trainerController.startPllContinuation(fromPractice)
+    fun trainerExitPllContinuation() = trainerController.exitPllContinuation()
+    fun trainerSetPllContPracticeMode(practiceMode: Boolean) = trainerController.setPllContinuationPracticeMode(practiceMode)
+    fun trainerPllContReplay() = trainerController.pllContReplay()
+    fun trainerPllContReverse() = trainerController.pllContReverse()
+    fun trainerPllContPlayPause() = trainerController.pllContPlayPause()
+    fun trainerPllContForward() = trainerController.pllContForward()
+    fun trainerPllContJumpTo(stepIndex: Int) = trainerController.pllContJumpTo(stepIndex)
+    fun trainerPllContMove(token: String) = trainerController.pllContMove(token)
+    fun trainerPllContParsedMove(move: ParsedCubeMove) = trainerController.pllContParsedMove(move)
+    fun trainerPllContUndo() = trainerController.pllContUndo()
+    fun trainerPllContReset() = trainerController.pllContReset()
+    fun submitTrainerQuizOption(optionIndex: Int) = trainerController.submitQuizOption(optionIndex)
+    fun retryTrainerQuiz() = trainerController.retryQuiz()
+    fun trainerPreviousLessonInTrack() = trainerController.previousLessonInTrack()
+    fun trainerNextLessonInTrack() = trainerController.nextLessonInTrack()
+    fun toggleTrainerFavorite(caseId: String) = trainerController.toggleFavoriteCase(caseId)
+    fun trainerOpenOrReplayTour() = trainerController.openOrReplayTour()
+    fun trainerTourBack() = trainerController.tourBack()
+    fun trainerTourNextOrFinish() = trainerController.tourNextOrFinish()
+    fun trainerTourSkip() = trainerController.tourSkip()
+    fun trainerTourReplayDemo() = trainerController.replayTourStepDemo()
 
     // ==================== GOALS & RECOMMENDATIONS ====================
 
@@ -1676,6 +1740,7 @@ class TrainingViewModel(
         execDemoJob?.cancel()
         inspectionTimerJob?.cancel()
         liveStopwatchJob?.cancel()
+        trainerController.stopJobs()
     }
 
     override fun onCleared() {

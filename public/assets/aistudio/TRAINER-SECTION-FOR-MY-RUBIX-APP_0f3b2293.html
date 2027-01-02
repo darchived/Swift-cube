@@ -1,0 +1,463 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SWIFT CUBE Trainer</title>
+<style>
+:root {
+  --bg:#111027;
+  --surface:#242342;
+  --surface2:#302d53;
+  --purple:#a18af4;
+  --text:#f1efff;
+  --muted:#aaa5c7;
+  --line:#393657;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;background:var(--bg);color:var(--text);
+  font-family:Arial,Helvetica,sans-serif;
+}
+header{
+  height:65px;padding:0 20px;display:flex;
+  align-items:center;justify-content:space-between;
+  border-bottom:1px solid var(--line);
+  position:sticky;top:0;background:var(--bg);z-index:5;
+}
+.logo{font-weight:bold;letter-spacing:2px}
+button{font:inherit;cursor:pointer}
+main{max-width:1100px;margin:auto;padding:22px 16px 90px}
+h1{font-size:30px;margin:10px 0}
+h2{font-size:21px;margin:0 0 8px}
+h3{font-size:16px;margin:0}
+p{color:var(--muted);line-height:1.5}
+.page{display:none}
+.page.active{display:block}
+.grid{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:12px;margin-top:20px;
+}
+.card{
+ background:var(--surface);border:1px solid transparent;
+ border-radius:15px;padding:17px;text-align:left;
+ color:var(--text);min-height:125px;
+}
+.card:hover{border-color:var(--purple)}
+.card .count{color:var(--muted);font-size:13px;margin-top:12px}
+.card small{color:var(--muted);display:block;margin-top:7px}
+.toolbar{display:flex;align-items:center;gap:9px;margin:15px 0;flex-wrap:wrap}
+.btn{
+ border:1px solid var(--line);background:var(--surface2);
+ color:var(--text);border-radius:10px;padding:10px 15px;
+}
+.btn.primary{background:var(--purple);color:#171329;border:0;font-weight:bold}
+.btn.active{background:var(--purple);color:#171329}
+.list{display:grid;gap:9px;margin-top:16px}
+.item{
+ width:100%;background:var(--surface);color:var(--text);
+ border:1px solid var(--line);border-radius:12px;
+ padding:15px;text-align:left;display:flex;
+ justify-content:space-between;align-items:center;gap:10px;
+}
+.item small{display:block;color:var(--muted);margin-top:5px}
+.section-title{color:var(--purple);margin:25px 0 12px}
+.case-grid{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;
+}
+.case{
+ background:var(--surface);border-radius:13px;padding:12px;
+ text-align:center;min-width:0;
+}
+.case button{width:100%;border:0;background:transparent;color:var(--text)}
+.case-name{color:var(--purple);font-size:13px;margin:7px}
+.algo{font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.diagram{
+ width:100%;max-width:125px;aspect-ratio:1;margin:auto;
+ display:grid;grid-template-columns:repeat(4,1fr);
+ grid-template-rows:repeat(4,1fr);gap:2px;
+ background:#343343;padding:3px;transform:perspective(300px);
+}
+.diagram span{background:#f2d42e;border:1px solid #555}
+.diagram .gray{background:#888}
+.diagram .green{background:#239b5a}
+.diagram .red{background:#db454b}
+.diagram .blue{background:#2677c8}
+.diagram .orange{background:#f28a32}
+.panel{
+ background:var(--surface);border:1px solid var(--line);
+ border-radius:15px;padding:18px;margin-top:15px;
+}
+.notation-grid{
+ display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:15px;
+}
+.notation{
+ background:var(--surface2);padding:14px;border-radius:12px;
+}
+.notation strong{font-size:22px}
+.notation small{display:block;color:var(--muted);margin-top:5px}
+.lesson-switch{display:flex;gap:8px;margin:15px 0}
+.demo{
+ min-height:290px;display:flex;align-items:center;
+ justify-content:center;flex-direction:column;gap:15px;
+}
+.cube{
+ width:180px;height:180px;position:relative;
+ transform-style:preserve-3d;
+ transform:rotateX(-25deg) rotateY(-35deg);
+ transition:transform .3s;
+}
+.face{
+ position:absolute;width:120px;height:120px;
+ display:grid;grid-template-columns:repeat(3,1fr);
+ grid-template-rows:repeat(3,1fr);gap:3px;
+ padding:4px;background:#111;
+}
+.face span{background:#f2d42e;border-radius:2px}
+.front{transform:translateZ(60px)}
+.right{transform:rotateY(90deg) translateZ(60px);left:0}
+.top{transform:rotateX(90deg) translateZ(60px)}
+.controls{display:flex;gap:7px;flex-wrap:wrap;justify-content:center}
+.muted{color:var(--muted);font-size:13px}
+footer{
+ position:fixed;bottom:0;left:0;right:0;height:62px;
+ background:#191832;border-top:1px solid var(--line);
+ display:flex;justify-content:center;align-items:center;gap:45px;
+}
+footer button{border:0;background:transparent;color:var(--muted);font-size:20px}
+@media(max-width:650px){
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .case-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .notation-grid{grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:380px){
+ .case-grid{grid-template-columns:1fr 1fr}
+ main{padding-left:11px;padding-right:11px}
+}
+</style>
+</head>
+<body>
+
+<header>
+ <div class="logo">SWIFT CUBE</div>
+ <div class="muted">TRAINER</div>
+</header>
+
+<main>
+
+<!-- HOME -->
+<section class="page active" id="home">
+ <h1>Trainer</h1>
+ <p>Learn algorithms, complete solving methods, and cube notation.</p>
+ <div class="grid">
+  <button class="card" onclick="openPage('algorithms')">
+   <h2>Algorithms</h2>
+   <small>Individual cases and algorithms</small>
+   <div class="count">Browse collections →</div>
+  </button>
+  <button class="card" onclick="openPage('methods')">
+   <h2>Methods</h2>
+   <small>Complete solving paths</small>
+   <div class="count">Explore methods →</div>
+  </button>
+  <button class="card" onclick="openPage('notations')">
+   <h2>Notations</h2>
+   <small>Learn move symbols separately</small>
+   <div class="count">Learn notation →</div>
+  </button>
+ </div>
+</section>
+
+<!-- ALGORITHMS -->
+<section class="page" id="algorithms">
+ <button class="btn" onclick="openPage('home')">← Back</button>
+ <h1>Algorithms</h1>
+ <p>Select an algorithm collection.</p>
+ <div class="grid" id="collections"></div>
+</section>
+
+<!-- COLLECTION DETAILS -->
+<section class="page" id="collection">
+ <button class="btn" onclick="openPage('algorithms')">← Collections</button>
+ <h1 id="collectionTitle"></h1>
+ <p id="collectionDescription"></p>
+ <div id="cases"></div>
+</section>
+
+<!-- METHODS -->
+<section class="page" id="methods">
+ <button class="btn" onclick="openPage('home')">← Back</button>
+ <h1>Methods</h1>
+ <p>Each method has its own independent learning path.</p>
+ <div class="list" id="methodList"></div>
+</section>
+
+<section class="page" id="methodDetail">
+ <button class="btn" onclick="openPage('methods')">← Methods</button>
+ <h1 id="methodTitle"></h1>
+ <p id="methodDescription"></p>
+ <div class="panel">
+  <h3>Learning stages</h3>
+  <div class="list" id="methodStages"></div>
+ </div>
+</section>
+
+<!-- NOTATIONS -->
+<section class="page" id="notations">
+ <button class="btn" onclick="openPage('home')">← Back</button>
+ <h1>Notations</h1>
+ <p>Learn what each move means before learning algorithms.</p>
+ <div class="panel">
+  <h3>Basic face turns</h3>
+  <div class="notation-grid" id="notationGrid"></div>
+ </div>
+ <div class="panel">
+  <h3>Turn modifiers</h3>
+  <div class="notation-grid">
+   <div class="notation"><strong>′</strong><small>Counterclockwise</small></div>
+   <div class="notation"><strong>2</strong><small>180-degree turn</small></div>
+  </div>
+ </div>
+</section>
+
+<!-- LESSON -->
+<section class="page" id="lesson">
+ <button class="btn" onclick="openPage('collection')">← Back</button>
+ <div class="toolbar">
+  <span class="muted" id="lessonProgress">1 of 1</span>
+ </div>
+ <h1 id="lessonTitle"></h1>
+ <p id="lessonDescription"></p>
+ <div class="lesson-switch">
+  <button class="btn active" id="mode2d" onclick="setMode('2d')">2D</button>
+  <button class="btn" id="mode3d" onclick="setMode('3d')">3D</button>
+ </div>
+ <div class="panel demo" id="demo2d">
+  <div class="muted">2D CASE DIAGRAM</div>
+  <div class="diagram" id="lessonDiagram"></div>
+  <p class="muted">Static case illustration</p>
+ </div>
+ <div class="panel demo" id="demo3d" style="display:none">
+  <div class="muted">3D VISUAL PREVIEW</div>
+  <div class="cube" id="cube">
+   <div class="face front" id="front"></div>
+   <div class="face right" id="right"></div>
+   <div class="face top" id="top"></div>
+  </div>
+  <strong id="moveLabel">Ready</strong>
+  <div class="controls">
+   <button class="btn" onclick="replay()">↺ Replay</button>
+   <button class="btn" onclick="reverseMove()">← Reverse</button>
+   <button class="btn" onclick="forwardMove()">Forward →</button>
+  </div>
+  <p class="muted">Visual preview only — validated cube simulation is a required production task.</p>
+ </div>
+ <div class="toolbar">
+  <button class="btn primary" onclick="finishLesson()">Next / Done</button>
+ </div>
+</section>
+
+</main>
+
+<footer>
+ <button onclick="openPage('home')">⌂</button>
+ <button onclick="openPage('algorithms')">⌘</button>
+ <button onclick="openPage('methods')">◈</button>
+ <button onclick="openPage('notations')">Σ</button>
+</footer>
+
+<script>
+const collections=[
+ ['PLL','21 algorithms','Last-layer permutation'],
+ ['OLL','57 algorithms','Last-layer orientation'],
+ ['2-Look OLL','10 algorithms','Two-step orientation'],
+ ['2-Look PLL','6 algorithms','Two-step permutation'],
+ ['F2L','41 algorithms','First two layers'],
+ ['CMLL','42 algorithms','Corner permutation and orientation'],
+ ['COLL','40 algorithms','Corner orientation and permutation'],
+ ['WV','27 algorithms','Winter Variation'],
+ ['SV','27 algorithms','Summer Variation'],
+ ['ZBLL','472 algorithms','ZBLL collection'],
+ ['Cross','Learning collection','Cross techniques']
+];
+
+const pllGroups=[
+ ['Edge cases',['H','Z','Ua','Ub']],
+ ['Adjacent',['Aa','Ab','E','F','Ga','Gb','Gc','Gd','Ja','Jb','Ra','Rb','T']],
+ ['Diagonal',['Na','Nb','V','Y']],
+ ['Corner cases',['Ua','Ub']]
+];
+
+const algos={
+ 'Anti-Sune':"R U2 R' U' R U' R'",
+ 'Sune':"R U R' U R U2 R'",
+ 'H':"M2 U M2 U2 M2 U M2",
+ 'Z':"M2 U M2 U M' U2 M2 U2 M'",
+ 'Ua':"R U' R U R U R U' R' U' R2",
+ 'Ub':"R2 U R U R' U' R' U' R' U R'",
+ 'T':"R U R' U' R' F R2 U' R' U' R U R' F'",
+ 'Y':"F R U' R' U' R U R' F' R U R' U' R' F R F'"
+};
+
+const methods=[
+ ['Beginner Method (BM)','A complete beginner learning path.',
+ ['Daisy','Cross','First layer corners','Middle layer','Last layer']],
+ ['Advanced Beginner Method','A more efficient beginner solving path.',
+ ['Cross','First layer','Middle layer','Last layer']],
+ ['CFOP','Cross, F2L, OLL, and PLL.',
+ ['Cross','F2L','OLL','PLL']],
+ ['Advanced CFOP','Advanced CFOP techniques.',
+ ['Advanced Cross','Advanced F2L','Advanced OLL','Advanced PLL']],
+ ['Roux','A block-building solving method.',
+ ['First block','Second block','CMLL','LSE']],
+ ['Advanced Roux','Advanced Roux learning path.',
+ ['Efficient blocks','Advanced CMLL','Advanced LSE']]
+];
+
+let selectedCollection='PLL';
+let selectedCase='Anti-Sune';
+let moveStep=0;
+let mode='2d';
+let currentMoves=[];
+
+function openPage(id){
+ document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+ document.getElementById(id).classList.add('active');
+}
+
+function renderCollections(){
+ document.getElementById('collections').innerHTML=collections.map(c=>
+ `<button class="card" onclick="openCollection('${c[0]}')">
+ <h2>${c[0]}</h2><div class="count">${c[1]}</div><small>${c[2]}</small></button>`
+ ).join('');
+}
+
+function openCollection(name){
+ selectedCollection=name;
+ document.getElementById('collectionTitle').textContent=name;
+ document.getElementById('collectionDescription').textContent=
+ 'Browse the cases in this collection.';
+ let html='';
+
+ if(name==='PLL'){
+  pllGroups.forEach(group=>{
+   html+=`<h2 class="section-title">${group[0]}</h2><div class="case-grid">`;
+   group[1].forEach(c=>html+=caseCard(c));
+   html+='</div>';
+  });
+ }else if(name==='2-Look OLL'){
+  html+=`<h2 class="section-title">Step 1 — Make the Cross</h2><div class="case-grid">`;
+  ['Dot','L Shape','Line'].forEach(c=>html+=caseCard(c));
+  html+='</div><h2 class="section-title">Step 2 — Cross Cases</h2><div class="case-grid">';
+  ['Sune','Anti-Sune','H Algorithm','Pi','T Algorithm','Kite','Headlights']
+  .forEach(c=>html+=caseCard(c));
+  html+='</div>';
+ }else{
+  let names=name==='OLL'?
+  ['Sune','Anti-Sune','H','Pi','T','Kite','Headlights']:
+  name==='F2L'?['Basic Pair','Corner Insert','Edge Insert','Advanced Pair']:
+  ['Example 1','Example 2','Example 3'];
+  html='<div class="case-grid">'+names.map(caseCard).join('')+'</div>';
+ }
+ document.getElementById('cases').innerHTML=html;
+ openPage('collection');
+}
+
+function caseCard(name){
+ let alg=algos[name]||'Algorithm data pending verification';
+ return `<div class="case">
+ <button onclick="openLesson('${name}')">
+ <div class="diagram">${Array.from({length:16},(_,i)=>
+ `<span class="${i%5===0?'gray':''}"></span>`).join('')}</div>
+ <div class="case-name">${name}</div>
+ <div class="algo">${alg}</div>
+ <div class="muted">${alg.includes('pending')?'Needs algorithm data':alg.split(' ').length+' moves'}</div>
+ </button></div>`;
+}
+
+function openLesson(name){
+ selectedCase=name;
+ currentMoves=(algos[name]||'R U R U').split(' ');
+ moveStep=0;
+ document.getElementById('lessonTitle').textContent=name;
+ document.getElementById('lessonDescription').textContent=
+ 'Study the case, inspect the illustration, then switch to 3D.';
+ document.getElementById('lessonProgress').textContent='1 of 1';
+ renderCube();
+ setMode('2d');
+ openPage('lesson');
+}
+
+function renderCube(){
+ ['front','right','top'].forEach(id=>{
+  document.getElementById(id).innerHTML=
+  Array.from({length:9},(_,i)=>'<span></span>').join('');
+ });
+ updateMove();
+}
+
+function setMode(next){
+ mode=next;
+ document.getElementById('demo2d').style.display=next==='2d'?'flex':'none';
+ document.getElementById('demo3d').style.display=next==='3d'?'flex':'none';
+ document.getElementById('mode2d').classList.toggle('active',next==='2d');
+ document.getElementById('mode3d').classList.toggle('active',next==='3d');
+}
+
+function updateMove(){
+ document.getElementById('moveLabel').textContent=
+ moveStep===0?'Ready':currentMoves[moveStep-1];
+ document.getElementById('cube').style.transform=
+ `rotateX(-25deg) rotateY(${-35+moveStep*20}deg)`;
+}
+
+function forwardMove(){
+ moveStep=Math.min(currentMoves.length,moveStep+1);
+ updateMove();
+}
+function reverseMove(){
+ moveStep=Math.max(0,moveStep-1);
+ updateMove();
+}
+function replay(){
+ moveStep=0;
+ updateMove();
+}
+function finishLesson(){
+ openPage('collection');
+}
+
+function renderMethods(){
+ document.getElementById('methodList').innerHTML=methods.map((m,i)=>
+ `<button class="item" onclick="openMethod(${i})">
+ <div><b>${m[0]}</b><small>${m[1]}</small></div><span>›</span></button>`
+ ).join('');
+}
+
+function openMethod(i){
+ let m=methods[i];
+ document.getElementById('methodTitle').textContent=m[0];
+ document.getElementById('methodDescription').textContent=m[1];
+ document.getElementById('methodStages').innerHTML=m[2].map((s,j)=>
+ `<div class="item"><div><b>${j+1}. ${s}</b><small>Lesson and demonstration</small></div><span>›</span></div>`
+ ).join('');
+ openPage('methodDetail');
+}
+
+function renderNotations(){
+ let data=[
+ ['R','Right face'],['L','Left face'],['U','Upper face'],
+ ['D','Down face'],['F','Front face'],['B','Back face']
+ ];
+ document.getElementById('notationGrid').innerHTML=data.map(n=>
+ `<div class="notation"><strong>${n[0]}</strong><small>${n[1]}</small></div>`
+ ).join('');
+}
+
+renderCollections();
+renderMethods();
+renderNotations();
+</script>
+</body>
+</html>

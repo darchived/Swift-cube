@@ -78,7 +78,7 @@ internal fun TrainingDashboardTab(
                 )
                 IconButton(
                     onClick = { showGoalsDialog = true },
-                    modifier = Modifier.testTag("training_edit_goals_button"),
+                    modifier = Modifier.testTag("training_dashboard_edit_goals_button"),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Edit,
@@ -374,7 +374,7 @@ private fun QuickTrainerButton(
 }
 
 @Composable
-private fun EditTrainingGoalsDialog(
+internal fun EditTrainingGoalsDialog(
     initial: TrainingGoalConfig,
     onDismiss: () -> Unit,
     onConfirm: (Int, Int, Int, Int) -> Unit,

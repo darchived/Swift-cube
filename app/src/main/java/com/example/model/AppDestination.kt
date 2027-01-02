@@ -66,6 +66,7 @@ object PlatformModules {
     const val ROUTE_PLAYGROUND_APPEARANCE = "playground/appearance"
     const val ROUTE_SOLVER = "solver"
     const val ROUTE_TRAINING = "training"
+    const val ROUTE_LEARNING_BOOK = "learning_book"
     const val ROUTE_MUSIC_PLAYER = "music_player"
     const val ROUTE_CHANGELOG = "changelog"
     const val ROUTE_CONFIG_ARCHIVE = "config_archive"

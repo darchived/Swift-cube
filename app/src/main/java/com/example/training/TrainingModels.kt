@@ -6,6 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 enum class TrainingTab(val label: String, val testTag: String) {
+    TRAINER("Trainer", "training_tab_trainer"),
     DASHBOARD("Dashboard", "training_tab_dashboard"),
     CROSS("Cross", "training_tab_cross"),
     F2L("F2L", "training_tab_f2l"),

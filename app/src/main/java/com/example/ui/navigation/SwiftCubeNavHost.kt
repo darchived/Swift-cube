@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.sp
 import com.example.personalization.AppBackgroundType
 import com.example.personalization.applyUiStyleBlend
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timer
@@ -163,6 +165,13 @@ private val topLevelItems = listOf(
         icon = Icons.Outlined.ViewInAr,
         selectedIcon = Icons.Filled.ViewInAr,
         testTag = "nav_item_play",
+    ),
+    TopLevelItem(
+        route = PlatformModules.ROUTE_LEARNING_BOOK,
+        labelRes = R.string.nav_learning_book,
+        icon = Icons.AutoMirrored.Outlined.MenuBook,
+        selectedIcon = Icons.AutoMirrored.Filled.MenuBook,
+        testTag = "nav_item_learning_book",
     ),
     TopLevelItem(
         route = PlatformModules.ROUTE_SETTINGS,
@@ -344,6 +353,7 @@ fun SwiftCubeAppShell(
                             val shortLabel = when (item.route) {
                                 PlatformModules.ROUTE_COMMUNITY -> "Social"
                                 PlatformModules.ROUTE_PLAY -> "Play"
+                                PlatformModules.ROUTE_LEARNING_BOOK -> "Learn"
                                 else -> stringResource(item.labelRes)
                             }
                             NavigationRailItem(
@@ -1125,12 +1135,40 @@ private fun SwiftCubeNavHost(
                     timerPrecision = timerUiState?.settings?.precision ?: TimePrecision.CENTISECONDS,
                     onOpenAssistant = { navController.navigate(PlatformModules.ROUTE_ASSISTANT) },
                     onBack = { navController.popBackStack() },
+                    isTopLevelLearningBook = false,
                 )
             } else {
                 val trainingModule = PlatformModules.findById("training") ?: PlatformModules.all.first()
                 ModuleStatusScreen(
                     module = trainingModule,
                     onBack = { navController.popBackStack() },
+                )
+            }
+        }
+        composable(PlatformModules.ROUTE_LEARNING_BOOK) {
+            if (trainingViewModel != null && trainingUiState != null) {
+                TrainingScreen(
+                    uiState = trainingUiState,
+                    viewModel = trainingViewModel,
+                    appearance = playgroundUiState?.appearance ?: CubeAppearanceConfig(),
+                    timerPrecision = timerUiState?.settings?.precision ?: TimePrecision.CENTISECONDS,
+                    onOpenAssistant = { navController.navigate(PlatformModules.ROUTE_ASSISTANT) },
+                    onBack = {
+                        navController.navigate(PlatformModules.ROUTE_HOME) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    isTopLevelLearningBook = true,
+                )
+            } else {
+                val trainingModule = PlatformModules.findById("training") ?: PlatformModules.all.first()
+                ModuleStatusScreen(
+                    module = trainingModule,
+                    onBack = null,
                 )
             }
         }

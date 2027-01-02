@@ -247,10 +247,10 @@ fun HomeScreen(
                             tag = "home_tile_play",
                         ),
                         QuickTileData(
-                            icon = Icons.Outlined.ModelTraining,
-                            title = stringResource(R.string.home_quick_learn_title),
-                            subtitle = stringResource(R.string.home_quick_learn_sub),
-                            route = PlatformModules.ROUTE_TRAINING,
+                            icon = Icons.AutoMirrored.Outlined.MenuBook,
+                            title = stringResource(R.string.home_quick_learning_book_title),
+                            subtitle = stringResource(R.string.home_quick_learning_book_sub),
+                            route = PlatformModules.ROUTE_LEARNING_BOOK,
                             tag = "home_tile_training",
                         ),
                         QuickTileData(

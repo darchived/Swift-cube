@@ -603,7 +603,7 @@ class StatsLockAndQuickActionsTest {
         assertNull(vm.uiState.value.statusNote)
 
         // Changelog V1.0.1 entry checks
-        val v101 = ChangelogCatalog.releases.first()
+        val v101 = ChangelogCatalog.releases.first { it.version == "Version 1.0.1" }
         assertEquals("Version 1.0.1", v101.version)
         assertEquals("First update", v101.subtitle)
         assertTrue(v101.description.startsWith("Desc:"))

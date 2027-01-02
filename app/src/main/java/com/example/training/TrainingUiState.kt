@@ -5,6 +5,7 @@ import com.example.playground.CameraState
 import com.example.playground.CubeInteractionMode
 import com.example.timer.cube.CubeState
 import com.example.timer.cube.ParsedCubeMove
+import com.example.training.trainer.TrainerWorkspaceUiState
 
 enum class LastLayerFilter(val label: String) {
     ALL("All (78)"),
@@ -133,7 +134,8 @@ data class InspectionTrainerState(
 
 data class TrainingUiState(
     val isLoaded: Boolean = false,
-    val activeTab: TrainingTab = TrainingTab.DASHBOARD,
+    val activeTab: TrainingTab = TrainingTab.TRAINER,
+    val trainer: TrainerWorkspaceUiState = TrainerWorkspaceUiState(),
     val progress: TrainingProgressState = TrainingProgressState(),
     val analytics: TrainingAnalyticsSnapshot = TrainingAnalyticsSnapshot(),
     val cross: CrossTrainerState = CrossTrainerState(),

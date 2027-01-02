@@ -482,10 +482,33 @@ class CubeState private constructor(
                 CubeColor.ORANGE,
                 CubeColor.BLUE,
             )
+            return solvedWithFaceColors(n, defaults)
+        }
+
+        fun solvedWithFaceColors(size: Int, faceColors: Array<CubeColor>): CubeState {
+            val n = size.coerceIn(2, 7)
+            require(faceColors.size == 6) { "Expected 6 face colors, got ${faceColors.size}" }
             return CubeState(
                 size = n,
-                stickers = Array(6) { f -> Array(n * n) { defaults[f] } },
+                stickers = Array(6) { f -> Array(n * n) { faceColors[f] } },
             )
+        }
+
+        /**
+         * Canonical Yellow-on-Top Trainer orientation:
+         * U=Yellow, R=Red, F=Green, D=White, L=Orange, B=Blue.
+         */
+        fun solvedYellowTop(size: Int = 3): CubeState {
+            val n = size.coerceIn(2, 7)
+            val yellowTopColors = arrayOf(
+                CubeColor.YELLOW, // U
+                CubeColor.RED,    // R
+                CubeColor.GREEN,  // F
+                CubeColor.WHITE,  // D
+                CubeColor.ORANGE, // L
+                CubeColor.BLUE,   // B
+            )
+            return solvedWithFaceColors(n, yellowTopColors)
         }
 
         fun deserialize(raw: String): CubeState? = runCatching {

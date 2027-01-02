@@ -275,6 +275,14 @@ fun SettingsScreen(
                         showDivider = true,
                     )
                     SettingsActionRow(
+                        title = "Learning Book",
+                        subtitle = "Bottom-bar hub with 3D/2D Trainer, Roux, CFOP, Beginner, and Notations.",
+                        trailing = "V1.0.2 Beta",
+                        onClick = { onNavigate(PlatformModules.ROUTE_LEARNING_BOOK) },
+                        testTag = "settings_open_learning_book",
+                        showDivider = true,
+                    )
+                    SettingsActionRow(
                         title = "Training Lab",
                         trailing = "Cross · F2L · LL",
                         onClick = { onNavigate(PlatformModules.ROUTE_TRAINING) },
@@ -448,6 +456,7 @@ fun SettingsScreen(
                 SectionHeader(title = stringResource(R.string.settings_section_about))
                 HairlinePanel {
                     KeyValueRow(label = stringResource(R.string.settings_build_version), value = AppVersion.displayVersion)
+                    KeyValueRow(label = "Beta channel", value = AppVersion.BETA_VERSION, monoValue = false)
                     KeyValueRow(label = "Gradle version", value = "${AppVersion.versionName} (${AppVersion.versionCode})")
                     KeyValueRow(label = stringResource(R.string.settings_package_id), value = AppVersion.applicationId)
                     KeyValueRow(label = "Publisher", value = AppVersion.PUBLISHER, monoValue = false)
@@ -455,7 +464,7 @@ fun SettingsScreen(
                     KeyValueRow(label = stringResource(R.string.settings_phase), value = AppVersion.CURRENT_PHASE, monoValue = false)
                     SettingsActionRow(
                         title = "What's New (Changelog)",
-                        trailing = AppVersion.displayVersion,
+                        trailing = AppVersion.BETA_VERSION,
                         onClick = { onNavigate(PlatformModules.ROUTE_CHANGELOG) },
                         testTag = "settings_open_changelog_about",
                         showDivider = true,

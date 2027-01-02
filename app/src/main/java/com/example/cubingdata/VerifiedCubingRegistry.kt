@@ -13,9 +13,12 @@ import com.example.methodbook.MethodSubTrack
 object VerifiedCubingRegistry {
 
     val triggers: List<VerifiedTriggerSpec> get() = VerifiedTriggersCatalog.all
+    val crossCases: List<VerifiedCrossCase> get() = VerifiedCrossCatalog.all
     val ollCases: List<VerifiedOllCase> get() = VerifiedOllCatalog.all
     val pllCases: List<VerifiedPllCase> get() = VerifiedPllCatalog.all
     val f2lCases: List<VerifiedF2lCase> get() = VerifiedF2lAndOtherCatalog.f2lCases
+    val fullF2lCases: List<VerifiedF2lCase> get() = VerifiedFullF2lCatalog.all
+    val cmllCases: List<VerifiedCmllCase> get() = VerifiedCmllCatalog.all
     val beginnerLblCases: List<VerifiedSystemAlgCase> get() = VerifiedF2lAndOtherCatalog.beginnerLblCases
     val rouxCases: List<VerifiedSystemAlgCase> get() = VerifiedF2lAndOtherCatalog.rouxCases
     val zzAndPetrusCases: List<VerifiedSystemAlgCase> get() = VerifiedF2lAndOtherCatalog.zzAndPetrusCases
@@ -31,6 +34,8 @@ object VerifiedCubingRegistry {
     val pllGroups: List<String> by lazy {
         pllCases.map { it.group }.distinct()
     }
+
+    val cmllGroups: List<String> get() = VerifiedCmllCatalog.groups
 
     /**
      * Unified algorithm entries exposed in Phase 5 Method Book Algorithms tab.

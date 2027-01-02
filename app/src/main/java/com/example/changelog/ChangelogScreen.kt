@@ -57,6 +57,35 @@ data class ChangelogRelease(
 object ChangelogCatalog {
     val releases: List<ChangelogRelease> = listOf(
         ChangelogRelease(
+            version = "Version 1.0.2",
+            subtitle = "Beta Testing (Signed)",
+            description = "Desc: Bottom-bar Learning Book hub and fresh interactive 3D/2D SWIFT CUBE Trainer — with Cross, F2L, 2-Look & Full OLL/PLL, Roux (CMLL 42 cases + LSE), Method Tracks, Notations, and an 8-step animated onboarding tour.",
+            additions = listOf(
+                ChangelogItem(
+                    text = "Learning Book tab directly next to Settings on the bottom navigation bar and tablet rail — instant access while preserving your live/custom wallpaper and Personalization styles.",
+                    targetRoute = PlatformModules.ROUTE_LEARNING_BOOK,
+                ),
+                ChangelogItem(
+                    text = "Fresh 3D & 2D Trainer Simulator — real interactive NxN cube rotations & slice moves (M, Rw, y, etc.), 6-stage learning lessons (Overview, See Case, Step-by-Step, Try on Cube, Quiz, Summary), and top-layer 2D diagrams.",
+                    targetRoute = PlatformModules.ROUTE_LEARNING_BOOK,
+                ),
+                ChangelogItem(
+                    text = "Expanded Algorithm & Method Library — 10 Cross, 41 F2L, 10 2-Look OLL, 57 OLL, 6 2-Look PLL, 21 PLL, 42 verified Roux CMLL cases across all 8 groups, plus 5 guided tracks (Beginner BM, Adv. Beginner, CFOP, Adv. CFOP, Roux).",
+                    targetRoute = PlatformModules.ROUTE_LEARNING_BOOK,
+                ),
+            ),
+            fixes = listOf(
+                ChangelogItem(
+                    text = "Rebuilt cube state & rotation evaluation so 3D and 2D previews actually turn accurately in sync with every step chip, gesture swipe, and move pad press.",
+                    targetRoute = PlatformModules.ROUTE_LEARNING_BOOK,
+                ),
+                ChangelogItem(
+                    text = "Preserved wallpaper transparency across Learning Book panels, headers, tab pills, and 3D/2D viewports.",
+                    targetRoute = PlatformModules.ROUTE_THEME_EDITOR,
+                ),
+            ),
+        ),
+        ChangelogRelease(
             version = "Version 1.0.1",
             subtitle = "First update",
             description = "Desc: Major visual polish & usability update — live-wallpaper text outlines with Color Wheel customization, clean borderless +2 / DNF / Trashcan actions, 0.5s delete notices, Hide/Unhide Eye mode, speedcubing Sub-X & Ao5/Ao12 stats, and an always-awake screen while cubing.",

@@ -176,6 +176,8 @@ class V100FullReleaseTest {
             PlatformModules.ROUTE_TIMER,
             PlatformModules.ROUTE_TIMER_HISTORY,
             PlatformModules.ROUTE_PLAY,
+            PlatformModules.ROUTE_LEARNING_BOOK,
+            PlatformModules.ROUTE_TRAINING,
             PlatformModules.ROUTE_SETTINGS,
             PlatformModules.ROUTE_SMART_CUBE,
             PlatformModules.ROUTE_MUSIC_PLAYER,

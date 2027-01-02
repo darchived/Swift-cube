@@ -10,6 +10,7 @@ object AppVersion {
     const val PUBLISHER = "ST3RLIGHT"
     const val TEAM = "STARDEVS"
     const val RELEASE_VERSION = "v1.0.0"
-    const val CURRENT_PHASE = "v1.0.1-fixed-release · Focus Eye Mode, Instant Solve Actions & Clean Wallpaper"
-    const val RELEASE_STATUS = "Local-first v1.0.1-fixed-release APK build"
+    const val BETA_VERSION = "V1.0.2 Beta Testing"
+    const val CURRENT_PHASE = "V1.0.2 Beta Testing (Signed) · Learning Book & 3D/2D Trainer"
+    const val RELEASE_STATUS = "Signed V1.0.2 Beta Testing APK build"
 }
